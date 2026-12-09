@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 11 and lower. Same policy as the cloud section of
+    data_extraction_rules.xml: the database and settings are backed up, the
+    "blobs" folder of imported files is not, because it is not listed.
+-->
+<full-backup-content>
+    <include
+        domain="database"
+        path="." />
+    <include
+        domain="sharedpref"
+        path="." />
+    <include
+        domain="file"
+        path="datastore/" />
+</full-backup-content>

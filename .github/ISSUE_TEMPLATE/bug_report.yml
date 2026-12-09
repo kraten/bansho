@@ -1,0 +1,52 @@
+name: Bug report
+description: Something does not work the way it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Please do not use this form for security
+        problems: see SECURITY.md for how to report those privately.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a notebook
+        2. Pick the eraser
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      description: Pen problems depend heavily on the device.
+      placeholder: Galaxy Tab S9, Android 15
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Bansho version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: What were you writing with
+      options:
+        - S Pen or other stylus
+        - Finger
+        - Mouse or trackpad
+        - Not about writing
+    validations:
+      required: true

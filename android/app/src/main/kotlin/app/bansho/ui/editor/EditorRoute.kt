@@ -1,0 +1,211 @@
+package app.bansho.ui.editor
+
+import android.os.StrictMode
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import app.bansho.R
+import app.bansho.editor.EditorSession
+import app.bansho.ink.InkCanvasView
+import app.bansho.ink.PdfPageCache
+import app.bansho.ink.SelectionInfo
+import app.bansho.model.StickerElement
+import app.bansho.stickers.StickerShelf
+import app.bansho.ui.editor.tray.TrayReach
+import kotlinx.coroutines.launch
+
+/** Connects the editor screen to its view model and to the real writing surface. */
+@Composable
+internal fun EditorRoute(
+    viewModel: EditorViewModel,
+    pdfPages: PdfPageCache,
+    stickers: StickerShelf,
+    onBack: () -> Unit,
+) {
+    FastestRefreshRate()
+    val session = viewModel.session
+    val context = LocalContext.current
+    val trayReach = with(LocalDensity.current) { TrayReach.toPx() }
+    val barReach = with(LocalDensity.current) { EditorBarReach.toPx() }
+    var canvasView by remember { mutableStateOf<InkCanvasView?>(null) }
+    val scope = rememberCoroutineScope()
+    // The system's own picker: no permission is asked for, and only the picture chosen is shared.
+    val picturePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            viewModel.importPicture(uri) { hash, bitmap, width, height ->
+                canvasView?.placePicture(hash, bitmap, width, height)
+            }
+        }
+    }
+
+    // Rebuilt when pages or ink change, so page numbers and thumbnails follow.
+    val pages = remember(session.pagesVersion, session.inkVersion) {
+        session.pages.mapIndexed { index, entry ->
+            PageInfo(entry.id, index + 1, entry.page.paper, entry.page.size, viewModel.thumbnailVersion(entry))
+        }
+    }
+    val state = EditorUiState(
+        status = session.status,
+        title = viewModel.title,
+        pages = pages,
+        currentPage = viewModel.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
+        zoomPercent = viewModel.zoomPercent,
+        tools = viewModel.tools,
+        canUndo = session.canUndo,
+        canRedo = session.canRedo,
+        selection = viewModel.selection,
+        saveFailed = session.saveFailed,
+        export = viewModel.export,
+        locked = viewModel.locked,
+        pageFlow = viewModel.pageFlow,
+        typing = viewModel.typing,
+        pictureFailure = viewModel.pictureFailure,
+    )
+    val callbacks = remember(viewModel) {
+        EditorCallbacks(
+            back = onBack,
+            rename = viewModel::rename,
+            setTools = viewModel::updateTools,
+            undo = session::undo,
+            redo = session::redo,
+            goToPage = { index -> canvasView?.scrollToPage(index) },
+            addPage = { after ->
+                val index = session.addPage(after)
+                if (index >= 0) canvasView?.post { canvasView?.scrollToPage(index) }
+            },
+            duplicatePage = { index ->
+                val copy = session.duplicatePage(index)
+                if (copy >= 0) canvasView?.post { canvasView?.scrollToPage(copy) }
+            },
+            deletePage = { index -> session.deletePage(index) },
+            movePage = session::movePage,
+            setPaper = session::setPaper,
+            fitWidth = { canvasView?.fitWidth() },
+            exportPdf = viewModel::exportPdf,
+            dismissExport = viewModel::dismissExport,
+            share = { intent ->
+                // As the chooser opens, the system asks this app's own file provider about the
+                // file on this thread. That short read is the system's doing, not a stall of ours.
+                val policy = StrictMode.allowThreadDiskReads()
+                try {
+                    context.startActivity(intent)
+                } finally {
+                    StrictMode.setThreadPolicy(policy)
+                }
+            },
+            deleteSelection = { canvasView?.deleteSelection() },
+            duplicateSelection = { canvasView?.duplicateSelection() },
+            recolorSelection = { argb -> canvasView?.recolorSelection(argb) },
+            clearSelection = { canvasView?.clearSelection() },
+            clearPage = session::clearPage,
+            placeSticker = { key, tint ->
+                // The drawing is read off the main thread; it is nearly always in hand already,
+                // because the panel has just shown it.
+                scope.launch {
+                    val colour = if (stickers.isTintable(key)) tint else StickerElement.NO_TINT
+                    val art = stickers.load(key, colour) ?: return@launch
+                    val (width, height) = stickers.placedSize(key, art)
+                    canvasView?.placeSticker(key, art, width, height, colour)
+                }
+            },
+            setLocked = viewModel::updateLocked,
+            setPageFlow = viewModel::updatePageFlow,
+            addPicture = {
+                picturePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            dismissPictureFailure = viewModel::dismissPictureFailure,
+        )
+    }
+
+    // Back first ends typing, then lets go of a selection, then leaves the notebook.
+    BackHandler(enabled = viewModel.selection != null) { canvasView?.clearSelection() }
+    BackHandler(enabled = viewModel.typing) { canvasView?.commitText() }
+
+    val canvasLabel = stringResource(R.string.editor_canvas)
+    EditorScreen(state, callbacks, thumbnails = viewModel, stickers = stickers) { modifier ->
+        // The surface is created once the saved pens are known, so the first
+        // stroke is never drawn with a default the user had changed.
+        if (session.status == EditorSession.Status.READY && viewModel.toolsReady) {
+            AndroidView(
+                modifier = modifier.semantics { contentDescription = canvasLabel },
+                factory = { viewContext ->
+                    InkCanvasView(viewContext, session, pdfPages, stickers).also { view ->
+                        view.callbacks = object : InkCanvasView.Callbacks {
+                            override fun onStylusUsed() {
+                                if (!viewModel.tools.stylusSeen) viewModel.updateTools { it.copy(stylusSeen = true) }
+                            }
+
+                            override fun onViewportChanged(firstVisiblePage: Int, zoomPercent: Int) {
+                                viewModel.currentPage = firstVisiblePage
+                                viewModel.zoomPercent = zoomPercent
+                            }
+
+                            override fun onSelectionChanged(selection: SelectionInfo?) {
+                                viewModel.selection = selection
+                            }
+
+                            override fun onUndoGesture() = session.undo()
+
+                            override fun onRedoGesture() = session.redo()
+
+                            override fun onTextEditing(editing: Boolean) {
+                                viewModel.typing = editing
+                            }
+                        }
+                        canvasView = view
+                    }
+                },
+                update = { view ->
+                    view.pageFlow = viewModel.pageFlow
+                    view.locked = viewModel.locked
+                    view.tools = viewModel.tools
+                    view.bottomReserve = trayReach
+                    view.topReserve = barReach
+                },
+                onRelease = { canvasView = null },
+            )
+        }
+    }
+}
+
+/**
+ * Asks for the screen's fastest refresh rate while a notebook is open, and
+ * hands the choice back to the system on leaving. Ink follows a pen more
+ * closely at 90 or 120 frames a second, and left to itself the screen may
+ * settle on 60.
+ */
+@Composable
+private fun FastestRefreshRate() {
+    val activity = LocalActivity.current ?: return
+    DisposableEffect(activity) {
+        val window = activity.window
+        val display = ContextCompat.getDisplayOrDefault(activity)
+        val current = display.mode
+        val fastest = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate }
+        val before = window.attributes.preferredDisplayModeId
+        if (fastest != null) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
+        }
+        onDispose {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = before }
+        }
+    }
+}

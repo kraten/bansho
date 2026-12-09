@@ -1,0 +1,956 @@
+{
+ "packs": [
+  {
+   "id": "cheeky-piggies",
+   "name": "Cheeky Piggies",
+   "scale": 0.3333,
+   "tintable": false,
+   "cover": "swag",
+   "stickers": [
+    {
+     "id": "crybaby",
+     "name": "Crybaby"
+    },
+    {
+     "id": "drool",
+     "name": "Drool"
+    },
+    {
+     "id": "fuming",
+     "name": "Fuming"
+    },
+    {
+     "id": "hi",
+     "name": "Hi"
+    },
+    {
+     "id": "holding-tears",
+     "name": "Holding Tears"
+    },
+    {
+     "id": "love-blows",
+     "name": "Love Blows"
+    },
+    {
+     "id": "me-really",
+     "name": "Me? Really?"
+    },
+    {
+     "id": "ok",
+     "name": "OK"
+    },
+    {
+     "id": "sassy-flick",
+     "name": "Sassy Flick"
+    },
+    {
+     "id": "shockwave",
+     "name": "Shockwave"
+    },
+    {
+     "id": "snooze-drool",
+     "name": "Snooze Drool"
+    },
+    {
+     "id": "swag",
+     "name": "Swag"
+    },
+    {
+     "id": "sweatdrop",
+     "name": "Sweatdrop"
+    },
+    {
+     "id": "thumbs-up",
+     "name": "Thumbs Up"
+    },
+    {
+     "id": "what",
+     "name": "What?"
+    }
+   ]
+  },
+  {
+   "id": "contorted",
+   "name": "Contorted Stickers",
+   "scale": 0.3333,
+   "tintable": false,
+   "cover": "cat",
+   "stickers": [
+    {
+     "id": "ai",
+     "name": "AI"
+    },
+    {
+     "id": "cat",
+     "name": "Cat"
+    },
+    {
+     "id": "closed",
+     "name": "Closed"
+    },
+    {
+     "id": "eyes",
+     "name": "Eyes"
+    },
+    {
+     "id": "fire",
+     "name": "Fire"
+    },
+    {
+     "id": "info",
+     "name": "Info"
+    },
+    {
+     "id": "king",
+     "name": "King"
+    },
+    {
+     "id": "love",
+     "name": "Love"
+    },
+    {
+     "id": "love-face",
+     "name": "Love Face"
+    },
+    {
+     "id": "notice",
+     "name": "Notice"
+    },
+    {
+     "id": "pin",
+     "name": "Pin"
+    },
+    {
+     "id": "question",
+     "name": "Question"
+    },
+    {
+     "id": "smile-face",
+     "name": "Smile Face"
+    },
+    {
+     "id": "stop",
+     "name": "Stop"
+    }
+   ]
+  },
+  {
+   "id": "paper",
+   "name": "Paper",
+   "scale": 0.293,
+   "tintable": false,
+   "cover": "medal",
+   "stickers": [
+    {
+     "id": "plus-one",
+     "name": "Plus one"
+    },
+    {
+     "id": "a-lot-of-questions",
+     "name": "A lot of questions"
+    },
+    {
+     "id": "magic-wand",
+     "name": "Magic wand"
+    },
+    {
+     "id": "arrow",
+     "name": "Arrow"
+    },
+    {
+     "id": "attention",
+     "name": "Attention"
+    },
+    {
+     "id": "blue-screen",
+     "name": "Blue Screen"
+    },
+    {
+     "id": "boom",
+     "name": "Boom"
+    },
+    {
+     "id": "cool",
+     "name": "Cool"
+    },
+    {
+     "id": "dino",
+     "name": "Dino"
+    },
+    {
+     "id": "histogram",
+     "name": "Histogram"
+    },
+    {
+     "id": "local-first",
+     "name": "Local First"
+    },
+    {
+     "id": "medal",
+     "name": "Medal"
+    },
+    {
+     "id": "notice",
+     "name": "Notice"
+    },
+    {
+     "id": "pin",
+     "name": "Pin"
+    },
+    {
+     "id": "star",
+     "name": "Star"
+    }
+   ]
+  },
+  {
+   "id": "arrows",
+   "name": "Arrows",
+   "scale": 0.75,
+   "tintable": true,
+   "cover": "arrow-28",
+   "stickers": [
+    {
+     "id": "arrow-1",
+     "name": "Arrow 1"
+    },
+    {
+     "id": "arrow-2",
+     "name": "Arrow 2"
+    },
+    {
+     "id": "arrow-3",
+     "name": "Arrow 3"
+    },
+    {
+     "id": "arrow-4",
+     "name": "Arrow 4"
+    },
+    {
+     "id": "arrow-5",
+     "name": "Arrow 5"
+    },
+    {
+     "id": "arrow-6",
+     "name": "Arrow 6"
+    },
+    {
+     "id": "arrow-7",
+     "name": "Arrow 7"
+    },
+    {
+     "id": "arrow-8",
+     "name": "Arrow 8"
+    },
+    {
+     "id": "arrow-9",
+     "name": "Arrow 9"
+    },
+    {
+     "id": "arrow-10",
+     "name": "Arrow 10"
+    },
+    {
+     "id": "arrow-11",
+     "name": "Arrow 11"
+    },
+    {
+     "id": "arrow-12",
+     "name": "Arrow 12"
+    },
+    {
+     "id": "arrow-13",
+     "name": "Arrow 13"
+    },
+    {
+     "id": "arrow-14",
+     "name": "Arrow 14"
+    },
+    {
+     "id": "arrow-15",
+     "name": "Arrow 15"
+    },
+    {
+     "id": "arrow-16",
+     "name": "Arrow 16"
+    },
+    {
+     "id": "arrow-17",
+     "name": "Arrow 17"
+    },
+    {
+     "id": "arrow-18",
+     "name": "Arrow 18"
+    },
+    {
+     "id": "arrow-19",
+     "name": "Arrow 19"
+    },
+    {
+     "id": "arrow-20",
+     "name": "Arrow 20"
+    },
+    {
+     "id": "arrow-21",
+     "name": "Arrow 21"
+    },
+    {
+     "id": "arrow-22",
+     "name": "Arrow 22"
+    },
+    {
+     "id": "arrow-23",
+     "name": "Arrow 23"
+    },
+    {
+     "id": "arrow-24",
+     "name": "Arrow 24"
+    },
+    {
+     "id": "arrow-25",
+     "name": "Arrow 25"
+    },
+    {
+     "id": "arrow-26",
+     "name": "Arrow 26"
+    },
+    {
+     "id": "arrow-27",
+     "name": "Arrow 27"
+    },
+    {
+     "id": "arrow-28",
+     "name": "Arrow 28"
+    },
+    {
+     "id": "arrow-29",
+     "name": "Arrow 29"
+    },
+    {
+     "id": "arrow-30",
+     "name": "Arrow 30"
+    },
+    {
+     "id": "arrow-31",
+     "name": "Arrow 31"
+    },
+    {
+     "id": "arrow-32",
+     "name": "Arrow 32"
+    },
+    {
+     "id": "arrow-33",
+     "name": "Arrow 33"
+    },
+    {
+     "id": "arrow-34",
+     "name": "Arrow 34"
+    },
+    {
+     "id": "arrow-35",
+     "name": "Arrow 35"
+    },
+    {
+     "id": "arrow-36",
+     "name": "Arrow 36"
+    },
+    {
+     "id": "arrow-37",
+     "name": "Arrow 37"
+    },
+    {
+     "id": "arrow-38",
+     "name": "Arrow 38"
+    },
+    {
+     "id": "arrow-39",
+     "name": "Arrow 39"
+    },
+    {
+     "id": "arrow-40",
+     "name": "Arrow 40"
+    },
+    {
+     "id": "arrow-41",
+     "name": "Arrow 41"
+    },
+    {
+     "id": "arrow-42",
+     "name": "Arrow 42"
+    },
+    {
+     "id": "arrow-43",
+     "name": "Arrow 43"
+    },
+    {
+     "id": "arrow-44",
+     "name": "Arrow 44"
+    },
+    {
+     "id": "arrow-45",
+     "name": "Arrow 45"
+    },
+    {
+     "id": "arrow-46",
+     "name": "Arrow 46"
+    },
+    {
+     "id": "arrow-47",
+     "name": "Arrow 47"
+    },
+    {
+     "id": "arrow-48",
+     "name": "Arrow 48"
+    },
+    {
+     "id": "arrow-49",
+     "name": "Arrow 49"
+    },
+    {
+     "id": "arrow-50",
+     "name": "Arrow 50"
+    },
+    {
+     "id": "arrow-51",
+     "name": "Arrow 51"
+    },
+    {
+     "id": "arrow-52",
+     "name": "Arrow 52"
+    },
+    {
+     "id": "arrow-53",
+     "name": "Arrow 53"
+    },
+    {
+     "id": "arrow-54",
+     "name": "Arrow 54"
+    },
+    {
+     "id": "arrow-55",
+     "name": "Arrow 55"
+    },
+    {
+     "id": "arrow-56",
+     "name": "Arrow 56"
+    },
+    {
+     "id": "arrow-57",
+     "name": "Arrow 57"
+    },
+    {
+     "id": "arrow-58",
+     "name": "Arrow 58"
+    },
+    {
+     "id": "arrow-59",
+     "name": "Arrow 59"
+    },
+    {
+     "id": "arrow-60",
+     "name": "Arrow 60"
+    },
+    {
+     "id": "arrow-61",
+     "name": "Arrow 61"
+    },
+    {
+     "id": "arrow-62",
+     "name": "Arrow 62"
+    },
+    {
+     "id": "arrow-63",
+     "name": "Arrow 63"
+    },
+    {
+     "id": "arrow-64",
+     "name": "Arrow 64"
+    },
+    {
+     "id": "arrow-65",
+     "name": "Arrow 65"
+    },
+    {
+     "id": "arrow-66",
+     "name": "Arrow 66"
+    },
+    {
+     "id": "arrow-67",
+     "name": "Arrow 67"
+    },
+    {
+     "id": "arrow-68",
+     "name": "Arrow 68"
+    },
+    {
+     "id": "arrow-69",
+     "name": "Arrow 69"
+    },
+    {
+     "id": "arrow-70",
+     "name": "Arrow 70"
+    },
+    {
+     "id": "arrow-71",
+     "name": "Arrow 71"
+    },
+    {
+     "id": "arrow-72",
+     "name": "Arrow 72"
+    },
+    {
+     "id": "arrow-73",
+     "name": "Arrow 73"
+    },
+    {
+     "id": "arrow-74",
+     "name": "Arrow 74"
+    },
+    {
+     "id": "arrow-75",
+     "name": "Arrow 75"
+    },
+    {
+     "id": "arrow-76",
+     "name": "Arrow 76"
+    },
+    {
+     "id": "arrow-77",
+     "name": "Arrow 77"
+    },
+    {
+     "id": "arrow-78",
+     "name": "Arrow 78"
+    },
+    {
+     "id": "arrow-79",
+     "name": "Arrow 79"
+    },
+    {
+     "id": "arrow-80",
+     "name": "Arrow 80"
+    },
+    {
+     "id": "arrow-81",
+     "name": "Arrow 81"
+    },
+    {
+     "id": "arrow-82",
+     "name": "Arrow 82"
+    },
+    {
+     "id": "arrow-83",
+     "name": "Arrow 83"
+    },
+    {
+     "id": "arrow-84",
+     "name": "Arrow 84"
+    },
+    {
+     "id": "arrow-85",
+     "name": "Arrow 85"
+    },
+    {
+     "id": "arrow-86",
+     "name": "Arrow 86"
+    },
+    {
+     "id": "arrow-87",
+     "name": "Arrow 87"
+    },
+    {
+     "id": "arrow-88",
+     "name": "Arrow 88"
+    },
+    {
+     "id": "arrow-89",
+     "name": "Arrow 89"
+    },
+    {
+     "id": "arrow-90",
+     "name": "Arrow 90"
+    },
+    {
+     "id": "arrow-91",
+     "name": "Arrow 91"
+    },
+    {
+     "id": "arrow-92",
+     "name": "Arrow 92"
+    },
+    {
+     "id": "arrow-93",
+     "name": "Arrow 93"
+    },
+    {
+     "id": "arrow-94",
+     "name": "Arrow 94"
+    },
+    {
+     "id": "arrow-95",
+     "name": "Arrow 95"
+    },
+    {
+     "id": "arrow-96",
+     "name": "Arrow 96"
+    },
+    {
+     "id": "arrow-97",
+     "name": "Arrow 97"
+    },
+    {
+     "id": "arrow-98",
+     "name": "Arrow 98"
+    },
+    {
+     "id": "arrow-99",
+     "name": "Arrow 99"
+    },
+    {
+     "id": "arrow-100",
+     "name": "Arrow 100"
+    },
+    {
+     "id": "arrow-101",
+     "name": "Arrow 101"
+    },
+    {
+     "id": "arrow-102",
+     "name": "Arrow 102"
+    },
+    {
+     "id": "arrow-103",
+     "name": "Arrow 103"
+    },
+    {
+     "id": "arrow-104",
+     "name": "Arrow 104"
+    },
+    {
+     "id": "arrow-105",
+     "name": "Arrow 105"
+    },
+    {
+     "id": "arrow-106",
+     "name": "Arrow 106"
+    },
+    {
+     "id": "arrow-107",
+     "name": "Arrow 107"
+    },
+    {
+     "id": "arrow-108",
+     "name": "Arrow 108"
+    },
+    {
+     "id": "arrow-109",
+     "name": "Arrow 109"
+    },
+    {
+     "id": "arrow-110",
+     "name": "Arrow 110"
+    },
+    {
+     "id": "arrow-111",
+     "name": "Arrow 111"
+    },
+    {
+     "id": "arrow-112",
+     "name": "Arrow 112"
+    },
+    {
+     "id": "arrow-113",
+     "name": "Arrow 113"
+    },
+    {
+     "id": "arrow-114",
+     "name": "Arrow 114"
+    },
+    {
+     "id": "arrow-115",
+     "name": "Arrow 115"
+    },
+    {
+     "id": "arrow-116",
+     "name": "Arrow 116"
+    },
+    {
+     "id": "arrow-117",
+     "name": "Arrow 117"
+    },
+    {
+     "id": "arrow-118",
+     "name": "Arrow 118"
+    },
+    {
+     "id": "arrow-119",
+     "name": "Arrow 119"
+    },
+    {
+     "id": "arrow-120",
+     "name": "Arrow 120"
+    },
+    {
+     "id": "arrow-121",
+     "name": "Arrow 121"
+    },
+    {
+     "id": "arrow-122",
+     "name": "Arrow 122"
+    },
+    {
+     "id": "arrow-123",
+     "name": "Arrow 123"
+    },
+    {
+     "id": "arrow-124",
+     "name": "Arrow 124"
+    },
+    {
+     "id": "arrow-125",
+     "name": "Arrow 125"
+    },
+    {
+     "id": "arrow-126",
+     "name": "Arrow 126"
+    },
+    {
+     "id": "arrow-127",
+     "name": "Arrow 127"
+    },
+    {
+     "id": "arrow-128",
+     "name": "Arrow 128"
+    },
+    {
+     "id": "arrow-129",
+     "name": "Arrow 129"
+    },
+    {
+     "id": "arrow-130",
+     "name": "Arrow 130"
+    },
+    {
+     "id": "arrow-131",
+     "name": "Arrow 131"
+    },
+    {
+     "id": "arrow-132",
+     "name": "Arrow 132"
+    },
+    {
+     "id": "arrow-133",
+     "name": "Arrow 133"
+    },
+    {
+     "id": "arrow-134",
+     "name": "Arrow 134"
+    },
+    {
+     "id": "arrow-135",
+     "name": "Arrow 135"
+    },
+    {
+     "id": "arrow-136",
+     "name": "Arrow 136"
+    },
+    {
+     "id": "arrow-137",
+     "name": "Arrow 137"
+    },
+    {
+     "id": "arrow-138",
+     "name": "Arrow 138"
+    },
+    {
+     "id": "arrow-139",
+     "name": "Arrow 139"
+    },
+    {
+     "id": "arrow-140",
+     "name": "Arrow 140"
+    },
+    {
+     "id": "arrow-141",
+     "name": "Arrow 141"
+    },
+    {
+     "id": "arrow-142",
+     "name": "Arrow 142"
+    },
+    {
+     "id": "arrow-143",
+     "name": "Arrow 143"
+    },
+    {
+     "id": "arrow-144",
+     "name": "Arrow 144"
+    },
+    {
+     "id": "arrow-145",
+     "name": "Arrow 145"
+    },
+    {
+     "id": "arrow-146",
+     "name": "Arrow 146"
+    },
+    {
+     "id": "arrow-147",
+     "name": "Arrow 147"
+    },
+    {
+     "id": "arrow-148",
+     "name": "Arrow 148"
+    },
+    {
+     "id": "arrow-149",
+     "name": "Arrow 149"
+    },
+    {
+     "id": "arrow-150",
+     "name": "Arrow 150"
+    },
+    {
+     "id": "arrow-151",
+     "name": "Arrow 151"
+    },
+    {
+     "id": "arrow-152",
+     "name": "Arrow 152"
+    },
+    {
+     "id": "arrow-153",
+     "name": "Arrow 153"
+    },
+    {
+     "id": "arrow-154",
+     "name": "Arrow 154"
+    },
+    {
+     "id": "arrow-155",
+     "name": "Arrow 155"
+    },
+    {
+     "id": "arrow-156",
+     "name": "Arrow 156"
+    },
+    {
+     "id": "arrow-157",
+     "name": "Arrow 157"
+    },
+    {
+     "id": "arrow-158",
+     "name": "Arrow 158"
+    },
+    {
+     "id": "arrow-159",
+     "name": "Arrow 159"
+    },
+    {
+     "id": "arrow-160",
+     "name": "Arrow 160"
+    },
+    {
+     "id": "arrow-161",
+     "name": "Arrow 161"
+    },
+    {
+     "id": "arrow-162",
+     "name": "Arrow 162"
+    },
+    {
+     "id": "arrow-163",
+     "name": "Arrow 163"
+    },
+    {
+     "id": "arrow-164",
+     "name": "Arrow 164"
+    },
+    {
+     "id": "arrow-165",
+     "name": "Arrow 165"
+    },
+    {
+     "id": "arrow-166",
+     "name": "Arrow 166"
+    },
+    {
+     "id": "arrow-167",
+     "name": "Arrow 167"
+    },
+    {
+     "id": "arrow-168",
+     "name": "Arrow 168"
+    },
+    {
+     "id": "arrow-169",
+     "name": "Arrow 169"
+    },
+    {
+     "id": "arrow-170",
+     "name": "Arrow 170"
+    },
+    {
+     "id": "arrow-171",
+     "name": "Arrow 171"
+    },
+    {
+     "id": "arrow-172",
+     "name": "Arrow 172"
+    },
+    {
+     "id": "arrow-173",
+     "name": "Arrow 173"
+    },
+    {
+     "id": "arrow-174",
+     "name": "Arrow 174"
+    },
+    {
+     "id": "arrow-175",
+     "name": "Arrow 175"
+    },
+    {
+     "id": "arrow-176",
+     "name": "Arrow 176"
+    },
+    {
+     "id": "arrow-177",
+     "name": "Arrow 177"
+    },
+    {
+     "id": "arrow-178",
+     "name": "Arrow 178"
+    },
+    {
+     "id": "arrow-179",
+     "name": "Arrow 179"
+    },
+    {
+     "id": "arrow-180",
+     "name": "Arrow 180"
+    },
+    {
+     "id": "arrow-181",
+     "name": "Arrow 181"
+    },
+    {
+     "id": "arrow-182",
+     "name": "Arrow 182"
+    },
+    {
+     "id": "arrow-183",
+     "name": "Arrow 183"
+    },
+    {
+     "id": "arrow-184",
+     "name": "Arrow 184"
+    },
+    {
+     "id": "arrow-185",
+     "name": "Arrow 185"
+    }
+   ]
+  }
+ ]
+}

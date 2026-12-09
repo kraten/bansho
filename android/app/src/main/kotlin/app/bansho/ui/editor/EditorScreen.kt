@@ -1,0 +1,606 @@
+package app.bansho.ui.editor
+
+import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import app.bansho.R
+import app.bansho.data.PictureImporter
+import app.bansho.editor.Defaults
+import app.bansho.editor.EditorSession
+import app.bansho.editor.FingerMode
+import app.bansho.editor.ToolState
+import app.bansho.ink.SelectionInfo
+import app.bansho.model.PageSize
+import app.bansho.model.Paper
+import app.bansho.settings.PageFlow
+import app.bansho.stickers.StickerSource
+import app.bansho.ui.components.BanshoButton
+import app.bansho.ui.components.BanshoDialog
+import app.bansho.ui.components.BanshoMenu
+import app.bansho.ui.components.BanshoMenuItem
+import app.bansho.ui.components.ButtonWeight
+import app.bansho.ui.components.FloatingBar
+import app.bansho.ui.components.IconAction
+import app.bansho.ui.components.SectionLabel
+import app.bansho.ui.components.Swatch
+import app.bansho.ui.components.TextAction
+import app.bansho.ui.components.floatShadow
+import app.bansho.ui.editor.tray.ToolTray
+import app.bansho.ui.editor.tray.TrayReachWithMenu
+import app.bansho.ui.icons.BanshoIcons
+import app.bansho.ui.library.NameDialog
+import app.bansho.ui.theme.BanshoType
+import app.bansho.ui.theme.Corners
+import app.bansho.ui.theme.Tone
+import kotlin.math.roundToInt
+
+/** A page as the editor chrome needs to know it. */
+data class PageInfo(
+    val id: String,
+    /** 1-based position in the notebook. */
+    val number: Int,
+    val paper: Paper,
+    val size: PageSize,
+    /** Changes whenever the page would look different, so thumbnails know to refresh. */
+    val version: Int,
+)
+
+internal data class EditorUiState(
+    val status: EditorSession.Status,
+    val title: String,
+    val pages: List<PageInfo>,
+    val currentPage: Int,
+    val zoomPercent: Int,
+    val tools: ToolState,
+    val canUndo: Boolean,
+    val canRedo: Boolean,
+    val selection: SelectionInfo?,
+    val saveFailed: Boolean,
+    val export: ExportState,
+    /** Locked for reading: pages turn and zoom, but nothing on them can change. */
+    val locked: Boolean = false,
+    val pageFlow: PageFlow = PageFlow.VERTICAL,
+    /** Words are being typed: the keyboard is up, and the tray steps aside for it. */
+    val typing: Boolean = false,
+    /** Why the last picture asked for did not come in, until that has been read. */
+    val pictureFailure: PictureImporter.Failure? = null,
+)
+
+/** Everything the editor chrome can ask for. */
+internal class EditorCallbacks(
+    val back: () -> Unit,
+    val rename: (String) -> Unit,
+    val setTools: ((ToolState) -> ToolState) -> Unit,
+    val undo: () -> Unit,
+    val redo: () -> Unit,
+    val goToPage: (Int) -> Unit,
+    val addPage: (afterIndex: Int) -> Unit,
+    val duplicatePage: (Int) -> Unit,
+    val deletePage: (Int) -> Unit,
+    val movePage: (from: Int, to: Int) -> Unit,
+    val setPaper: (Int, Paper) -> Unit,
+    val fitWidth: () -> Unit,
+    val exportPdf: () -> Unit,
+    val dismissExport: () -> Unit,
+    val share: (Intent) -> Unit,
+    val deleteSelection: () -> Unit,
+    val duplicateSelection: () -> Unit,
+    val recolorSelection: (Int) -> Unit,
+    val clearSelection: () -> Unit,
+    val clearPage: (Int) -> Unit,
+    /** Puts a sticker on the page in view: which one, and the colour to draw it in (0 for as drawn). */
+    val placeSticker: (String, Int) -> Unit,
+    val setLocked: (Boolean) -> Unit = {},
+    val setPageFlow: (PageFlow) -> Unit = {},
+    /** Opens the system's picker to bring a picture onto the page in view. */
+    val addPicture: () -> Unit = {},
+    val dismissPictureFailure: () -> Unit = {},
+)
+
+/**
+ * The editor: the writing surface from edge to edge, with small white bars
+ * floating over its upper corners and the tool tray floating at its foot.
+ * [canvas] is the writing surface itself, passed in so that tests can stand a
+ * plain picture in for the ink engine.
+ */
+@Composable
+internal fun EditorScreen(
+    state: EditorUiState,
+    on: EditorCallbacks,
+    thumbnails: ThumbnailSource,
+    stickers: StickerSource,
+    canvas: @Composable (Modifier) -> Unit,
+) {
+    var pagesOpen by rememberSaveable { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var paperDialog by remember { mutableStateOf(false) }
+    val ready = state.status == EditorSession.Status.READY
+
+    Box(Modifier.fillMaxSize().background(Tone.Canvas).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        if (state.status == EditorSession.Status.MISSING) {
+            MissingNotebook(on.back)
+        } else {
+            var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+            Box(Modifier.fillMaxSize().onSizeChanged { canvasSize = it }) {
+                canvas(Modifier.fillMaxSize())
+                if (state.saveFailed) {
+                    SaveFailedNotice(Modifier.align(Alignment.TopCenter).padding(top = EditorBarReach))
+                }
+                if (state.zoomPercent != 100) {
+                    // Beside the tray where the screen is wide enough for both, otherwise above it.
+                    val beside = state.locked ||
+                        canvasSize.width >= with(LocalDensity.current) { ZOOM_NOTE_BESIDE_TRAY.roundToPx() }
+                    ZoomNote(
+                        state.zoomPercent,
+                        on.fitWidth,
+                        Modifier.align(Alignment.BottomStart).padding(bottom = if (beside) 4.dp else TrayReachWithMenu),
+                    )
+                }
+                if (!state.locked) state.selection?.let { SelectionBar(it, canvasSize, on) }
+                // Locked, the tray goes down out of sight and a note says why the pen no longer writes.
+                AnimatedVisibility(
+                    visible = ready && state.locked,
+                    enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it * 2 },
+                    exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it * 2 },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
+                ) {
+                    LockedNote(onUnlock = { on.setLocked(false) })
+                }
+                AnimatedVisibility(
+                    visible = ready && !state.locked && !state.typing,
+                    enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
+                    exit = slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    ToolTray(
+                        tools = state.tools,
+                        canUndo = state.canUndo,
+                        canRedo = state.canRedo,
+                        paper = state.pages.getOrNull(state.currentPage)?.paper,
+                        stickers = stickers,
+                        setTools = on.setTools,
+                        onUndo = on.undo,
+                        onRedo = on.redo,
+                        onPaper = { paper -> on.setPaper(state.currentPage, paper) },
+                        onSticker = on.placeSticker,
+                        onClearPage = { on.clearPage(state.currentPage) },
+                        onPicture = on.addPicture,
+                    )
+                }
+            }
+        }
+        EditorBars(
+            state = state,
+            on = on,
+            onPages = { pagesOpen = true },
+            onRename = { renaming = true },
+            onChangePaper = { paperDialog = true },
+        )
+    }
+
+    if (pagesOpen && ready) {
+        PagesOverview(
+            pages = state.pages,
+            current = state.currentPage,
+            thumbnails = thumbnails,
+            on = on,
+            locked = state.locked,
+            onClose = { pagesOpen = false },
+        )
+    }
+    if (renaming) {
+        NameDialog(
+            title = stringResource(R.string.dialog_rename_title),
+            initial = state.title,
+            placeholder = stringResource(R.string.untitled),
+            confirm = stringResource(R.string.action_save),
+            onConfirm = {
+                renaming = false
+                on.rename(it)
+            },
+            onDismiss = { renaming = false },
+        )
+    }
+    if (paperDialog) {
+        state.pages.getOrNull(state.currentPage)?.let { page ->
+            PagePaperDialog(
+                current = page.paper,
+                onApply = { paper ->
+                    paperDialog = false
+                    on.setPaper(state.currentPage, paper)
+                },
+                onDismiss = { paperDialog = false },
+            )
+        }
+    }
+    ExportDialogs(state.export, on)
+    state.pictureFailure?.let { reason ->
+        Notice(
+            title = stringResource(R.string.picture_failed_title),
+            body = stringResource(
+                when (reason) {
+                    PictureImporter.Failure.TOO_LARGE -> R.string.picture_too_large
+                    PictureImporter.Failure.NOT_A_PICTURE -> R.string.picture_not_picture
+                    PictureImporter.Failure.UNREADABLE -> R.string.picture_unreadable
+                },
+            ),
+            onClose = on.dismissPictureFailure,
+        )
+    }
+}
+
+// ---- The bars ---------------------------------------------------------------------------
+
+/** How far down from the top of the canvas the floating bars reach. Pages start below this. */
+internal val EditorBarReach = 68.dp
+
+/**
+ * The small bars that float over the top of the page: the way back, the pages
+ * and where one is among them, and on the far side everything else.
+ */
+@Composable
+private fun EditorBars(
+    state: EditorUiState,
+    on: EditorCallbacks,
+    onPages: () -> Unit,
+    onRename: () -> Unit,
+    onChangePaper: () -> Unit,
+) {
+    val ready = state.status == EditorSession.Status.READY
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FloatingBar { IconAction(BanshoIcons.Back, stringResource(R.string.editor_back_to_library), on.back) }
+        if (ready) {
+            FloatingBar {
+                IconAction(BanshoIcons.Grid, stringResource(R.string.editor_pages), onPages)
+                if (!state.locked) {
+                    IconAction(BanshoIcons.AddPage, stringResource(R.string.editor_add_page), onClick = {
+                        on.addPage(state.currentPage)
+                    })
+                }
+                Text(
+                    stringResource(R.string.editor_page_indicator, state.currentPage + 1, state.pages.size),
+                    style = BanshoType.Note,
+                    color = Tone.Quiet,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 4.dp, end = 16.dp),
+                )
+            }
+        }
+        Box(Modifier.weight(1f))
+        if (ready) {
+            FloatingBar {
+                IconAction(
+                    if (state.locked) BanshoIcons.Lock else BanshoIcons.LockOpen,
+                    stringResource(if (state.locked) R.string.editor_unlock else R.string.editor_lock),
+                    onClick = { on.setLocked(!state.locked) },
+                    active = state.locked,
+                )
+                MoreMenu(state, on, onRename, onChangePaper)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreMenu(
+    state: EditorUiState,
+    on: EditorCallbacks,
+    onRename: () -> Unit,
+    onChangePaper: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconAction(BanshoIcons.More, stringResource(R.string.menu_editor_more), onClick = { open = true })
+        BanshoMenu(open, onDismiss = { open = false }) {
+            // What this is: the notebook's name and how long it runs.
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp).widthIn(max = 260.dp)) {
+                Text(
+                    state.title,
+                    style = BanshoType.Name,
+                    color = Tone.Ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    pluralStringResource(R.plurals.library_page_count, state.pages.size, state.pages.size),
+                    style = BanshoType.Note,
+                    color = Tone.Quiet,
+                )
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Tone.Line))
+            BanshoMenuItem(stringResource(R.string.notebook_rename), icon = BanshoIcons.Edit, onClick = {
+                open = false
+                onRename()
+            })
+            BanshoMenuItem(stringResource(R.string.menu_export_pdf), icon = BanshoIcons.Share, onClick = {
+                open = false
+                on.exportPdf()
+            })
+            BanshoMenuItem(stringResource(R.string.menu_fit_width), icon = BanshoIcons.FitWidth, onClick = {
+                open = false
+                on.fitWidth()
+            })
+            BanshoMenuItem(stringResource(R.string.menu_paper), icon = BanshoIcons.Paper, enabled = !state.locked, onClick = {
+                open = false
+                onChangePaper()
+            })
+            SectionLabel(
+                stringResource(R.string.menu_view_title),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+            )
+            val flows = listOf(
+                Triple(PageFlow.VERTICAL, R.string.menu_view_vertical, BanshoIcons.ViewVertical),
+                Triple(PageFlow.HORIZONTAL, R.string.menu_view_horizontal, BanshoIcons.ViewHorizontal),
+            )
+            for ((flow, label, icon) in flows) {
+                BanshoMenuItem(
+                    stringResource(label),
+                    icon = icon,
+                    checked = state.pageFlow == flow,
+                    onClick = {
+                        open = false
+                        on.setPageFlow(flow)
+                    },
+                )
+            }
+            SectionLabel(
+                stringResource(R.string.menu_finger_title),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+            )
+            val modes = listOf(
+                Triple(FingerMode.AUTO, R.string.menu_finger_auto, BanshoIcons.Stylus),
+                Triple(FingerMode.DRAW, R.string.menu_finger_draw, BanshoIcons.Scribble),
+                Triple(FingerMode.NAVIGATE, R.string.menu_finger_navigate, BanshoIcons.Pan),
+            )
+            for ((mode, label, icon) in modes) {
+                BanshoMenuItem(
+                    stringResource(label),
+                    icon = icon,
+                    checked = state.tools.fingerMode == mode,
+                    onClick = {
+                        open = false
+                        on.setTools { it.copy(fingerMode = mode) }
+                    },
+                )
+            }
+        }
+    }
+}
+
+// ---- Over the canvas --------------------------------------------------------------------
+
+/** Actions for what is selected, placed beside the selection without covering it. */
+@Composable
+private fun SelectionBar(selection: SelectionInfo, canvas: IntSize, on: EditorCallbacks) {
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var colours by remember { mutableStateOf(false) }
+    val margin = with(LocalDensity.current) { 10.dp.roundToPx() }
+    // Above the selection when there is room, otherwise below it; always on screen.
+    val above = selection.top.roundToInt() - size.height - margin
+    val y = if (above >= margin) above else selection.bottom.roundToInt() + margin
+    val x = ((selection.left + selection.right) / 2f - size.width / 2f).roundToInt()
+    Row(
+        Modifier
+            .offset {
+                IntOffset(
+                    x.coerceIn(margin, (canvas.width - size.width - margin).coerceAtLeast(margin)),
+                    y.coerceIn(margin, (canvas.height - size.height - margin).coerceAtLeast(margin)),
+                )
+            }
+            .onSizeChanged { size = it }
+            .background(Tone.Surface, Corners.Control)
+            .border(1.dp, Tone.Line.copy(alpha = 0.7f), Corners.Control)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Colour is for ink and line art. With only pictures in hand there is nothing it could change.
+        if (selection.canRecolour) {
+            Box {
+                TextAction(stringResource(R.string.selection_colour), { colours = true }, color = Tone.Ink)
+                BanshoMenu(colours, onDismiss = { colours = false }) {
+                    Palette(Defaults.PALETTE) { argb ->
+                        colours = false
+                        on.recolorSelection(argb)
+                    }
+                }
+            }
+        }
+        TextAction(stringResource(R.string.selection_duplicate), on.duplicateSelection, color = Tone.Ink)
+        TextAction(stringResource(R.string.selection_delete), on.deleteSelection, color = Tone.Danger)
+        TextAction(stringResource(R.string.selection_done), on.clearSelection, color = Tone.Accent)
+    }
+}
+
+/** A grid of colours to choose from, five to a row, for the menu on the selection bar. */
+@Composable
+private fun Palette(colors: List<Int>, onChoose: (Int) -> Unit) {
+    Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+        SectionLabel(
+            stringResource(R.string.tool_colour_choose),
+            Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp),
+        )
+        colors.chunked(5).forEachIndexed { row, rowColors ->
+            Row {
+                rowColors.forEachIndexed { column, argb ->
+                    Swatch(
+                        color = Color(argb),
+                        selected = false,
+                        label = stringResource(R.string.tool_colour, row * 5 + column + 1),
+                        onClick = { onChoose(argb) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** At this width and over there is room for the zoom note beside the tray. */
+private val ZOOM_NOTE_BESIDE_TRAY = 960.dp
+
+/** Shown while zoomed. Tapping it returns to the natural page width. */
+/** The note at the foot of a locked notebook: why the pen no longer writes, and the way to let it. */
+@Composable
+private fun LockedNote(onUnlock: () -> Unit) {
+    Row(
+        Modifier
+            .floatShadow(24.dp)
+            .background(Tone.Surface, Corners.Pill)
+            .border(1.dp, Tone.Line, Corners.Pill)
+            .heightIn(min = 48.dp)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(BanshoIcons.Lock, contentDescription = null, tint = Tone.Body, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(R.string.editor_locked_note), style = BanshoType.Action, color = Tone.Ink, maxLines = 1)
+        Spacer(Modifier.width(6.dp))
+        TextAction(stringResource(R.string.editor_unlock_short), onUnlock, color = Tone.Accent)
+    }
+}
+
+@Composable
+private fun ZoomNote(zoomPercent: Int, onReset: () -> Unit, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.zoom_reset, zoomPercent)
+    Box(
+        modifier
+            .padding(12.dp)
+            .background(Tone.Surface, Corners.Control)
+            .clickable(role = Role.Button, onClick = onReset)
+            .semantics { contentDescription = description }
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(R.string.editor_zoom, zoomPercent), style = BanshoType.Note, color = Tone.Ink)
+    }
+}
+
+@Composable
+private fun SaveFailedNotice(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .padding(12.dp)
+            .widthIn(max = 520.dp)
+            .background(Tone.Danger, Corners.Control)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+    ) {
+        Text(stringResource(R.string.editor_save_failed), style = BanshoType.Body, color = Tone.Canvas)
+    }
+}
+
+@Composable
+private fun MissingNotebook(onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(R.string.editor_missing), style = BanshoType.Title, color = Tone.Ink)
+        BanshoButton(stringResource(R.string.editor_back_to_library), onBack, weight = ButtonWeight.PRIMARY)
+    }
+}
+
+// ---- Export -----------------------------------------------------------------------------
+
+@Composable
+private fun ExportDialogs(export: ExportState, on: EditorCallbacks) {
+    when (export) {
+        ExportState.Idle -> Unit
+        is ExportState.Working -> BanshoDialog(
+            title = stringResource(R.string.export_title),
+            // Writing cannot be interrupted half way, so there is nothing to dismiss to.
+            onDismiss = {},
+            actions = {},
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    stringResource(R.string.export_working, export.done.coerceAtLeast(1), export.total),
+                    style = BanshoType.Body,
+                    color = Tone.Body,
+                )
+                LinearProgressIndicator(
+                    progress = { if (export.total == 0) 0f else export.done.toFloat() / export.total },
+                    modifier = Modifier.fillMaxWidth().height(4.dp),
+                    color = Tone.Accent,
+                    trackColor = Tone.Canvas,
+                    drawStopIndicator = {},
+                )
+            }
+        }
+        is ExportState.Ready -> {
+            LaunchedEffect(export) {
+                on.share(export.share)
+                if (!export.reducedQuality) on.dismissExport()
+            }
+            if (export.reducedQuality) {
+                Notice(stringResource(R.string.export_done_title), stringResource(R.string.export_reduced), on.dismissExport)
+            }
+        }
+        ExportState.TooLarge ->
+            Notice(stringResource(R.string.export_title), stringResource(R.string.export_too_large), on.dismissExport)
+        ExportState.Failed ->
+            Notice(stringResource(R.string.export_title), stringResource(R.string.export_failed), on.dismissExport)
+    }
+}
+
+@Composable
+private fun Notice(title: String, body: String, onClose: () -> Unit) {
+    BanshoDialog(
+        title = title,
+        onDismiss = onClose,
+        actions = { TextAction(stringResource(R.string.action_close), onClose, color = Tone.Ink) },
+    ) {
+        Text(body, style = BanshoType.Body, color = Tone.Body)
+    }
+}

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Window chrome only. Every visible surface is drawn by Compose, so this
+        theme just sets what shows before the first frame and behind the bars.
+    -->
+    <style name="Theme.Bansho" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <!--
+        What the app opens in: the icon's tile on white, until the first frame.
+        The activity puts on Theme.Bansho as it starts, so the tile never stays
+        behind the app. Android 12 and later draw it as their splash screen.
+    -->
+    <style name="Theme.Bansho.Launch">
+        <item name="android:windowBackground">@drawable/splash_window</item>
+    </style>
+</resources>

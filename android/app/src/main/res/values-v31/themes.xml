@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Android 12 and later have a splash screen of their own: white, as the
+        library is, with the icon's tile in the middle, its pencil writing the
+        last line. The activity keeps it up until the line is written on a fresh
+        start, and the system then takes it away with a fade.
+    -->
+    <style name="Theme.Bansho.Launch">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_mark_animated</item>
+        <item name="android:windowSplashScreenAnimationDuration">880</item>
+    </style>
+</resources>

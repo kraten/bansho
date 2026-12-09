@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the export folder inside the app cache can ever be shared. -->
+<paths>
+    <cache-path
+        name="exports"
+        path="exports/" />
+</paths>

@@ -1,0 +1,254 @@
+# Design language
+
+Bansho is clean paper. The interface stays out of the way of the page: white
+surfaces, near-black ink for text and icons, one blue for what is chosen.
+Everything is drawn for Bansho, except the tool tray's drawings and the sticker
+packs, which come from an MIT-licensed open-source project and are credited in
+`THIRD_PARTY_NOTICES.md`.
+
+## Colour
+
+All interface colours live in `Tone` (`ui/theme/Theme.kt`). There is no second
+palette.
+
+- **Surface.** White: the library, cards, bars, sheets, menus.
+- **Canvas.** One quiet grey behind the pages in the editor.
+- **Field.** The resting fill of a field, a value, a quiet tile.
+- **Line.** Hairlines: the edge of a card, a divider.
+- **Ink, Body, Quiet.** Text and icons, in three steps. Quiet is still dark
+  enough to read with ease on white.
+- **Accent.** One blue: the chosen chip, the chosen page, the action a screen
+  is for. **AccentSoft** is the tint behind something chosen.
+- **Danger.** Red, only for what destroys something.
+
+Colours on pens, papers, notebook marks and folders are the user's content,
+not the interface.
+
+## Shape
+
+Everything is a rounded rectangle, and the larger the surface the rounder its
+corners (`Corners`): 8 for small marks, 12 for buttons and fields, 16 for cards
+and menus, 28 for dialogs and tool cards, and full rounding for floating bars,
+chips and round buttons.
+
+## Type
+
+- **Display:** the system's serif at a semibold weight. It carries the few large
+  titles: the greeting at the head of the library, a dialog's title.
+- **Everything else:** the system face.
+
+## Icons
+
+Icons are drawn for Bansho on a 24 unit grid: a pen line two units thick with
+round ends, at most one part filled solid. An icon is bare. Only one that is
+switched on, or under a finger, sits on a round patch of tone.
+
+Every option in a menu has an icon before its words, by the owner's wish, so a
+menu can be read at a glance. The option in force is drawn in blue and ticked
+at the end. `BanshoMenuItem` will not build without an icon.
+
+## The app icon
+
+No letters, by the owner's wish: the icon is an object. A page of notes,
+tilted as a page on a desk is, with a second sheet beneath it; three lines of
+writing sitting on its rules, the middle one under a swipe of highlighter; and
+the pencil from the tray finishing the last line, its end running out of the
+frame. The ground is the library's cobalt, lit from the upper left, with its
+dotted paper fading across it. The themed icon is the page in outline with its
+writing and the pencil. `tools/make_icon.py` writes all three layers;
+`LauncherIconTest` shows them under launcher masks, on light and dark
+wallpapers, and themed.
+
+The splash screen is white, as the library behind it is, with the icon as a
+rounded tile in the middle, 152 dp across: small enough that Android 12 and
+later, which keep only the middle 192 dp circle of a splash icon, never cut its
+corners (a test checks this). On Android 12 and later the pencil writes: the
+last line draws itself in behind the pencil's point as it travels along it,
+in a little under a second, and ends exactly on the still tile. On a fresh
+start the first frame waits until the line is written, so it is never cut off
+half way; a slower start waits for nothing. Android 10 and 11 show the still
+tile as the window's background until the first frame, then the app puts on
+its plain theme.
+
+## The library
+
+A page of cards under a head of light.
+
+- **The light.** Blue falls from the upper edge of the screen across a sheet
+  of dotted paper, behind the clock and the greeting, and is gone before the
+  first card. The dots are white where the light is strong and pale where the
+  paper is bare. It is the one place the interface carries colour of its own.
+  It belongs to the page: it slides away with the shelf, at half its pace.
+- **The greeting.** The time of day in the display face, with one line under
+  it: a word of welcome at the top of the library, a fact anywhere else (how
+  many notebooks a folder holds, what a search found, how long the trash
+  keeps things). When a view has nothing in it, this line says so, and it is
+  the only place that does.
+- **Search** floats at the upper end as a round white button and opens out
+  into a field when it is asked for.
+- **The views.** The one in force is a tinted pill with its name; the others
+  wait as bare icons. Inside a folder the same line is the way back out: a
+  house, then each folder down to the open one.
+- **A notebook card** has, from the top: when it was last written in, trailed
+  by a mark in the notebook's own colour (a dot, or a star once it is a
+  favourite); two lines kept for its name, with the card's menu level with the
+  first; and the top of its first page.
+- **A folder card** is a card in a colour of its own, with a file folder
+  standing in its foot. Sheets show over the folder's back when it holds
+  something, and what it holds is written on its front: so many notebooks, so
+  many folders, or "Empty". Text on a folder is an ink of the folder's own
+  hue, dark enough to read on every tone of it.
+- **Folder colours.** Eight, chosen from the folder's menu:
+  coral, amber, leaf, lagoon, sky, plum, rose and graphite. A folder nobody has
+  painted gets one of the first five from its id, as before folders could be
+  painted, so no folder changes colour by itself. A colour is stored as its
+  place in the list, so the list is only ever added to at the end.
+- **Folders go inside folders**, as deep as wanted. Moving one shows every
+  folder as a tree; the folder itself and everything inside it cannot be
+  chosen, and are drawn faint.
+- **Carrying.** Hold a card to pick it up: it lifts, a little larger and
+  tilted, with a shadow, and leaves its outline in dashes where it stood. It
+  follows the finger and leans the way it is moved. A folder that can take it
+  grows, rings itself in its own ink and opens its mouth when the card is over
+  it; let go there and the card dives in, the folder gulps, and the shelf
+  closes up behind it. The trail at the head of a folder takes cards too, the
+  house included, to carry something out. Anywhere else the card flies back to
+  its place. Held and let go without moving, a card opens its menu. After a
+  drop a white pill at the foot says where the card went, with Undo, for five
+  seconds. Near the top or foot of the shelf it scrolls, so a card can reach a
+  folder out of sight.
+- **An empty library, or an empty folder,** shows the outlines of its first
+  two cards, drawn in dashes. Touching one starts a notebook or brings in a
+  PDF. Views that cannot hold new notebooks (favourites, trash, a search) stay
+  bare.
+- One round blue button at the foot starts something new. Its shadow is the
+  only one with colour in it: the button's own blue.
+
+Every card has the same parts at the same heights, so the grid never goes
+ragged.
+
+## The editor
+
+The page runs from edge to edge. Small white bars float over its upper
+corners: the way back, the pages and where one is among them, and on the far
+side a menu headed by the notebook's name. Pages open as a sheet of
+thumbnails over the editor.
+
+- **Lock.** A padlock beside the menu locks the notebook for reading: the tray
+  slides away, nothing that changes a page is offered, and pen and finger only
+  turn and zoom. A white pill at the foot says "View only" and unlocks it. A
+  notebook stays locked until it is unlocked, on this device.
+- **View.** The menu chooses how pages follow each other. Vertical: one under
+  the next, scrolled down. Horizontal: side by side, each fitted whole between
+  the bars and the tray; a swipe pulled past the page's edge, or flicked, turns
+  to the next page with the neighbour sliding in behind the finger, and a
+  pinch zooms within the page. The choice is the same for every notebook.
+- **Typed words.** The text tool is a key in the tray, its letter in the colour
+  words will be typed in. A tap on a page opens a box there, or opens the words
+  already under the tap; the box is a real text field laid over the page at the
+  page's scale, framed in dashes, and the tray steps aside for the keyboard. A
+  tap anywhere else ends the typing. Words are moved, sized and recoloured with
+  the lasso, like ink. Their card sets the letter size in points and the colour.
+- **Pictures.** A photograph print in the tray opens the system's picker; the
+  picture chosen arrives on the page in view, at most a little over half the
+  page across, selected so it can be placed at once. Photographs stand upright
+  whatever way the camera stored them.
+- **Cornell paper** is laid out as the method has it: a band across the top
+  for the title, then the cue column beside the notes, then the summary across
+  the foot, behind three strong lines that meet. Its small pictures in the tray
+  and in the new-notebook dialog are drawn the same way.
+
+### The tool tray
+
+The tray at the foot of the page holds small tools on the left of a rule and,
+on the right, tools standing in the tray with only their working ends showing.
+Its layout, drawings, colours and motion come from an MIT-licensed open-source
+project (see `THIRD_PARTY_NOTICES.md`) and live in `ui/editor/tray`, with
+their own colour table (`TrayColors`). Keep them together and keep them
+consistent.
+
+- A standing tool sits eight units low. It stands up when a pen hovers over
+  it or a finger presses it, and stays standing while it is in hand: the
+  same 300 milliseconds, eased in and out.
+- The three shapes are three ways into the shape tool. Each rises on its own
+  when it is pointed at, and touching one picks the tool up with that shape,
+  which then stays raised in front of the other two. The line and the arrow
+  are in the tool's options.
+- The options used most slide out from behind the tray's upper edge. They are
+  part of the page, not a popup, so writing is never blocked by them.
+- A button at the end of that strip opens the tool's settings card: a picture
+  of the line it will draw, thickness to a fine degree, its colours with the
+  whole palette to swap them from, and whatever is particular to the tool.
+- Undo and redo live in the tray.
+- The last two things in the tray are not tools to hold. Each opens a card
+  standing over it, and stirs when a pen is pointed at it. The cards are the
+  app's own: the same white sheet, head, outlined tiles and
+  blue for what is chosen as a tool's settings card, so that everything that
+  opens over the tray reads as one family.
+  - **Stickers and arrows**, by the owner's wish a tool of their own: a
+    sticker and an arrow standing in one slot, their lower ends under the
+    tray's edge like every other tool. Both are shown as stickers cut from
+    their sheet, with a white border round their outline and a soft shadow
+    beneath, which is how the shapes and the paper cards beside them are
+    lit. The sticker is a pig that was drawn looking over an edge, so here
+    it looks over the tray's. The sticker opens the card at the stickers,
+    the arrow at the arrows. The arrow is drawn in the colour arrows are
+    placed in, the way a pen in the tray shows its ink; arrows start out
+    black. The card's head holds the choice between stickers and arrows,
+    with search on one side and the way out on the other. Under it come the
+    choices of the group on show (the sticker packs, each a tile with its
+    cover sticker; or the colour arrows are drawn in), then the stickers
+    themselves, large, with nothing round them. A sticker pointed at turns a
+    little, as one does coming off its sheet; the list dissolves at an edge
+    where it goes on rather than being cut across.
+  - Every card that opens over the tray rises the last few points into
+    place out of its tool. It is never faded in, so it reads from its first
+    frame.
+  - **Paper**, the cards at the far end: a small card with the page's
+    colours and its rulings as named tiles. It stays open while papers are
+    tried.
+- Touching a sticker puts it in the middle of the page in view, already
+  selected, so it can be moved and sized at once, and the card steps aside.
+
+### Stickers
+
+The sticker art comes from an MIT-licensed open-source project and ships with
+the app under that licence (see `THIRD_PARTY_NOTICES.md`). A sticker is drawn from
+lines and curves, never from pixels, so it stays sharp at any zoom and in an
+exported PDF.
+
+- A sticker is not ink. The eraser passes over it. It is moved, sized, copied
+  and removed through a selection: draw the lasso round its middle, or tap it
+  with the lasso.
+- An arrow is line art of one colour, so it takes a colour: the one chosen in
+  the panel when it is placed, and any other later, from the selection's
+  Colour. A picture has colours of its own and is never tinted.
+- A page stores which sticker it holds, not the picture
+  (`docs/spec/sticker-format.md`). A sticker's name, once shipped, never
+  changes.
+
+## Motion
+
+Motion is used where it explains something: the tool you pick stands up in the
+tray and its options rise from behind it, and a card carried to a folder is
+seen to go into it. Controls answer a press by changing
+tone, never by moving. Nothing is hidden behind an entrance animation; content
+is on screen from the first frame.
+
+## Shadows
+
+Only things that float cast a shadow, and always the same kind: straight down,
+soft and faint (`floatShadow`). The floating bars, the search button, the
+round create button, menus, tool cards and the tray have one. Cards in the
+library do not: a hairline is enough.
+
+## Hard rules
+
+- Every control drawn must work.
+- Text clears its background by a real margin of contrast.
+- Things that are compared side by side line up on shared rows, whatever
+  their content.
+- Touch targets are at least 44 dp. The tray's small tools are drawn smaller
+  than that, and rely on the touch area reaching past the
+  drawing; never pack them closer than they are.
+- Every string is in `strings.xml`, ready to translate.

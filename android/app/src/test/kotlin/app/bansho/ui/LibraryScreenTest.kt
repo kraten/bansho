@@ -1,0 +1,469 @@
+package app.bansho.ui
+
+import android.app.Application
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import app.bansho.model.Folder
+import app.bansho.model.Paper
+import app.bansho.model.PaperTemplate
+import app.bansho.model.PaperTone
+import app.bansho.settings.LibrarySort
+import app.bansho.ui.library.FolderItem
+import app.bansho.ui.library.LibraryCallbacks
+import app.bansho.ui.library.LibraryScreen
+import app.bansho.ui.library.LibrarySection
+import app.bansho.ui.library.LibraryUiState
+import app.bansho.ui.theme.BanshoTheme
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.google.common.truth.Truth.assertThat
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The library screen, rendered and clicked for real: every control here is
+ * exercised with a pointer, and each state is captured as an image.
+ */
+@OptIn(ExperimentalRoborazziApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = Application::class, qualifiers = TABLET)
+class LibraryScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val log = ArrayList<String>()
+
+    private fun callbacks() = LibraryCallbacks(
+        showSection = { log += "section:$it" },
+        openFolder = { log += "folder:$it" },
+        search = { if (it.isNotEmpty()) log += "search:$it" },
+        setSort = { log += "sort:$it" },
+        open = { log += "open:$it" },
+        createNotebook = { title, paper, landscape, letter, cover ->
+            log += "create:$title:${paper.template}:${paper.tone}:$landscape:$letter:$cover"
+        },
+        importPdf = { log += "import" },
+        rename = { id, title -> log += "rename:$id:$title" },
+        setFavourite = { id, value -> log += "favourite:$id:$value" },
+        setCover = { id, cover -> log += "cover:$id:$cover" },
+        duplicate = { id, title -> log += "duplicate:$id:$title" },
+        move = { id, folder -> log += "move:$id:$folder" },
+        trash = { log += "trash:$it" },
+        restore = { log += "restore:$it" },
+        deleteForever = { log += "delete:$it" },
+        emptyTrash = { log += "emptyTrash" },
+        createFolder = { log += "newFolder:$it" },
+        renameFolder = { id, name -> log += "renameFolder:$id:$name" },
+        deleteFolder = { log += "deleteFolder:$it" },
+        moveFolder = { id, parent -> log += "moveFolder:$id:$parent" },
+        setFolderColour = { id, colour -> log += "folderColour:$id:$colour" },
+        dismissImportFailure = { log += "dismissImport" },
+    )
+
+    private fun show(state: LibraryUiState) {
+        compose.setContent { BanshoTheme { LibraryScreen(state, Fixtures.covers, callbacks()) } }
+    }
+
+    private fun capture(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+
+    /** Captures the whole screen, menus and dialogs included, once the interface has settled. */
+    private fun captureScreen(name: String) {
+        compose.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test
+    fun populatedLibrary() {
+        show(Fixtures.populated)
+        compose.onNodeWithText("Organic Chemistry").assertIsDisplayed()
+        capture("library-populated")
+    }
+
+    @Test
+    fun firstRun() {
+        show(Fixtures.firstRun)
+        compose.onNodeWithText("No notebooks yet.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("New notebook").assertIsDisplayed()
+        capture("library-first-run")
+        // The two outlines on the empty shelf are real ways in.
+        compose.onNodeWithText("Import a PDF").performClick()
+        compose.onNodeWithText("New notebook").performClick()
+        compose.onNodeWithText("Create").performClick()
+        assertThat(log.first()).isEqualTo("import")
+        assertThat(log.last()).startsWith("create:")
+    }
+
+    @Test
+    fun insideFolder() {
+        show(Fixtures.insideFolder)
+        compose.onNodeWithText("Semester 2").assertIsDisplayed()
+        capture("library-folder")
+        compose.onNodeWithContentDescription("All notebooks").performClick()
+        assertThat(log).contains("folder:null")
+    }
+
+    @Test
+    fun trailLeadsBackThroughEveryFolderAbove() {
+        val outer = Fixtures.folders[0].folder
+        val inner = Folder("f9", "Week 3", outer.id, 0L, 0L)
+        show(Fixtures.insideFolder.copy(path = listOf(outer, inner)))
+        compose.onNodeWithText("Week 3").assertIsDisplayed()
+        compose.onNodeWithText("Semester 2").performClick()
+        compose.onNodeWithContentDescription("All notebooks").performClick()
+        assertThat(log).containsExactly("folder:f1", "folder:null").inOrder()
+    }
+
+    @Test
+    fun trash() {
+        show(Fixtures.trash)
+        capture("library-trash")
+        compose.onNodeWithText("Empty trash").performClick()
+        captureScreen("library-empty-trash-dialog")
+        // The confirm button inside the dialog carries the same words.
+        compose.onNodeWithText("Empty the trash?").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun phone() {
+        show(Fixtures.populated)
+        capture("library-phone")
+    }
+
+    @Test
+    fun tabsSwitchSections() {
+        show(Fixtures.populated)
+        compose.onNodeWithText("All").assertIsSelected()
+        // The views not in force wait as bare icons, named for a screen reader.
+        compose.onNodeWithContentDescription("Favourites").performClick()
+        compose.onNodeWithContentDescription("Trash").performClick()
+        assertThat(log).containsExactly("section:FAVOURITES", "section:TRASH").inOrder()
+    }
+
+    @Test
+    fun tilesOpenNotebooksAndFolders() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Linear Algebra").performClick()
+        compose.onNodeWithContentDescription("Semester 2").performClick()
+        compose.onNodeWithContentDescription("Create").performClick()
+        compose.onNodeWithText("Import a PDF").performClick()
+        assertThat(log).containsExactly("open:n2", "folder:f1", "import").inOrder()
+    }
+
+    @Test
+    fun searchReportsWhatIsTyped() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNodeWithText("Search notebooks").performTextInput("alg")
+        compose.waitForIdle()
+        assertThat(log.last()).isEqualTo("search:alg")
+        captureScreen("library-search-open")
+        // Closing folds the field away and leaves the round button in its place.
+        compose.onNodeWithContentDescription("Close search").performClick()
+        compose.onNodeWithContentDescription("Search").assertIsDisplayed()
+        compose.onNodeWithText("Search notebooks").assertDoesNotExist()
+    }
+
+    @Test
+    fun anEmptyFolderSaysSoOnceAndOffersAStart() {
+        show(Fixtures.insideFolder.copy(notebooks = emptyList()))
+        compose.onNodeWithText("This folder is empty.").assertIsDisplayed()
+        capture("library-empty-folder")
+        compose.onNodeWithText("Import a PDF").performClick()
+        assertThat(log).containsExactly("import")
+    }
+
+    @Test
+    fun emptyViewsThatCannotCreateOfferNothingToTap() {
+        show(Fixtures.populated.copy(section = LibrarySection.FAVOURITES, folders = emptyList(), notebooks = emptyList()))
+        compose.onNodeWithText("No favourites yet. Mark a notebook from its menu.").assertIsDisplayed()
+        compose.onNodeWithText("New notebook").assertDoesNotExist()
+        capture("library-empty-favourites")
+    }
+
+    @Test
+    fun aViewInForceShowsItsName() {
+        show(Fixtures.trash)
+        compose.onNodeWithText("Trash").assertIsSelected()
+        compose.onNodeWithText("All").performClick()
+        assertThat(log).containsExactly("section:NOTEBOOKS")
+    }
+
+    @Test
+    @Config(qualifiers = TEST_TABLET_UPRIGHT)
+    fun tabletUpright() {
+        show(Fixtures.populated)
+        capture("library-tablet-upright")
+    }
+
+    @Test
+    @Config(qualifiers = TEST_TABLET_UPRIGHT, fontScale = 1.3f)
+    fun largeTextIsNeverCutToFitACard() {
+        show(Fixtures.populated)
+        compose.onNodeWithText("Organic Chemistry").assertIsDisplayed()
+        capture("library-large-text")
+    }
+
+    @Test
+    fun newNotebookDialogCreatesWithTheChosenOptions() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Create").performClick()
+        captureScreen("library-create-menu")
+        compose.onNodeWithText("New notebook").performClick()
+        compose.onNodeWithText("Untitled").performTextInput("Optics")
+        compose.onNodeWithContentDescription("Grid").performClick()
+        compose.onNodeWithContentDescription("Ivory").performClick()
+        compose.onNodeWithText("Landscape").performClick()
+        compose.onNodeWithContentDescription("Cover colour 4").performClick()
+        captureScreen("library-new-notebook-dialog")
+        compose.onNodeWithText("Create").performClick()
+        assertThat(log).containsExactly(
+            "create:Optics:${PaperTemplate.GRID}:${PaperTone.IVORY}:true:false:3",
+        )
+    }
+
+    @Test
+    fun notebookMenuActionsAllFire() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Options for Linear Algebra").performClick()
+        captureScreen("library-notebook-menu")
+        compose.onNodeWithText("Add to favourites").performClick()
+        compose.onNodeWithContentDescription("Options for Linear Algebra").performClick()
+        compose.onNodeWithText("Duplicate").performClick()
+        compose.onNodeWithContentDescription("Options for Linear Algebra").performClick()
+        compose.onNodeWithText("Move to trash").performClick()
+        compose.onNodeWithContentDescription("Options for Linear Algebra").performClick()
+        compose.onNodeWithContentDescription("Cover colour 2").performClick()
+        assertThat(log).containsExactly(
+            "favourite:n2:true",
+            "duplicate:n2:Linear Algebra copy",
+            "trash:n2",
+            "cover:n2:1",
+        ).inOrder()
+    }
+
+    @Test
+    fun renameAndMoveGoThroughTheirDialogs() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Options for Lab journal").performClick()
+        compose.onNodeWithText("Rename").performClick()
+        compose.onNodeWithText("Rename notebook").assertIsDisplayed()
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithContentDescription("Options for Lab journal").performClick()
+        compose.onNodeWithText("Move to folder").performClick()
+        captureScreen("library-move-dialog")
+        // The folder's tile is still on screen behind the dialog; pick the dialog's row.
+        compose.onNode(hasText("Exam prep") and isSelectable()).performClick()
+        assertThat(log).containsExactly("rename:n4:Lab journal", "move:n4:f2").inOrder()
+    }
+
+    @Test
+    fun sortAndNewFolderLiveInTheOptionsMenu() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Library options").performClick()
+        captureScreen("library-options-menu")
+        compose.onNodeWithText("Name").performClick()
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("New folder").performClick()
+        compose.onNodeWithText("Folder").performTextInput("Physics")
+        compose.onNodeWithText("Create").performClick()
+        assertThat(log).containsExactly("sort:${LibrarySort.NAME}", "newFolder:Physics").inOrder()
+    }
+
+    @Test
+    fun aNotebookCarriedOntoAFolderGoesIntoIt() {
+        show(Fixtures.populated)
+        compose.carry("Lab journal", "Exam prep")
+        assertThat(log).containsExactly("move:n4:f2")
+        // Where it went is said, with a way to put it back.
+        compose.onNodeWithText("Moved to Exam prep").assertIsDisplayed()
+        captureScreen("library-moved-notice")
+        compose.onNodeWithText("Undo").performClick()
+        assertThat(log).containsExactly("move:n4:f2", "move:n4:null").inOrder()
+    }
+
+    @Test
+    fun aCardInHandLiftsAndTheFolderUnderItOpens() {
+        show(Fixtures.populated)
+        val to = compose.onNodeWithContentDescription("Semester 2").fetchSemanticsNode().boundsInRoot.center
+        val node = compose.onNodeWithContentDescription("Linear Algebra")
+        val from = node.fetchSemanticsNode().boundsInRoot.topLeft
+        node.performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 150)
+            val end = to - from + Offset(30f, 20f)
+            for (step in 1..10) moveTo(center + (end - center) * (step / 10f))
+        }
+        compose.waitForIdle()
+        captureScreen("library-carrying")
+        node.performTouchInput { up() }
+        compose.waitForIdle()
+        assertThat(log).containsExactly("move:n2:f1")
+    }
+
+    @Test
+    fun aFolderCarriedOntoAnotherFolderGoesIntoIt() {
+        show(Fixtures.populated)
+        compose.carry("Semester 2", "Exam prep")
+        assertThat(log).containsExactly("moveFolder:f1:f2")
+    }
+
+    @Test
+    fun aFolderCannotBeDroppedIntoItselfAndFliesBackToItsPlace() {
+        show(Fixtures.populated)
+        val node = compose.onNodeWithContentDescription("Semester 2")
+        node.performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 150)
+            moveBy(Offset(60f, 40f))
+            moveBy(Offset(-40f, -20f))
+            up()
+        }
+        compose.waitForIdle()
+        assertThat(log).isEmpty()
+        compose.onNodeWithContentDescription("Semester 2").assertIsDisplayed()
+        // Nothing of the carry is left behind once the card is home.
+        compose.onNodeWithText("Rename folder").assertDoesNotExist()
+    }
+
+    @Test
+    fun aCardHeldStillOpensItsMenuInsteadOfBeingCarried() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Linear Algebra").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 150)
+            up()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Move to folder").assertIsDisplayed()
+        // Held, it is not opened as a tap would open it.
+        assertThat(log).isEmpty()
+    }
+
+    @Test
+    fun aNotebookInAFolderCanBeCarriedOutToTheTopThroughTheTrail() {
+        val outer = Fixtures.folders[0].folder
+        val inner = Folder("f9", "Week 3", outer.id, 0L, 0L)
+        val inside = Fixtures.insideFolder.notebooks.map { it.copy(notebook = it.notebook.copy(folderId = inner.id)) }
+        show(Fixtures.insideFolder.copy(path = listOf(outer, inner), notebooks = inside))
+        // The folder above, named in the trail, and the top of the library, drawn there as a house.
+        compose.carry("Organic Chemistry", compose.onNodeWithText("Semester 2"))
+        compose.carry("Linear Algebra", "All notebooks")
+        assertThat(log).containsExactly("move:n1:f1", "move:n2:null").inOrder()
+    }
+
+    @Test
+    fun aFolderIsPaintedFromItsMenu() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Options for folder Semester 2").performClick()
+        compose.onNodeWithText("Folder colour").assertIsDisplayed()
+        captureScreen("library-folder-menu")
+        // The first colour offered is coral, the fourth of the folder colours.
+        compose.onNodeWithContentDescription("Folder colour 1").performClick()
+        assertThat(log).containsExactly("folderColour:f1:3")
+    }
+
+    @Test
+    fun aFolderMovesThroughATreeThatLeavesOutItselfAndWhatIsInIt() {
+        val top = Fixtures.folders.map { it.folder }
+        val week = Folder("f3", "Week 3", "f1", 0L, 0L)
+        val notes = Folder("f4", "Lecture notes", "f3", 0L, 0L, colour = 7)
+        show(Fixtures.populated.copy(allFolders = top + week + notes))
+        compose.onNodeWithContentDescription("Options for folder Semester 2").performClick()
+        compose.onNodeWithText("Move to folder").performClick()
+        captureScreen("library-move-folder-dialog")
+        // Itself, and the folders inside it however deep, cannot be chosen; nor where it already is.
+        compose.onNode(hasText("Week 3") and isSelectable()).assertIsNotEnabled()
+        compose.onNode(hasText("Lecture notes") and isSelectable()).assertIsNotEnabled()
+        compose.onNode(hasText("Semester 2") and isSelectable()).assertIsNotEnabled()
+        compose.onNode(hasText("Library (no folder)") and isSelectable()).assertIsSelected()
+        compose.onNode(hasText("Exam prep") and isSelectable()).performClick()
+        assertThat(log).containsExactly("moveFolder:f1:f2")
+    }
+
+    @Test
+    fun aFolderSaysWhatItHolds() {
+        val empty = FolderItem(Folder("f5", "Spare", null, 0L, 0L), 0)
+        show(Fixtures.populated.copy(folders = Fixtures.folders + empty))
+        compose.onNodeWithText("2 folders").assertIsDisplayed()
+        compose.onNodeWithText("Empty").assertIsDisplayed()
+    }
+
+    @Test
+    fun theLicencesTheAppCarriesCanBeRead() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Open-source licences").performClick()
+        // The notices come from the copy built into the app, word for word.
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Copyright (c) 2022-present TOEVERYTHING", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Bansho is licensed under the GNU AGPL v3.0", substring = true).assertIsDisplayed()
+        captureScreen("library-licences")
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Open-source licences").assertDoesNotExist()
+    }
+
+    @Test
+    fun trashedNotebooksRestoreOrGoForGood() {
+        show(Fixtures.trash)
+        compose.onNodeWithContentDescription("Options for Old drafts").performClick()
+        compose.onNodeWithText("Restore").performClick()
+        compose.onNodeWithContentDescription("Options for Scratch").performClick()
+        compose.onNodeWithText("Delete for good").performClick()
+        compose.onNodeWithText("Delete this notebook for good?").assertIsDisplayed()
+        captureScreen("library-delete-dialog")
+        assertThat(log).containsExactly("restore:t1")
+        // Unused sample values keep the fixtures honest about every paper type.
+        assertThat(Paper.DEFAULT.template).isEqualTo(PaperTemplate.RULED)
+        assertThat(LibrarySection.entries).hasSize(3)
+    }
+}
+
+/**
+ * Holds a card, carries it in a few steps to the middle of [target], and lets
+ * go there. Both are found by what a screen reader calls them.
+ */
+private fun ComposeContentTestRule.carry(card: String, target: String) = carry(card, onNodeWithContentDescription(target))
+
+/** Holds a card, carries it in a few steps to the middle of [target], and lets go there. */
+private fun ComposeContentTestRule.carry(card: String, target: SemanticsNodeInteraction) {
+    val to = target.fetchSemanticsNode().boundsInRoot.center
+    val node = onNodeWithContentDescription(card)
+    val from = node.fetchSemanticsNode().boundsInRoot.topLeft
+    node.performTouchInput {
+        down(center)
+        advanceEventTime(viewConfiguration.longPressTimeoutMillis + 150)
+        val end = to - from
+        for (step in 1..10) moveTo(center + (end - center) * (step / 10f))
+        up()
+    }
+    waitForIdle()
+}
+
+internal const val TABLET = "w1280dp-h800dp-xhdpi"
+internal const val PHONE = "w411dp-h891dp-xxhdpi"
+
+/** The shape of the tablet the app is tried on by hand: 1440 by 2304 pixels at 280 dpi, held upright. */
+internal const val TEST_TABLET_UPRIGHT = "w823dp-h1317dp-280dpi"

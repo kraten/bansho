@@ -1,0 +1,24 @@
+name: Feature request
+description: Something Bansho should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: Describe the task you were in the middle of, not just the feature. It helps find the right fix.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+    validations:
+      required: false
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before you send
+      options:
+        - label: I looked at docs/roadmap.md and existing issues and did not find this.
+          required: true
