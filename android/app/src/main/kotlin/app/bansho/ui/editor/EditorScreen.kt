@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -28,10 +29,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -50,8 +59,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -66,11 +77,14 @@ import app.bansho.editor.Defaults
 import app.bansho.editor.EditorSession
 import app.bansho.editor.FingerMode
 import app.bansho.editor.StyleEdit
+import app.bansho.editor.Tool
 import app.bansho.editor.ToolState
+import app.bansho.editor.WordsEdit
 import app.bansho.ink.SelectionInfo
 import app.bansho.model.PageSize
 import app.bansho.model.Paper
 import app.bansho.model.TableElement
+import app.bansho.model.TextAlign
 import app.bansho.model.WebElement
 import app.bansho.model.geometry.Arrange
 import app.bansho.settings.PageFlow
@@ -86,9 +100,12 @@ import app.bansho.ui.components.SectionLabel
 import app.bansho.ui.components.Swatch
 import app.bansho.ui.components.TextAction
 import app.bansho.ui.components.floatShadow
+import app.bansho.ui.editor.tray.FontChoices
+import app.bansho.ui.editor.tray.PaperPanel
 import app.bansho.ui.editor.tray.SelectionStyle
 import app.bansho.ui.editor.tray.ToolTray
 import app.bansho.ui.editor.tray.TrayReachWithMenu
+import app.bansho.ui.editor.tray.label
 import app.bansho.ui.icons.BanshoIcons
 import app.bansho.ui.library.NameDialog
 import app.bansho.ui.theme.BanshoType
@@ -130,8 +147,6 @@ internal data class EditorUiState(
     val focused: Boolean = false,
     /** True while the preview of a web address being added is fetched. */
     val fetchingPreview: Boolean = false,
-    /** The video playing over the page, or null. */
-    val playing: WebElement? = null,
 )
 
 /** Everything the editor chrome can ask for. */
@@ -154,6 +169,8 @@ internal class EditorCallbacks(
     val deleteSelection: () -> Unit,
     val duplicateSelection: () -> Unit,
     val recolorSelection: (Int) -> Unit,
+    /** Changes how the boxes of words selected are set: font, size, bold, italic, underline, strike or alignment. */
+    val restyleWords: (WordsEdit) -> Unit = {},
     val clearSelection: () -> Unit,
     /** Moves the selection back or forth in the stack of what is on its page. */
     val arrangeSelection: (Arrange) -> Unit = {},
@@ -177,7 +194,6 @@ internal class EditorCallbacks(
     val editTable: ((TableElement) -> TableElement) -> Unit = {},
     /** Goes where a link leads: a page of this notebook, or a web address in the browser. */
     val openLink: (String) -> Unit = {},
-    val closeVideo: () -> Unit = {},
 )
 
 /**
@@ -198,6 +214,7 @@ internal fun EditorScreen(
     var renaming by remember { mutableStateOf(false) }
     var paperDialog by remember { mutableStateOf(false) }
     val ready = state.status == EditorSession.Status.READY
+    val barReach = with(LocalDensity.current) { editorBarReach(LocalWindowInfo.current.containerSize.width.toDp()) }
 
     Box(Modifier.fillMaxSize().background(Tone.Canvas).windowInsetsPadding(WindowInsets.safeDrawing)) {
         if (state.status == EditorSession.Status.MISSING) {
@@ -207,9 +224,9 @@ internal fun EditorScreen(
             Box(Modifier.fillMaxSize().onSizeChanged { canvasSize = it }) {
                 canvas(Modifier.fillMaxSize())
                 if (state.saveFailed) {
-                    SaveFailedNotice(Modifier.align(Alignment.TopCenter).padding(top = EditorBarReach))
+                    SaveFailedNotice(Modifier.align(Alignment.TopCenter).padding(top = barReach))
                 } else if (state.fetchingPreview) {
-                    FetchingNote(Modifier.align(Alignment.TopCenter).padding(top = EditorBarReach))
+                    FetchingNote(Modifier.align(Alignment.TopCenter).padding(top = barReach))
                 }
                 if (state.zoomPercent != 100 && !state.focused) {
                     // Beside the tray where the screen is wide enough for both, otherwise above it.
@@ -221,7 +238,19 @@ internal fun EditorScreen(
                         Modifier.align(Alignment.BottomStart).padding(bottom = if (beside) 4.dp else TrayReachWithMenu),
                     )
                 }
-                if (!state.locked && !state.focused) state.selection?.let { SelectionBar(it, canvasSize, state.pages, on) }
+                if (!state.locked && !state.focused) {
+                    state.selection?.let {
+                        val reserve = LocalDensity.current
+                        SelectionBar(
+                            it,
+                            canvasSize,
+                            state.pages,
+                            on,
+                            topReserve = with(reserve) { barReach.roundToPx() },
+                            bottomReserve = with(reserve) { TrayReachWithMenu.roundToPx() },
+                        )
+                    }
+                }
                 // Locked, the tray goes down out of sight and a note says why the pen no longer writes.
                 AnimatedVisibility(
                     visible = ready && state.locked && !state.focused,
@@ -239,14 +268,8 @@ internal fun EditorScreen(
                 ) {
                     ToolTray(
                         tools = state.tools,
-                        canUndo = state.canUndo,
-                        canRedo = state.canRedo,
-                        paper = state.pages.getOrNull(state.currentPage)?.paper,
                         stickers = stickers,
                         setTools = on.setTools,
-                        onUndo = on.undo,
-                        onRedo = on.redo,
-                        onPaper = { paper -> on.setPaper(state.currentPage, paper) },
                         onSticker = on.placeSticker,
                         onClearPage = { on.clearPage(state.currentPage) },
                         onPicture = on.addPicture,
@@ -271,8 +294,6 @@ internal fun EditorScreen(
             )
         }
     }
-
-    state.playing?.let { card -> VideoPlayer(card, on.openLink, on.closeVideo) }
 
     if (pagesOpen && ready) {
         PagesOverview(
@@ -327,12 +348,20 @@ internal fun EditorScreen(
 
 // ---- The bars ---------------------------------------------------------------------------
 
-/** How far down from the top of the canvas the floating bars reach. Pages start below this. */
+/** How far down from the top of the canvas the floating bars reach on a wide screen. Pages start below this. */
 internal val EditorBarReach = 68.dp
+
+/** Narrower than this, the bars do not fit on one line: the lasso, undo and redo go on a second. */
+private val BarsOnOneLine = 560.dp
+
+/** How far down the floating bars reach on a screen [width] wide: one line of them, or two. */
+internal fun editorBarReach(width: Dp): Dp = if (width < BarsOnOneLine) EditorBarReach + 56.dp else EditorBarReach
 
 /**
  * The small bars that float over the top of the page: the way back, the pages
- * and where one is among them, and on the far side everything else.
+ * and where one is among them, and on the far side the page's paper and
+ * everything else. Settings for the page sit up here; what goes on the page
+ * is in the tray at the foot.
  */
 @Composable
 private fun EditorBars(
@@ -343,41 +372,166 @@ private fun EditorBars(
     onChangePaper: () -> Unit,
 ) {
     val ready = state.status == EditorSession.Status.READY
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FloatingBar { IconAction(BanshoIcons.Back, stringResource(R.string.editor_back_to_library), on.back) }
-        if (ready) {
-            FloatingBar {
-                IconAction(BanshoIcons.Grid, stringResource(R.string.editor_pages), onPages)
-                if (!state.locked) {
-                    IconAction(BanshoIcons.AddPage, stringResource(R.string.editor_add_page), onClick = {
-                        on.addPage(state.currentPage)
-                    })
+    // Selecting and taking back act on the notebook, not on one tool, so they sit up here.
+    val editing = ready && !state.locked
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val oneLine = maxWidth >= BarsOnOneLine
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FloatingBar { IconAction(BanshoIcons.Back, stringResource(R.string.editor_back_to_library), on.back) }
+                if (ready) {
+                    FloatingBar {
+                        IconAction(BanshoIcons.Grid, stringResource(R.string.editor_pages), onPages)
+                        if (!state.locked) {
+                            IconAction(BanshoIcons.AddPage, stringResource(R.string.editor_add_page), onClick = {
+                                on.addPage(state.currentPage)
+                            })
+                        }
+                        Text(
+                            stringResource(R.string.editor_page_indicator, state.currentPage + 1, state.pages.size),
+                            style = BanshoType.Note,
+                            color = Tone.Quiet,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 4.dp, end = 16.dp),
+                        )
+                    }
                 }
-                Text(
-                    stringResource(R.string.editor_page_indicator, state.currentPage + 1, state.pages.size),
-                    style = BanshoType.Note,
-                    color = Tone.Quiet,
-                    maxLines = 1,
-                    modifier = Modifier.padding(start = 4.dp, end = 16.dp),
-                )
+                Box(Modifier.weight(1f))
+                if (ready) {
+                    FloatingBar {
+                        // Selecting and taking back first, then what is set for the page and the notebook.
+                        if (editing && oneLine) {
+                            EditActions(state, on)
+                            BarRule()
+                        }
+                        val page = state.pages.getOrNull(state.currentPage)
+                        if (!state.locked && page != null) {
+                            PaperButton(page.paper) { paper -> on.setPaper(state.currentPage, paper) }
+                        }
+                        IconAction(
+                            if (state.locked) BanshoIcons.Lock else BanshoIcons.LockOpen,
+                            stringResource(if (state.locked) R.string.editor_unlock else R.string.editor_lock),
+                            onClick = { on.setLocked(!state.locked) },
+                            active = state.locked,
+                        )
+                        MoreMenu(state, on, onRename, onChangePaper)
+                    }
+                }
+            }
+            // On a narrow screen they take a line of their own, under the rest at the right.
+            if (editing && !oneLine) {
+                FloatingBar(Modifier.align(Alignment.End)) { EditActions(state, on) }
             }
         }
-        Box(Modifier.weight(1f))
-        if (ready) {
-            FloatingBar {
-                IconAction(
-                    if (state.locked) BanshoIcons.Lock else BanshoIcons.LockOpen,
-                    stringResource(if (state.locked) R.string.editor_unlock else R.string.editor_lock),
-                    onClick = { on.setLocked(!state.locked) },
-                    active = state.locked,
-                )
-                MoreMenu(state, on, onRename, onChangePaper)
+    }
+}
+
+/**
+ * The lasso, undo and redo. The lasso is picked up like a pen, and shows it is
+ * in hand: a tap with it picks up the thing under it, a loop drawn with it
+ * picks up what it goes round. Touched again, it is put down and the tool held
+ * before comes back. The page is moved by fingers, whatever tool is in hand.
+ */
+@Composable
+private fun EditActions(state: EditorUiState, on: EditorCallbacks) {
+    var before by rememberSaveable { mutableStateOf(Tool.PEN) }
+    val holding = state.tools.tool == Tool.LASSO
+    IconAction(
+        BanshoIcons.Lasso,
+        stringResource(R.string.tool_lasso),
+        onClick = {
+            if (holding) {
+                on.setTools { it.copy(tool = before) }
+            } else {
+                before = state.tools.tool
+                on.setTools { it.copy(tool = Tool.LASSO) }
             }
+        },
+        active = holding,
+    )
+    IconAction(BanshoIcons.Undo, stringResource(R.string.editor_undo), on.undo, enabled = state.canUndo)
+    IconAction(BanshoIcons.Redo, stringResource(R.string.editor_redo), on.redo, enabled = state.canRedo)
+}
+
+/**
+ * A button of the selection bar: an icon alone, named for a screen reader and
+ * in a tip shown while a pen points at it or a finger rests on it. A toggle
+ * that is on sits on a patch of the accent's tint.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BarButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    active: Boolean = false,
+    tint: Color = Tone.Ink,
+) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(Corners.Control)
+                .background(if (active) Tone.AccentSoft else Color.Transparent)
+                .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                .semantics {
+                    contentDescription = label
+                    selected = active
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (active) Tone.Accent else tint, modifier = Modifier.size(22.dp))
         }
+    }
+}
+
+/** The letter size of the words selected, in whole points, a point less or more a touch. */
+@Composable
+private fun SizeStepper(points: Float, onSize: (Float) -> Unit) {
+    val whole = points.roundToInt()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BarButton(BanshoIcons.Minus, stringResource(R.string.text_size_smaller), { onSize((whole - 1).toFloat()) })
+        Text(
+            whole.toString(),
+            style = BanshoType.Action,
+            color = Tone.Ink,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.width(32.dp).semantics { contentDescription = "$whole pt" },
+        )
+        BarButton(BanshoIcons.Plus, stringResource(R.string.text_size_larger), { onSize((whole + 1).toFloat()) })
+    }
+}
+
+/** A short rule with round ends between two groups of a bar: the edits, and the page and notebook. */
+@Composable
+private fun BarRule() {
+    Box(
+        Modifier
+            .padding(horizontal = 4.dp)
+            .width(1.5.dp)
+            .height(22.dp)
+            .background(Tone.Line, RoundedCornerShape(1.dp)),
+    )
+}
+
+/** The page's paper: a sheet that lets down the card of colours and rulings for the page in view. */
+@Composable
+private fun PaperButton(paper: Paper, onPaper: (Paper) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconAction(BanshoIcons.Paper, stringResource(R.string.tray_paper), onClick = { open = !open }, active = open)
+        if (open) PaperPanel(paper, onPaper) { open = false }
     }
 }
 
@@ -469,46 +623,98 @@ private fun MoreMenu(
 
 // ---- Over the canvas --------------------------------------------------------------------
 
-/** Actions for what is selected, placed beside the selection without covering it. */
+/**
+ * Actions for what is selected, as icons, placed beside the selection without
+ * covering it, and between the bars at the top and the tray at the foot.
+ * Boxes of words add their own: font, letter size, bold, italic, underline,
+ * strike-through and alignment.
+ *
+ * @param topReserve how far down the bars at the top reach, in pixels.
+ * @param bottomReserve how far up the tray reaches, in pixels.
+ */
 @Composable
-private fun SelectionBar(selection: SelectionInfo, canvas: IntSize, pages: List<PageInfo>, on: EditorCallbacks) {
+private fun SelectionBar(
+    selection: SelectionInfo,
+    canvas: IntSize,
+    pages: List<PageInfo>,
+    on: EditorCallbacks,
+    topReserve: Int = 0,
+    bottomReserve: Int = 0,
+) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     // Which of the bar's cards is open, if any. Each opens beside the selection, never over it.
     var open by remember { mutableStateOf<SelectionCard?>(null) }
     val density = LocalDensity.current
     val margin = with(density) { 10.dp.roundToPx() }
-    // Above the selection when there is room, otherwise below it; always on screen.
+    // Above the selection when there is room under the bars at the top, otherwise below it when
+    // there is room over the tray, otherwise just under the bars: never over them.
+    val topLimit = topReserve + margin
+    val bottomLimit = canvas.height - bottomReserve - margin
     val above = selection.top.roundToInt() - size.height - margin
-    val y = if (above >= margin) above else selection.bottom.roundToInt() + margin
+    val below = selection.bottom.roundToInt() + margin
+    val y = when {
+        above >= topLimit -> above
+        below + size.height <= bottomLimit -> below
+        else -> topLimit
+    }
     val x = ((selection.left + selection.right) / 2f - size.width / 2f).roundToInt()
     val bar = IntOffset(
         x.coerceIn(margin, (canvas.width - size.width - margin).coerceAtLeast(margin)),
-        y.coerceIn(margin, (canvas.height - size.height - margin).coerceAtLeast(margin)),
+        y.coerceIn(topLimit, (bottomLimit - size.height).coerceAtLeast(topLimit)),
     )
     Box(Modifier.offset { bar }.onSizeChanged { size = it }) {
         Row(
             Modifier
+                .floatShadow(20.dp, drop = 4.dp, blur = 12.dp)
                 .background(Tone.Surface, Corners.Control)
                 .border(1.dp, Tone.Line.copy(alpha = 0.7f), Corners.Control)
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val words = selection.words
+            if (words != null) {
+                BarButton(BanshoIcons.Font, stringResource(R.string.text_font), { open = SelectionCard.FONT })
+                SizeStepper(words.fontSize) { size -> on.restyleWords(WordsEdit.Size(size)) }
+                BarRule()
+                BarButton(BanshoIcons.Bold, stringResource(R.string.text_bold), { on.restyleWords(WordsEdit.Bold(!words.look.bold)) }, active = words.look.bold)
+                BarButton(BanshoIcons.Italic, stringResource(R.string.text_italic), { on.restyleWords(WordsEdit.Italic(!words.look.italic)) }, active = words.look.italic)
+                BarButton(
+                    BanshoIcons.Underline,
+                    stringResource(R.string.text_underline),
+                    { on.restyleWords(WordsEdit.Underline(!words.look.underline)) },
+                    active = words.look.underline,
+                )
+                BarButton(BanshoIcons.Strike, stringResource(R.string.text_strike), { on.restyleWords(WordsEdit.Strike(!words.look.strike)) }, active = words.look.strike)
+                // One button for where the lines stand: each touch moves to the next of start, centre and end.
+                val next = TextAlign.entries[(words.look.align.ordinal + 1) % TextAlign.entries.size]
+                BarButton(
+                    when (words.look.align) {
+                        TextAlign.START -> BanshoIcons.AlignStart
+                        TextAlign.CENTER -> BanshoIcons.AlignCenter
+                        TextAlign.END -> BanshoIcons.AlignEnd
+                    },
+                    stringResource(
+                        when (words.look.align) {
+                            TextAlign.START -> R.string.text_align_start
+                            TextAlign.CENTER -> R.string.text_align_center
+                            TextAlign.END -> R.string.text_align_end
+                        },
+                    ),
+                    { on.restyleWords(WordsEdit.Align(next)) },
+                )
+                BarRule()
+            }
             // Shapes and lines have a look of their own to change, as their tools offer.
-            if (selection.look != null) {
-                TextAction(stringResource(R.string.selection_style), { open = SelectionCard.STYLE }, color = Tone.Ink, icon = BanshoIcons.Tune)
-            }
+            if (selection.look != null) BarButton(BanshoIcons.Tune, stringResource(R.string.selection_style), { open = SelectionCard.STYLE })
             // Colour is for ink and line art. With only pictures in hand there is nothing it could change.
-            if (selection.canRecolour) {
-                TextAction(stringResource(R.string.selection_colour), { open = SelectionCard.COLOUR }, color = Tone.Ink, icon = BanshoIcons.Colour)
-            }
-            if (selection.table != null) {
-                TextAction(stringResource(R.string.selection_table), { open = SelectionCard.TABLE }, color = Tone.Ink, icon = BanshoIcons.Table)
-            }
-            TextAction(stringResource(R.string.selection_link), { open = SelectionCard.LINK }, color = Tone.Ink, icon = BanshoIcons.Link)
-            TextAction(stringResource(R.string.selection_arrange), { open = SelectionCard.ARRANGE }, color = Tone.Ink, icon = BanshoIcons.ToFront)
-            TextAction(stringResource(R.string.selection_duplicate), on.duplicateSelection, color = Tone.Ink, icon = BanshoIcons.Copy)
-            TextAction(stringResource(R.string.selection_delete), on.deleteSelection, color = Tone.Danger, icon = BanshoIcons.Trash)
-            TextAction(stringResource(R.string.selection_done), on.clearSelection, color = Tone.Accent, icon = BanshoIcons.Check)
+            if (selection.canRecolour) BarButton(BanshoIcons.Colour, stringResource(R.string.selection_colour), { open = SelectionCard.COLOUR })
+            if (selection.table != null) BarButton(BanshoIcons.Table, stringResource(R.string.selection_table), { open = SelectionCard.TABLE })
+            BarButton(BanshoIcons.Link, stringResource(R.string.selection_link), { open = SelectionCard.LINK }, active = selection.link != null)
+            BarButton(BanshoIcons.ToFront, stringResource(R.string.selection_arrange), { open = SelectionCard.ARRANGE })
+            BarButton(BanshoIcons.Copy, stringResource(R.string.selection_duplicate), on.duplicateSelection)
+            BarButton(BanshoIcons.Trash, stringResource(R.string.selection_delete), on.deleteSelection, tint = Tone.Danger)
+            BarRule()
+            BarButton(BanshoIcons.Check, stringResource(R.string.selection_done), on.clearSelection, tint = Tone.Accent)
         }
         val card = open
         if (card != null) {
@@ -562,6 +768,12 @@ private fun SelectionBar(selection: SelectionInfo, canvas: IntSize, pages: List<
                             on.linkSelection(link)
                         }
                         SelectionCard.TABLE -> selection.table?.let { TableCard(it, on.editTable) }
+                        SelectionCard.FONT -> Column(Modifier.width(280.dp)) {
+                            FontChoices(selection.words?.font) { id ->
+                                open = null
+                                on.restyleWords(WordsEdit.Font(id))
+                            }
+                        }
                         SelectionCard.ARRANGE -> Column(Modifier.width(IntrinsicSize.Max)) {
                             val moves = listOf(
                                 Triple(Arrange.TO_FRONT, R.string.arrange_to_front, BanshoIcons.ToFront),
@@ -582,7 +794,7 @@ private fun SelectionBar(selection: SelectionInfo, canvas: IntSize, pages: List<
 }
 
 /** The cards that open from the selection bar. */
-private enum class SelectionCard { STYLE, COLOUR, ARRANGE, LINK, TABLE }
+private enum class SelectionCard { STYLE, COLOUR, ARRANGE, LINK, TABLE, FONT }
 
 /**
  * Where a card about a selection goes in a window: beside the selection,

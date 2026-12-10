@@ -34,8 +34,19 @@ internal class SelectionChrome(private val density: Float) {
         typeface = Typeface.DEFAULT_BOLD
     }
 
-    /** @param resizable draws the resize handle: a lone line is sized by its ends instead. */
-    fun draw(canvas: Canvas, frame: SelectionFrame, color: Int, darkPaper: Boolean, turning: Boolean, resizable: Boolean = true) {
+    /**
+     * @param resizable draws the resize handle: a lone line is sized by its ends instead.
+     * @param sides draws a handle in the middle of the left and right sides, to set a box of words' width by.
+     */
+    fun draw(
+        canvas: Canvas,
+        frame: SelectionFrame,
+        color: Int,
+        darkPaper: Boolean,
+        turning: Boolean,
+        resizable: Boolean = true,
+        sides: Boolean = false,
+    ) {
         outline.color = color
         outline.strokeWidth = 1.5f * density
         outline.pathEffect = dashes
@@ -58,6 +69,24 @@ internal class SelectionChrome(private val density: Float) {
             canvas.withRotation(Math.toDegrees(frame.angle.toDouble()).toFloat(), handleX, handleY) {
                 drawRect(handleX - half, handleY - half, handleX + half, handleY + half, fill)
             }
+        }
+
+        // The side handles: short upright bars with round ends, set on the middle of each side.
+        if (sides) {
+            val angle = Math.toDegrees(frame.angle.toDouble()).toFloat()
+            val barHalfW = SIDE_WIDTH * density / 2f
+            val barHalfH = SIDE_LENGTH * density / 2f
+            for (side in intArrayOf(-1, 1)) {
+                val x = frame.pointX(side * frame.halfW, 0f)
+                val y = frame.pointY(side * frame.halfW, 0f)
+                canvas.withRotation(angle, x, y) {
+                    fill.color = if (darkPaper) KNOB_ON_DARK else KNOB_ON_LIGHT
+                    drawRoundRect(x - barHalfW, y - barHalfH, x + barHalfW, y + barHalfH, barHalfW, barHalfW, fill)
+                    outline.strokeWidth = 1.5f * density
+                    drawRoundRect(x - barHalfW, y - barHalfH, x + barHalfW, y + barHalfH, barHalfW, barHalfW, outline)
+                }
+            }
+            fill.color = color
         }
 
         drawKnob(canvas, frame, color, darkPaper)
@@ -144,6 +173,10 @@ internal class SelectionChrome(private val density: Float) {
 
     companion object {
         const val HANDLE_SIZE = 12f
+
+        /** The side handles of a box of words: this wide and this tall. */
+        const val SIDE_WIDTH = 8f
+        const val SIDE_LENGTH = 22f
         const val HANDLE_REACH = 22f
 
         /** A line's end and middle handles, in dp. */
@@ -151,6 +184,9 @@ internal class SelectionChrome(private val density: Float) {
 
         /** The turning knob: its radius, and how far above the box's top edge its centre stands, in dp. */
         const val KNOB_RADIUS = 13f
+
+        /** How far past the frame the reach goes, in dp. */
+        const val REACH_ROOM = 10f
         const val KNOB_OFFSET = 30f
 
         private const val ARROW_SHARE = 0.45f
@@ -172,6 +208,17 @@ internal class SelectionChrome(private val density: Float) {
             return hypot(x - knob.x, y - knob.y) <= HANDLE_REACH * density
         }
 
+        /** Which side handle of a box of words ([x], [y]) is on: -1 the left, 1 the right, 0 neither. */
+        fun onSide(frame: SelectionFrame, x: Float, y: Float, density: Float): Int {
+            val reach = HANDLE_REACH * density
+            for (side in intArrayOf(1, -1)) {
+                val hx = frame.pointX(side * frame.halfW, 0f)
+                val hy = frame.pointY(side * frame.halfW, 0f)
+                if (hypot(x - hx, y - hy) <= reach) return side
+            }
+            return 0
+        }
+
         /** On the resize handle, at the box's bottom-right corner. */
         fun onHandle(frame: SelectionFrame, x: Float, y: Float, density: Float): Boolean {
             val reach = HANDLE_REACH * density
@@ -179,7 +226,10 @@ internal class SelectionChrome(private val density: Float) {
                 abs(y - frame.pointY(frame.halfW, frame.halfH)) <= reach
         }
 
-        /** The upright box that holds the frame and its knob: what the editor's bar keeps clear of. */
+        /**
+         * The upright box that holds the frame, its handles and its knob, with
+         * a little room round them: what the editor's bar keeps clear of.
+         */
         fun reach(frame: SelectionFrame, density: Float): RectF {
             var left = Float.MAX_VALUE
             var top = Float.MAX_VALUE
@@ -193,9 +243,18 @@ internal class SelectionChrome(private val density: Float) {
                 right = max(right, x)
                 bottom = max(bottom, y)
             }
+            // The resize handle stands half out of the corner, further when turned, and a line's end
+            // handles reach about as far: room for all of them, and a little more.
+            val room = REACH_ROOM * density
             val knob = knob(frame, density)
-            val radius = KNOB_RADIUS * density
-            return RectF(min(left, knob.x - radius), min(top, knob.y - radius), max(right, knob.x + radius), max(bottom, knob.y + radius))
+            // The knob's own ring is drawn a little outside its radius.
+            val radius = (KNOB_RADIUS + 2f) * density
+            return RectF(
+                min(left - room, knob.x - radius),
+                min(top - room, knob.y - radius),
+                max(right + room, knob.x + radius),
+                max(bottom + room, knob.y + radius),
+            )
         }
     }
 }

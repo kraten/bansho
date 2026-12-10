@@ -4,8 +4,8 @@
     <!--
         Bansho asks for one permission: INTERNET, used only when the user adds
         a web address with a preview (the page's title and picture are fetched
-        once and kept with the note) and when they press play on a YouTube
-        video. Nothing else goes online: notes stay on the device, and files are
+        once and kept with the note). A YouTube video plays in the YouTube app
+        or the browser, not in this one. Nothing else goes online: notes stay on the device, and files are
         picked through the system document picker. (AndroidX merges in one
         app-private permission for non-exported receivers; nothing else.)
     -->

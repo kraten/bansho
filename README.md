@@ -42,19 +42,21 @@ What does not exist yet: sync, accounts, audio. See the
 ## Privacy
 
 Your notes stay in the app's private storage on your device. The Android app
-asks for one system permission, the internet, and uses it for two things only,
-both started by you:
+asks for one system permission, the internet, and uses it for one thing only,
+started by you:
 
 - When you add a web address with a preview, Bansho fetches that page once to
   read its title, description and picture, and keeps them with the note. A
   link added without a preview is never fetched.
-- When you press play on a YouTube video in a note, it plays in YouTube's
-  privacy-enhanced player.
 
-Those requests carry nothing about you or your notes: no account, no cookies,
+That request carries nothing about you or your notes: no account, no cookies,
 nothing from the notebook but the address you added. Nothing else goes online:
 not storage, not the camera, not the microphone are asked for, and there is no
 analytics. When sync arrives it will be opt-in.
+
+When you press play on a YouTube video in a note, Bansho hands it to the
+YouTube app, or to your browser where the app is not installed; it does not
+play it itself.
 
 The one way out is one you open yourself: a linked folder. Bansho then keeps a
 copy of your notebooks in a folder you picked, which Android lets it write to

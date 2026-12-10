@@ -19,6 +19,7 @@ import app.bansho.model.StrokeCodec
 import app.bansho.model.StrokeElement
 import app.bansho.model.StrokePoints
 import app.bansho.model.TextElement
+import app.bansho.model.TextFonts
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -57,7 +58,7 @@ class FolderFormatTest {
         val gone = Ids.next()
         val elements = listOf(
             stroke(),
-            ElementRecord(text, page, 2L, TextElement(text, page, 3L, "Mitochondria\nis the powerhouse", 200f, 40f, 16f, 0xFF2F6FED.toInt())),
+            ElementRecord(text, page, 2L, TextElement(text, page, 3L, "Mitochondria\nis the powerhouse", 200f, 40f, 16f, 0xFF2F6FED.toInt(), font = "lora")),
             ElementRecord(sticker, page, 3L, StickerElement(sticker, page, 4L, "arrows/curly", 80f, 40f, tint = 0xFFD03A2F.toInt())),
             ElementRecord(image, page, 4L, ImageElement(image, page, 5L, hash, 120f, 90f, Affine.scale(2f, 2f))),
             ElementRecord(gone, page, 5L, null),
@@ -141,7 +142,22 @@ class FolderFormatTest {
         val kept = back.elements.single()
         assertThat(kept.id).isEqualTo(good)
         // A colour with no opacity would draw nothing; the letters are made black.
-        assertThat((kept.element as TextElement).color).isEqualTo(0xFF000000.toInt())
+        val words = kept.element as TextElement
+        assertThat(words.color).isEqualTo(0xFF000000.toInt())
+        // Written with no font, the words are in the plain sans.
+        assertThat(words.font).isEqualTo(TextFonts.DEFAULT)
+    }
+
+    @Test
+    fun aFontThisAppDoesNotCarryIsReadAsThePlainSans() {
+        val id = Ids.next()
+        val json = """
+            { "format": "bansho", "kind": "page", "version": 1, "page": "$page", "elements": [
+                { "id": "$id", "stamp": "9", "type": "text", "text": "kept", "width": 10, "fontSize": 12, "font": "comic-sans-ultra" }
+              ] }
+        """.trimIndent()
+        val back = FolderFormat.decodePage(json.toByteArray())
+        assertThat((back.elements.single().element as TextElement).font).isEqualTo(TextFonts.DEFAULT)
     }
 
     @Test

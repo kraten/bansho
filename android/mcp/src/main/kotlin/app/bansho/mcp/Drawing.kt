@@ -14,6 +14,7 @@ import app.bansho.model.StrokePoints
 import app.bansho.model.StrokeStyle
 import app.bansho.model.TableElement
 import app.bansho.model.TextElement
+import app.bansho.model.TextFonts
 import app.bansho.model.VectorElement
 import app.bansho.model.VectorKind
 import app.bansho.model.VectorStyle
@@ -61,6 +62,8 @@ data class Mark(
     val url: String? = null,
     /** Where a tap on what is drawn leads: a web address, or "page 3" for a page of the notebook. */
     val link: String? = null,
+    /** The font typed words are set in, by name: one of [TextFonts]. */
+    val font: String? = null,
 )
 
 /**
@@ -137,7 +140,7 @@ class Drawing(
                 checkPoints(listOf(x to y))
                 val size = (mark.fontSize ?: DEFAULT_FONT).coerceIn(TextElement.MIN_FONT_SIZE, TextElement.MAX_FONT_SIZE)
                 val boxWidth = mark.width ?: (TextMeasure.widest(words, size) + 2f)
-                listOf(textBox(words, x, y, boxWidth, size, colourOf(mark.color, INK)))
+                listOf(textBox(words, x, y, boxWidth, size, colourOf(mark.color, INK), fontOf(mark.font)))
             }
             TABLE -> listOf(table(mark))
             LINK, VIDEO -> listOf(web(mark))
@@ -284,11 +287,19 @@ class Drawing(
         )
     }
 
-    private fun textBox(words: String, x: Float, y: Float, width: Float, size: Float, colour: Int): TextElement {
+    private fun textBox(
+        words: String,
+        x: Float,
+        y: Float,
+        width: Float,
+        size: Float,
+        colour: Int,
+        font: String = TextFonts.DEFAULT,
+    ): TextElement {
         if (words.toByteArray(Charsets.UTF_8).size > TextElement.MAX_TEXT_BYTES) throw NotesException("that text is too long for one box")
         val w = width.coerceIn(TextElement.MIN_SIDE, TextElement.MAX_SIDE)
         val h = TextMeasure.height(words, w, size).coerceIn(TextElement.MIN_SIDE, TextElement.MAX_SIDE)
-        return TextElement(newId(), pageId, nextZ(), words, w, h, size, colour, Affine.translation(x, y))
+        return TextElement(newId(), pageId, nextZ(), words, w, h, size, colour, Affine.translation(x, y), font = font)
     }
 
     private fun polyline(points: List<Pair<Float, Float>>, colour: Int, width: Float, kind: ShapeKind?) =
@@ -305,6 +316,13 @@ class Drawing(
     }
 
     companion object {
+        /** The id of the font named [name], or the plain sans for none. */
+        fun fontOf(name: String?): String {
+            if (name.isNullOrBlank()) return TextFonts.DEFAULT
+            return TextFonts.named(name)?.id
+                ?: throw NotesException("there is no font called $name. The fonts: ${TextFonts.ALL.joinToString { it.name }}")
+        }
+
         const val RECTANGLE = "rectangle"
         const val ELLIPSE = "ellipse"
         const val DIAMOND = "diamond"

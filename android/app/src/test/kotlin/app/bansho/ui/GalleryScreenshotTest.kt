@@ -39,7 +39,6 @@ import app.bansho.ui.icons.BanshoIcons
 import app.bansho.ui.editor.tray.BallpointArt
 import app.bansho.ui.editor.tray.EraserArt
 import app.bansho.ui.editor.tray.HighlighterArt
-import app.bansho.ui.editor.tray.PaperCardsArt
 import app.bansho.ui.editor.tray.PencilArt
 import app.bansho.ui.editor.tray.ShapesArt
 import app.bansho.ui.editor.tray.TrayColors
@@ -127,8 +126,6 @@ private fun Gallery() {
                 EraserArt(Modifier.size(88.dp, 98.dp))
                 Box(Modifier.size(96.dp, 64.dp).clipToBounds()) { ShapesArt(0f, Modifier.fillMaxSize()) }
                 Box(Modifier.size(96.dp, 64.dp).clipToBounds()) { ShapesArt(1f, Modifier.fillMaxSize()) }
-                Box(Modifier.size(96.dp, 64.dp).clipToBounds()) { PaperCardsArt(0f, Modifier.fillMaxSize()) }
-                Box(Modifier.size(96.dp, 64.dp).clipToBounds()) { PaperCardsArt(1f, Modifier.fillMaxSize()) }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {

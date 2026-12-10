@@ -100,7 +100,7 @@ erase it, move it or recolour it like your own.
 | `create_notebook`, `add_page` | Makes notebooks and pages |
 | `draw` | Rectangles, ellipses, diamonds, triangles, lines and arrows (straight, curved or elbowed), sketched like a whiteboard's with backgrounds and styles; freehand lines, highlights and text, with labels; tables, web links and YouTube videos |
 | `link` | Makes things lead to a web address or to another page of the notebook |
-| `erase`, `move_elements`, `edit_text` | Erases, moves, turns and edits what is on a page |
+| `erase`, `move_elements`, `edit_text` | Erases, moves, turns and edits what is on a page; text can be set in any of the app's fonts, by name |
 | `arrange` | Brings things to the front or forward, sends them backward or to the back |
 
 Typed words, the words in tables and the titles of links are read and

@@ -99,6 +99,8 @@ data class ToolState(
     val eraserSizeIndex: Int = 1,
     val fingerMode: FingerMode = FingerMode.AUTO,
     val stylusSeen: Boolean = false,
+    /** The font new boxes of words are set in: an id from [app.bansho.model.TextFonts]. */
+    val textFont: String = "",
 ) {
     /** Whether a finger touching the page draws with the current tool. */
     val fingerDraws: Boolean

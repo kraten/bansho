@@ -35,6 +35,7 @@ import app.bansho.model.TableCodec
 import app.bansho.model.TableElement
 import app.bansho.model.TextCodec
 import app.bansho.model.TextElement
+import app.bansho.model.TextFonts
 import app.bansho.model.VectorCodec
 import app.bansho.model.VectorElement
 import app.bansho.model.WebCodec
@@ -173,6 +174,10 @@ private fun ElementRow.toText(transform: Affine): TextElement? {
         // Letters are never drawn invisible: a colour stored without any opacity is read as black.
         color = if (color ushr 24 == 0) 0xFF000000.toInt() else color,
         transform = transform,
+        // A font this app does not carry, from a newer one, is read as the plain sans: the words stay.
+        font = TextFonts.known(stored.font),
+        look = stored.look,
+        autoWidth = stored.autoWidth,
     )
 }
 
@@ -296,7 +301,7 @@ internal fun Element.toRow(stamp: Long): ElementRow = when (this) {
         td = transform.d,
         te = transform.e,
         tf = transform.f,
-        payload = TextCodec.encode(text, width, height, fontSize),
+        payload = TextCodec.encode(text, width, height, fontSize, font, look, autoWidth),
         link = link,
         stamp = stamp,
     )

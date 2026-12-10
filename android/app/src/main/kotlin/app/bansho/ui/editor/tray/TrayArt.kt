@@ -2,8 +2,8 @@
  * The pencil, highlighter, eraser and shape drawings in this file are adapted
  * from the edgeless toolbar of AFFiNE (https://github.com/toeverything/AFFiNE),
  * Copyright (c) 2022-present TOEVERYTHING PTE. LTD. and its affiliates, used
- * under the MIT licence. See THIRD_PARTY_NOTICES.md. The ballpoint and the
- * paper cards were drawn for Bansho to sit beside them.
+ * under the MIT licence. See THIRD_PARTY_NOTICES.md. The ballpoint was drawn
+ * for Bansho to sit beside them.
  */
 package app.bansho.ui.editor.tray
 
@@ -303,10 +303,11 @@ internal const val SHAPE_TRIANGLE = 2
  * hand. The drawing and the test for which shape a pen is over share these.
  */
 internal object ShapeStand {
-    const val SQUARE_LEFT = -33f
-    private const val SQUARE_TOP = -20f
-    private const val SQUARE_SIDE = 48f
-    private const val SQUARE_RISE = 11f
+    // The tray is 64 tall and these count from its middle: raised, the square's top stays 8 below the tray's edge.
+    const val SQUARE_LEFT = -29f
+    private const val SQUARE_TOP = -16f
+    const val SQUARE_SIDE = 40f
+    private const val SQUARE_RISE = 8f
     private const val CIRCLE_X = -20f
     private const val CIRCLE_Y = 29f
     private const val CIRCLE_RADIUS = 24f
@@ -377,10 +378,11 @@ internal fun ShapesArt(square: Float, circle: Float, triangle: Float, front: Int
                     }
                     for (shape in order) {
                         when (shape) {
-                            // Rounded square, 48 across.
+                            // Rounded square, a little smaller than the circle beside it.
                             SHAPE_SQUARE -> translate(ShapeStand.SQUARE_LEFT, ShapeStand.squareTop(square)) {
                                 val path = Path().apply {
-                                    addRoundRect(RoundRect(Rect(0.5f, 0.5f, 47.5f, 47.5f), CornerRadius(5f)))
+                                    val side = ShapeStand.SQUARE_SIDE
+                                    addRoundRect(RoundRect(Rect(0.5f, 0.5f, side - 0.5f, side - 0.5f), CornerRadius(4.5f)))
                                 }
                                 castShadow(path, shadow, deviation = 2.5f)
                                 drawPath(path, ShapeYellow)
@@ -408,55 +410,11 @@ internal fun ShapesArt(square: Float, circle: Float, triangle: Float, front: Int
 @Composable
 internal fun ShapesArt(lift: Float, modifier: Modifier = Modifier) = ShapesArt(lift, lift, lift, -1, modifier)
 
-// ---- Paper cards ----------------------------------------------------------------------
-
-private val CardEdge = Color(0xFFE3E2E4)
-private val CardRule = Color(0xFFBFD3E6)
-private val CardMargin = Color(0xFFFB7081)
+// ---- Paper ------------------------------------------------------------------------------
 
 /**
- * Three sheets of paper fanned in their slot: ruled, squared and dotted. They
- * stand for the page templates.
- */
-@Composable
-internal fun PaperCardsArt(lift: Float, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val unit = 1.dp.toPx()
-        clipRect(left = -10f * unit, right = size.width + 10f * unit) {
-            translate(size.width / 2f, size.height / 2f) {
-                scale(unit, unit, pivot = Offset.Zero) {
-                    sheet(x = -23f, y = 25f - 9f * lift, turn = -11f, PaperTemplate.RULED)
-                    sheet(x = 23f, y = 25f - 9f * lift, turn = 11f, PaperTemplate.DOTS)
-                    sheet(x = 0f, y = 16f - 13f * lift, turn = 0f, PaperTemplate.GRID)
-                }
-            }
-        }
-    }
-}
-
-private const val SHEET_WIDTH = 40f
-private const val SHEET_HEIGHT = 54f
-
-/** One sheet, centred on ([x], [y]) and turned by [turn] degrees. */
-private fun DrawScope.sheet(x: Float, y: Float, turn: Float, template: PaperTemplate) {
-    translate(x, y) {
-        rotate(turn, pivot = Offset.Zero) {
-            translate(-SHEET_WIDTH / 2f, -SHEET_HEIGHT / 2f) {
-                val paper = Path().apply {
-                    addRoundRect(RoundRect(Rect(0f, 0f, SHEET_WIDTH, SHEET_HEIGHT), CornerRadius(3.5f)))
-                }
-                castShadow(paper, Shade.copy(alpha = 0.16f), deviation = 2.5f, dy = 1.5f)
-                drawPath(paper, Color.White)
-                drawPath(paper, CardEdge, style = Stroke(1f))
-                drawPattern(template, Rect(0f, 0f, SHEET_WIDTH, SHEET_HEIGHT), CardRule, CardMargin)
-            }
-        }
-    }
-}
-
-/**
- * The marks of a page template, small. Shared by the paper cards in the tray
- * and the template buttons in its menu. [bounds] is the sheet to fill.
+ * The marks of a page template, small, as the ruling tiles of the paper card
+ * show them. [bounds] is the sheet to fill.
  */
 internal fun DrawScope.drawPattern(template: PaperTemplate, bounds: Rect, rule: Color, margin: Color) {
     val inset = bounds.width * 0.14f
@@ -585,23 +543,24 @@ internal fun PictureArt(lift: Float, modifier: Modifier = Modifier) {
 }
 
 /**
- * A web card cut from its sheet: a dark screen with a play mark on it and two
- * lines of words beneath, leaning the other way from the print beside it.
- * It stands for what can be added from the web, and for tables.
+ * A link card cut from its sheet: a pale preview with a chain mark on it and
+ * two lines of words beneath, leaning the other way from the print beside it.
+ * It stands for links: web addresses, with or without their preview, videos
+ * among them, and in time the pages a link leads to.
  */
 @Composable
-internal fun EmbedArt(lift: Float, modifier: Modifier = Modifier) {
+internal fun LinkArt(lift: Float, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val unit = 1.dp.toPx()
-        translate(31f * unit, size.height / 2f + (22f - 12f * lift) * unit) {
+        translate(28f * unit, size.height / 2f + (22f - 12f * lift) * unit) {
             rotate(6f - 3f * lift, pivot = Offset.Zero) {
-                scale(unit, unit, pivot = Offset.Zero) { webCard() }
+                scale(unit, unit, pivot = Offset.Zero) { linkCard() }
             }
         }
     }
 }
 
-private fun DrawScope.webCard() {
+private fun DrawScope.linkCard() {
     val width = 52f
     val height = 50f
     translate(-width / 2f, -height / 2f) {
@@ -609,28 +568,77 @@ private fun DrawScope.webCard() {
         castShadow(card, Shade.copy(alpha = 0.18f), deviation = 2.5f, dy = 1.5f)
         drawPath(card, Color.White)
         drawPath(card, PrintEdge, style = Stroke(1f))
-        val screen = Rect(4f, 4f, width - 4f, 31f)
-        drawRoundRect(EmbedScreen, topLeft = screen.topLeft, size = screen.size, cornerRadius = CornerRadius(3f))
-        // The play mark, its weight a little right of the screen's middle, as such a triangle sits.
-        val cx = screen.center.x
-        val cy = screen.center.y
-        drawCircle(EmbedPlay, radius = 7.5f, center = Offset(cx, cy))
-        val play = Path().apply {
-            moveTo(cx - 2.4f, cy - 3.6f)
-            lineTo(cx + 4f, cy)
-            lineTo(cx - 2.4f, cy + 3.6f)
-            close()
+        val preview = Rect(4f, 4f, width - 4f, 31f)
+        drawRoundRect(LinkPreview, topLeft = preview.topLeft, size = preview.size, cornerRadius = CornerRadius(3f))
+        // The chain mark: two rounded links, each through the other, laid along the diagonal.
+        rotate(-45f, pivot = preview.center) {
+            val cx = preview.center.x
+            val cy = preview.center.y
+            val ring = Stroke(width = 2.6f, cap = StrokeCap.Round)
+            drawRoundRect(LinkMark, Offset(cx - 11.5f, cy - 4.25f), Size(14f, 8.5f), CornerRadius(4.25f), style = ring)
+            drawRoundRect(LinkMark, Offset(cx - 2.5f, cy - 4.25f), Size(14f, 8.5f), CornerRadius(4.25f), style = ring)
         }
-        drawPath(play, Color.White)
-        drawRoundRect(EmbedWords, topLeft = Offset(5f, 36f), size = Size(30f, 3.4f), cornerRadius = CornerRadius(1.7f))
-        drawRoundRect(EmbedWordsQuiet, topLeft = Offset(5f, 42f), size = Size(20f, 3f), cornerRadius = CornerRadius(1.5f))
+        drawRoundRect(LinkWords, topLeft = Offset(5f, 36f), size = Size(30f, 3.4f), cornerRadius = CornerRadius(1.7f))
+        drawRoundRect(LinkWordsQuiet, topLeft = Offset(5f, 42f), size = Size(20f, 3f), cornerRadius = CornerRadius(1.5f))
     }
 }
 
-private val EmbedScreen = Color(0xFF2E2B28)
-private val EmbedPlay = Color(0xFFE0453A)
-private val EmbedWords = Color(0xFF3F424A)
-private val EmbedWordsQuiet = Color(0xFFB9BCC4)
+private val LinkPreview = Color(0xFFE4EFFA)
+private val LinkMark = Color(0xFF1E7FD0)
+private val LinkWords = Color(0xFF3F424A)
+private val LinkWordsQuiet = Color(0xFFB9BCC4)
+
+/**
+ * A table card cut from its sheet: a grid of cells with its heading row
+ * shaded, leaning back the way the print does. It stands for adding a table.
+ */
+@Composable
+internal fun TableArt(lift: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val unit = 1.dp.toPx()
+        translate(37f * unit, size.height / 2f + (22f - 12f * lift) * unit) {
+            rotate(-5f + 2.5f * lift, pivot = Offset.Zero) {
+                scale(unit, unit, pivot = Offset.Zero) { tableCard() }
+            }
+        }
+    }
+}
+
+private fun DrawScope.tableCard() {
+    val width = 52f
+    val height = 48f
+    translate(-width / 2f, -height / 2f) {
+        val card = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, width, height), CornerRadius(5f))) }
+        castShadow(card, Shade.copy(alpha = 0.18f), deviation = 2.5f, dy = 1.5f)
+        drawPath(card, Color.White)
+        drawPath(card, PrintEdge, style = Stroke(1f))
+        val grid = Rect(5f, 5f, width - 5f, height - 5f)
+        val columns = 3
+        val rows = 4
+        val cellWidth = grid.width / columns
+        val cellHeight = grid.height / rows
+        // The heading row, shaded, its upper corners rounded to the grid's.
+        drawRoundRect(TableHead, topLeft = grid.topLeft, size = Size(grid.width, cellHeight), cornerRadius = CornerRadius(2f))
+        drawRect(TableHead, topLeft = Offset(grid.left, grid.top + 2f), size = Size(grid.width, cellHeight - 2f))
+        for (column in 1 until columns) {
+            val x = grid.left + cellWidth * column
+            drawLine(TableRule, Offset(x, grid.top), Offset(x, grid.bottom), 1f)
+        }
+        for (row in 1 until rows) {
+            val y = grid.top + cellHeight * row
+            drawLine(TableRule, Offset(grid.left, y), Offset(grid.right, y), 1f)
+        }
+        drawRoundRect(TableRule, topLeft = grid.topLeft, size = grid.size, cornerRadius = CornerRadius(2f), style = Stroke(1f))
+        // A word in each heading.
+        for (column in 0 until columns) {
+            val x = grid.left + cellWidth * column + 3f
+            drawRoundRect(LinkWords, Offset(x, grid.top + cellHeight / 2f - 1.3f), Size(cellWidth - 7f, 2.6f), CornerRadius(1.3f))
+        }
+    }
+}
+
+private val TableHead = Color(0xFFDCE9F6)
+private val TableRule = Color(0xFFB4C9DD)
 
 private fun DrawScope.print() {
     val width = 50f

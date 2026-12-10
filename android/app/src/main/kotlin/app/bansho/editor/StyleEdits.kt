@@ -2,6 +2,8 @@ package app.bansho.editor
 
 import app.bansho.model.LineHead
 import app.bansho.model.LineType
+import app.bansho.model.TextAlign
+import app.bansho.model.TextElement
 import app.bansho.model.VectorElement
 import app.bansho.model.VectorKind
 import app.bansho.model.VectorStyle
@@ -69,4 +71,26 @@ private fun VectorElement.retyped(type: LineType): VectorElement {
             copy(lineType = type, points = floatArrayOf(x0, y0, mx, my, x1, y1))
         }
     }
+}
+
+/** One change to how boxes of words already typed are set. */
+internal sealed interface WordsEdit {
+    data class Font(val id: String) : WordsEdit
+    data class Size(val points: Float) : WordsEdit
+    data class Bold(val on: Boolean) : WordsEdit
+    data class Italic(val on: Boolean) : WordsEdit
+    data class Underline(val on: Boolean) : WordsEdit
+    data class Strike(val on: Boolean) : WordsEdit
+    data class Align(val align: TextAlign) : WordsEdit
+}
+
+/** The box of words with one change made; its size is fitted to the words again by whoever draws it. */
+internal fun TextElement.edited(edit: WordsEdit): TextElement = when (edit) {
+    is WordsEdit.Font -> copy(font = edit.id)
+    is WordsEdit.Size -> copy(fontSize = edit.points.coerceIn(TextElement.MIN_FONT_SIZE, TextElement.MAX_FONT_SIZE))
+    is WordsEdit.Bold -> copy(look = look.copy(bold = edit.on))
+    is WordsEdit.Italic -> copy(look = look.copy(italic = edit.on))
+    is WordsEdit.Underline -> copy(look = look.copy(underline = edit.on))
+    is WordsEdit.Strike -> copy(look = look.copy(strike = edit.on))
+    is WordsEdit.Align -> copy(look = look.copy(align = edit.align))
 }

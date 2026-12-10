@@ -13,6 +13,7 @@ import app.bansho.model.StickerElement
 import app.bansho.model.StrokeElement
 import app.bansho.model.TableElement
 import app.bansho.model.TextElement
+import app.bansho.model.TextFonts
 import app.bansho.model.VectorElement
 import app.bansho.model.VectorKind
 import app.bansho.model.WebElement
@@ -243,13 +244,14 @@ class Tools(private val notes: Notes, private val zone: ZoneId = ZoneId.systemDe
         Tool(
             name = "edit_text",
             title = "Edit typed text",
-            description = "Changes the words, size or colour of a typed text box.",
+            description = "Changes the words, size, colour or font of a typed text box.",
             schema = schema(
                 required = listOf("notebook" to notebookArg(), "page" to pageArg(), "id" to string("The text box's id.")),
                 optional = listOf(
                     "text" to string("The new words."),
                     "font_size" to number("Letter size in points."),
                     "color" to string("#RRGGBB or an ink name."),
+                    "font" to string(FONT_HELP),
                 ),
             ),
             readOnly = false,
@@ -539,7 +541,8 @@ class Tools(private val notes: Notes, private val zone: ZoneId = ZoneId.systemDe
     private fun editText(args: JsonObject): ToolResult {
         val found = notes.page(args.need("notebook"), args.needInt("page"))
         val colour = args.string("color")?.let { Drawing.colourOf(it, Drawing.INK) }
-        val edited = notes.editText(found, args.need("id"), args.string("text"), args.float("font_size"), colour)
+        val font = args.string("font")?.let { Drawing.fontOf(it) }
+        val edited = notes.editText(found, args.need("id"), args.string("text"), args.float("font_size"), colour, font)
         return ToolResult.text("The text box now reads \"${edited.text}\". $ARRIVES")
     }
 
@@ -558,8 +561,10 @@ class Tools(private val notes: Notes, private val zone: ZoneId = ZoneId.systemDe
                 "${element.id}: table of ${element.rows} rows by ${element.columns} columns $box, ${element.fontSize.roundToInt()} pt" +
                     if (element.header) ", the first row headings" else ""
             is WebElement -> "${element.id}: ${webWords(element)} $box"
-            is TextElement ->
-                "${element.id}: text $box, ${element.fontSize.roundToInt()} pt, ${FolderFormat.colour(element.color)}: \"${element.text}\""
+            is TextElement -> {
+                val font = TextFonts.find(element.font)?.takeIf { element.font != TextFonts.DEFAULT }?.let { ", in ${it.name}" }.orEmpty()
+                "${element.id}: text $box, ${element.fontSize.roundToInt()} pt, ${FolderFormat.colour(element.color)}$font: \"${element.text}\""
+            }
             is StrokeElement -> {
                 val what = element.shape?.name?.lowercase() ?: if (element.brush.kind.name == "HIGHLIGHTER") "highlight" else "handwriting"
                 "${element.id}: $what $box, ${FolderFormat.colour(element.brush.colorArgb)}"
@@ -655,6 +660,7 @@ class Tools(private val notes: Notes, private val zone: ZoneId = ZoneId.systemDe
         text = obj.string("text"),
         label = obj.string("label"),
         fontSize = obj.float("font_size"),
+        font = obj.string("font"),
         fill = obj.string("background"),
         fillStyle = obj.string("fill_style"),
         strokeStyle = obj.string("stroke_style"),
@@ -754,6 +760,7 @@ class Tools(private val notes: Notes, private val zone: ZoneId = ZoneId.systemDe
             put("text", string("The words, for text. A new line starts with \\n."))
             put("label", string("Words centred inside a shape, or over the middle of a line or arrow."))
             put("font_size", number("Letter size in points: ${Drawing.DEFAULT_FONT.roundToInt()} for text, ${Drawing.DEFAULT_LABEL_FONT.roundToInt()} for labels by default."))
+            put("font", string(FONT_HELP))
             put("background", string("Shapes: an inside colour, #RRGGBB or an ink name. Light washes read best: #FFC9C9, #B2F2BB, #A5D8FF, #FFEC99, #D0BFFF. Default none."))
             put("fill_style", choice("Shapes with a background: how it is filled. Default solid.", listOf("solid", "hachure", "cross-hatch")))
             put("stroke_style", choice("Shapes and lines: the outline. Default solid.", listOf("solid", "dashed", "dotted")))
@@ -819,7 +826,7 @@ class Tools(private val notes: Notes, private val zone: ZoneId = ZoneId.systemDe
               The user can stretch and bend them later, and the heads keep their size.
             - freehand: points along a hand-drawn line.
             - highlight: x, y, width, height; a translucent marker over what is there.
-            - text: x, y and text; optional width to wrap in, font_size and color.
+            - text: x, y and text; optional width to wrap in, font_size, color and font (by name).
             - table: x, y and rows (a list of rows, each a list of cells); header true makes the first row
               headings; optional width to spread the columns over, font_size (default 14) and color. The user
               types in its cells and adds rows and columns in Bansho.
@@ -834,3 +841,10 @@ class Tools(private val notes: Notes, private val zone: ZoneId = ZoneId.systemDe
         """.trimIndent()
     }
 }
+
+/** What the connector says about the fonts typed words can be set in. */
+private val FONT_HELP: String =
+    "Text: the font, by name. Default the plain sans. " +
+        TextFonts.ALL.filter { it.id != TextFonts.DEFAULT }.groupBy { it.group }.entries.joinToString("; ") { (group, fonts) ->
+            "${group.name.lowercase()}: ${fonts.joinToString { it.name }}"
+        } + "."

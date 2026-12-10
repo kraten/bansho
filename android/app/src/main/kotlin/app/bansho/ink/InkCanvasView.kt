@@ -43,6 +43,8 @@ import app.bansho.editor.EraserMode
 import app.bansho.editor.Tool
 import app.bansho.editor.ToolState
 import app.bansho.editor.VectorDrafts
+import app.bansho.editor.WordsEdit
+import app.bansho.editor.edited
 import app.bansho.model.Affine
 import app.bansho.model.Bounds
 import app.bansho.model.BrushSpec
@@ -54,7 +56,10 @@ import app.bansho.model.StickerElement
 import app.bansho.model.StrokeElement
 import app.bansho.model.StrokePoints
 import app.bansho.model.TableElement
+import app.bansho.model.TextAlign
 import app.bansho.model.TextElement
+import app.bansho.model.TextFonts
+import app.bansho.model.TextLook
 import app.bansho.model.VectorElement
 import app.bansho.model.VectorKind
 import app.bansho.model.VectorStyle
@@ -102,7 +107,15 @@ data class SelectionInfo(
     val link: String? = null,
     /** The table, when a table alone is selected. */
     val table: TableElement? = null,
+    /** How the boxes of words among the selection are set, or null when there are none. */
+    val words: SelectionWords? = null,
 )
+
+/**
+ * How the boxes of words in a selection are set, for the bar's controls: as
+ * the first of them is, except for the font, which is null when they differ.
+ */
+data class SelectionWords(val font: String?, val fontSize: Float, val look: TextLook)
 
 /**
  * The look of the shapes and lines selected: the first one's style, and
@@ -286,7 +299,7 @@ internal class InkCanvasView(
 
     // ---- Gesture state ---------------------------------------------------------------
 
-    private enum class Mode { NONE, INK, ERASE, LASSO, SHAPE, TEXT, MOVE_SELECTION, SCALE_SELECTION, ROTATE_SELECTION, EDIT_POINT, ACTIVATE, PAN, PINCH }
+    private enum class Mode { NONE, INK, ERASE, LASSO, SHAPE, TEXT, MOVE_SELECTION, SCALE_SELECTION, ROTATE_SELECTION, EDIT_POINT, ACTIVATE, PAN, PINCH, TEXT_WIDTH }
 
     private var mode = Mode.NONE
     private var activePointer = MotionEvent.INVALID_POINTER_ID
@@ -371,6 +384,7 @@ internal class InkCanvasView(
     private var pinchStartCamera = camera
 
     init {
+        FontFaces.attach(context)
         setWillNotDraw(true)
         addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(wet, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -738,7 +752,15 @@ internal class InkCanvasView(
         if (selected != null && draws) {
             val frame = selectionViewFrame(selected)
             val point = lineHandleAt(selected, downX, downY)
+            val side = if (loneWords(selected) != null) SelectionChrome.onSide(frame, downX, downY, density) else 0
             when {
+                side != 0 -> {
+                    mode = Mode.TEXT_WIDTH
+                    widthSide = side
+                    widthOriginal = loneWords(selected)
+                    liftSelection(selected, true)
+                    return
+                }
                 point >= 0 -> {
                     mode = Mode.EDIT_POINT
                     pointIndex = point
@@ -816,7 +838,7 @@ internal class InkCanvasView(
             if (!gestureIsFinger || !young) return
             abortGesture(keepPointers = true)
         }
-        if (mode == Mode.MOVE_SELECTION || mode == Mode.SCALE_SELECTION || mode == Mode.ROTATE_SELECTION || mode == Mode.EDIT_POINT) return
+        if (mode == Mode.MOVE_SELECTION || mode == Mode.SCALE_SELECTION || mode == Mode.ROTATE_SELECTION || mode == Mode.EDIT_POINT || mode == Mode.TEXT_WIDTH) return
         if (event.pointerCount >= 2 && allFingers(event)) beginPinch(event)
     }
 
@@ -844,6 +866,7 @@ internal class InkCanvasView(
             Mode.SCALE_SELECTION -> if (index >= 0) continueScale(event.getX(index), event.getY(index))
             Mode.ROTATE_SELECTION -> if (index >= 0) continueTurn(event.getX(index), event.getY(index))
             Mode.EDIT_POINT -> if (index >= 0) continuePoint(event.getX(index), event.getY(index))
+            Mode.TEXT_WIDTH -> if (index >= 0) continueWidth(event.getX(index), event.getY(index))
             // A finger dragged from a card moves the page; a pen dragged from one does nothing.
             Mode.ACTIVATE -> if (index >= 0 && gestureMoved && gestureIsFinger) {
                 activateTarget = null
@@ -935,6 +958,7 @@ internal class InkCanvasView(
             Mode.TEXT -> if (!gestureMoved && !onlyDismissed) openText(gesturePage, textTapX, textTapY)
             Mode.MOVE_SELECTION, Mode.SCALE_SELECTION, Mode.ROTATE_SELECTION -> commitSelectionTransform()
             Mode.EDIT_POINT -> commitPoint()
+            Mode.TEXT_WIDTH -> commitWidth()
             Mode.ACTIVATE -> {
                 if (!gestureMoved && !onlyDismissed) activateTarget?.let(::activate)
                 activateTarget = null
@@ -992,6 +1016,7 @@ internal class InkCanvasView(
             }
             Mode.PINCH -> settle()
             Mode.ACTIVATE -> activateTarget = null
+            Mode.TEXT_WIDTH -> abortWidth()
             Mode.SHAPE, Mode.TEXT, Mode.PAN, Mode.NONE -> Unit
         }
         mode = Mode.NONE
@@ -1336,17 +1361,11 @@ internal class InkCanvasView(
         lassoY.clear()
         val entry = session.pages.getOrNull(gesturePage) ?: return
         if (!lasso.isUsable) {
-            // Too small to be a loop: a tap. A tap on a sticker, words or a picture picks it up.
+            // Too small to be a loop: a tap. A tap picks up the thing under it: a stroke of ink by its
+            // ink, a line by itself, anything else by its box. A drag draws a loop instead.
             if (!gestureMoved && xs.isNotEmpty()) {
                 val slop = TAP_SLOP * density / camera.scale
-                val tapped = entry.elements.lastOrNull {
-                    when (it) {
-                        is InkElement -> false
-                        // A line is picked up by itself, not by the box round it.
-                        is VectorItem -> Sketcher.hit(it.model, xs[0], ys[0], slop)
-                        else -> it.model.bounds.contains(xs[0], ys[0])
-                    }
-                }
+                val tapped = entry.elements.lastOrNull { it.id !in entry.hidden && hits(it, xs[0], ys[0], slop) }
                 if (tapped != null) select(gesturePage, listOf(tapped))
             }
             return
@@ -1468,6 +1487,14 @@ internal class InkCanvasView(
         val field: EditText,
         /** The table cell being typed in, when it is one rather than a box of words. */
         val cell: CellEdit? = null,
+        /** The font the words are set in. */
+        val font: String = TextFonts.DEFAULT,
+        /** Bold, italic, underline, strike-through and alignment. */
+        val look: TextLook = TextLook.PLAIN,
+        /** True while the box grows with its words, up to [maxWidth], instead of wrapping at [boxWidth]. */
+        val autoWidth: Boolean = false,
+        /** How wide a box that grows with its words may grow: to the page's margin. */
+        val maxWidth: Float = boxWidth,
     )
 
     /** A cell of a table, being typed in. */
@@ -1509,16 +1536,33 @@ internal class InkCanvasView(
             it is TextItem && it.model.bounds.inflate(TEXT_HIT_SLOP).contains(x, y)
         } as TextItem?
         if (hit != null) {
-            startTyping(pageIndex, hit, hit.model.transform, hit.model.width, hit.model.fontSize, hit.model.color, hit.model.text)
+            val model = hit.model
+            // A box that grows with its words may grow to the page's margin, measured in its own units.
+            val room = (entry.page.size.width - TEXT_MARGIN - model.bounds.left) / model.transform.scaleFactor
+            startTyping(
+                pageIndex, hit, model.transform, model.width, model.fontSize, model.color, model.text,
+                font = model.font,
+                look = model.look,
+                autoWidth = model.autoWidth,
+                maxWidth = max(model.width, room),
+            )
             return
         }
         val page = entry.page.size
         val preset = tools.text
-        val boxWidth = min(NEW_TEXT_WIDTH, page.width - TEXT_MARGIN * 2f).coerceAtLeast(TextElement.MIN_SIDE)
-        val left = min(x, page.width - TEXT_MARGIN - boxWidth).coerceAtLeast(0f)
+        // A new box starts as narrow as a letter and grows as words are typed, to the page's margin,
+        // where they wrap. Its width is set by hand afterwards, from the sides of its frame.
+        val least = preset.size * 2f
+        val left = min(x, page.width - TEXT_MARGIN - least).coerceAtLeast(0f)
+        val room = max(least, page.width - TEXT_MARGIN - left)
         // The first line stands on the tap, as a line of writing would.
         val top = (y - preset.size * 0.9f).coerceIn(0f, max(0f, page.height - preset.size))
-        startTyping(pageIndex, null, Affine.translation(left, top), boxWidth, preset.size, preset.color, "")
+        startTyping(
+            pageIndex, null, Affine.translation(left, top), room, preset.size, preset.color, "",
+            font = tools.textFont,
+            autoWidth = true,
+            maxWidth = room,
+        )
     }
 
     private fun startTyping(
@@ -1530,6 +1574,10 @@ internal class InkCanvasView(
         color: Int,
         text: String,
         cell: CellEdit? = null,
+        font: String = TextFonts.DEFAULT,
+        look: TextLook = TextLook.PLAIN,
+        autoWidth: Boolean = false,
+        maxWidth: Float = boxWidth,
     ) {
         val entry = session.pages.getOrNull(pageIndex) ?: return
         val field = EditText(context).apply {
@@ -1537,13 +1585,20 @@ internal class InkCanvasView(
             setPadding(0, 0, 0, 0)
             includeFontPadding = false
             setLineSpacing(0f, TextLayouts.LINE_SPACING)
-            typeface = TextLayouts.typeface
+            typeface = TextLayouts.typeface(font, look)
+            paintFlags = paintFlags or
+                (if (look.underline) Paint.UNDERLINE_TEXT_FLAG else 0) or
+                (if (look.strike) Paint.STRIKE_THRU_TEXT_FLAG else 0)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize)
             setTextColor(color)
             highlightColor = SELECTED_WORDS
             breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
             hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or when (look.align) {
+                TextAlign.START -> Gravity.START
+                TextAlign.CENTER -> Gravity.CENTER_HORIZONTAL
+                TextAlign.END -> Gravity.END
+            }
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -1554,14 +1609,21 @@ internal class InkCanvasView(
             pivotX = 0f
             pivotY = 0f
         }
-        addView(field, LayoutParams(ceil(boxWidth).toInt().coerceAtLeast(1), LayoutParams.WRAP_CONTENT))
+        if (autoWidth) {
+            // As wide as the words, from about a letter to the room the box has.
+            field.minWidth = ceil(fontSize * 0.6f).toInt()
+            field.maxWidth = ceil(maxWidth).toInt().coerceAtLeast(1)
+            addView(field, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        } else {
+            addView(field, LayoutParams(ceil(boxWidth).toInt().coerceAtLeast(1), LayoutParams.WRAP_CONTENT))
+        }
         original?.let { entry.hidden = entry.hidden + it.id }
         // A table being typed in is drawn over the page without the words of that cell, which the field shows.
         cell?.let {
             entry.hidden = entry.hidden + it.item.id
             if (it.item.model.header && it.row == 0) field.typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
-        typing = Typing(pageIndex, original, origin, boxWidth, fontSize, color, field, cell)
+        typing = Typing(pageIndex, original, origin, boxWidth, fontSize, color, field, cell, font, look, autoWidth, maxWidth)
         placeTyping()
         field.requestFocus()
         field.post {
@@ -1650,17 +1712,23 @@ internal class InkCanvasView(
             null
         } else {
             TextItem(
-                TextElement(
-                    id = Ids.next(),
-                    pageId = entry.id,
-                    z = before?.model?.z ?: session.nextZ(),
-                    text = text,
-                    width = now.boxWidth,
-                    height = TextLayouts.height(text, now.boxWidth, now.fontSize),
-                    fontSize = now.fontSize,
-                    color = now.color,
-                    transform = now.origin,
-                    link = before?.model?.link,
+                TextLayouts.fitted(
+                    TextElement(
+                        id = Ids.next(),
+                        pageId = entry.id,
+                        z = before?.model?.z ?: session.nextZ(),
+                        text = text,
+                        width = now.boxWidth,
+                        height = now.fontSize,
+                        fontSize = now.fontSize,
+                        color = now.color,
+                        transform = now.origin,
+                        link = before?.model?.link,
+                        font = now.font,
+                        look = now.look,
+                        autoWidth = now.autoWidth,
+                    ),
+                    maxWidth = now.maxWidth,
                 ),
             )
         }
@@ -1680,8 +1748,12 @@ internal class InkCanvasView(
         var bounds = Bounds.EMPTY
         for (element in elements) bounds = bounds.union(element.model.bounds)
         val lone = elements.singleOrNull() as? VectorItem
+        val loneWords = elements.singleOrNull() as? TextItem
         val fitted = frame ?: if (lone != null && lone.model.kind.isBox) {
             SelectionFrame.hugging(lone.model.width, lone.model.height, lone.model.transform)
+        } else if (loneWords != null) {
+            // A box of words is framed round its own outline, so its sides can be pulled to set its width.
+            SelectionFrame.hugging(loneWords.model.width, loneWords.model.height, loneWords.model.transform)
         } else {
             SelectionFrame.around(bounds)
         }
@@ -1901,6 +1973,7 @@ internal class InkCanvasView(
         session.pages.getOrNull(selected.pageIndex)?.hidden = emptySet()
         selection = null
         selectionDelta = Affine.IDENTITY
+        reportedBox = null
         callbacks?.onSelectionChanged(null)
     }
 
@@ -1997,6 +2070,20 @@ internal class InkCanvasView(
         select(selected.pageIndex, recoloured, selected.frame)
     }
 
+    /** Changes how the boxes of words in the selection are set, as one undo step; the rest is left as it is. */
+    fun restyleWords(edit: WordsEdit) {
+        val selected = selection ?: return
+        val entry = session.pages.getOrNull(selected.pageIndex) ?: return
+        val changed = selected.elements.map { item ->
+            if (item is TextItem && item.model.edited(edit) != item.model) item.restyled { it.edited(edit) } else item
+        }
+        val before = selected.elements.filterIndexed { index, item -> changed[index] !== item }
+        if (before.isEmpty()) return
+        editSelection(entry, before, changed.filterIndexed { index, item -> selected.elements[index] !== item })
+        // The boxes may have grown or shrunk with their words, so the frame is fitted round them again.
+        select(selected.pageIndex, changed)
+    }
+
     /** The same sticker drawn in [colorArgb], or null when its art does not take a colour. */
     private fun recolouredSticker(item: StickerItem, colorArgb: Int): StickerItem? {
         val key = item.model.sticker
@@ -2033,6 +2120,63 @@ internal class InkCanvasView(
     /** The lone line selected, if a single line is all that is selected. */
     private fun loneLine(selected: Selection): VectorItem? =
         (selected.elements.singleOrNull() as? VectorItem)?.takeIf { it.model.kind == VectorKind.LINE }
+
+    private fun loneWords(selected: Selection): TextItem? = selected.elements.singleOrNull() as? TextItem
+
+    // A box of words whose width is being set by a side handle: the box as it was, and which side.
+    private var widthOriginal: TextItem? = null
+    private var widthSide = 0
+
+    /**
+     * Sets the width of the box of words being pulled by a side, so its far
+     * side stays where it is and its words wrap within it. The width is then
+     * the box's own: it no longer follows its words.
+     */
+    private fun continueWidth(viewX: Float, viewY: Float) {
+        val selected = selection ?: return
+        val original = widthOriginal ?: return
+        val model = original.model
+        val inverse = model.transform.inverse() ?: return
+        val px = toPageX(viewX)
+        val py = toPageY(viewY)
+        val along = inverse.mapX(px, py)
+        val least = max(model.fontSize * 1.5f, TextElement.MIN_SIDE)
+        val (width, origin) = if (widthSide > 0) {
+            along.coerceIn(least, TextElement.MAX_SIDE) to model.transform
+        } else {
+            val left = along.coerceIn(model.width - TextElement.MAX_SIDE, model.width - least)
+            (model.width - left) to Affine.translation(left, 0f).then(model.transform)
+        }
+        val resized = original.restyled { it.copy(width = width, transform = origin, autoWidth = false) }
+        selected.elements = listOf(resized)
+        selected.frame = SelectionFrame.hugging(resized.model.width, resized.model.height, resized.model.transform)
+        surface.invalidate()
+    }
+
+    private fun commitWidth() {
+        val selected = selection
+        val original = widthOriginal
+        widthOriginal = null
+        if (selected == null || original == null) return
+        val resized = selected.elements.single() as? TextItem ?: return
+        val entry = session.pages.getOrNull(selected.pageIndex) ?: return
+        if (resized === original) {
+            liftSelection(selected, false)
+            return
+        }
+        editSelection(entry, listOf(original), listOf(resized))
+        select(selected.pageIndex, listOf(resized))
+    }
+
+    private fun abortWidth() {
+        val selected = selection
+        val original = widthOriginal
+        widthOriginal = null
+        if (selected == null || original == null) return
+        selected.elements = listOf(original)
+        selected.frame = SelectionFrame.hugging(original.model.width, original.model.height, original.model.transform)
+        liftSelection(selected, false)
+    }
 
     /**
      * Where a line's handles stand on its page: its start, its middle and its
@@ -2107,15 +2251,40 @@ internal class InkCanvasView(
     }
 
     /** The upright box in the view that holds the selection's box and its turning knob. */
-    private fun selectionViewBox(selected: Selection): RectF = SelectionChrome.reach(selectionViewFrame(selected), density)
+    /**
+     * What the editor's bar keeps clear of, in view pixels: the frame with its
+     * handle and knob, and what is selected as it is drawn. A sketched outline
+     * can wobble past the frame that hugs a shape's box, more so zoomed in.
+     */
+    private fun selectionViewBox(selected: Selection): RectF {
+        val box = SelectionChrome.reach(selectionViewFrame(selected), density)
+        var drawn = Bounds.EMPTY
+        for (element in selected.elements) drawn = drawn.union(element.model.bounds)
+        if (drawn.isEmpty) return box
+        drawn = drawn.transformed(selectionDelta)
+        val left = layout.left(selected.pageIndex)
+        val top = layout.top(selected.pageIndex)
+        box.union(
+            camera.toViewX(left + drawn.left),
+            camera.toViewY(top + drawn.top),
+            camera.toViewX(left + drawn.right),
+            camera.toViewY(top + drawn.bottom),
+        )
+        return box
+    }
+
+    /** Where the selection was last said to be, so the bar is told again only when that changes. */
+    private var reportedBox: RectF? = null
 
     private fun reportSelection() {
         val selected = selection
         if (selected == null) {
+            reportedBox = null
             callbacks?.onSelectionChanged(null)
             return
         }
         val box = selectionViewBox(selected)
+        reportedBox = box
         callbacks?.onSelectionChanged(
             SelectionInfo(
                 box.left, box.top, box.right, box.bottom, selected.elements.size,
@@ -2126,6 +2295,13 @@ internal class InkCanvasView(
                 look = SelectionLook.of(selected.elements.filterIsInstance<VectorItem>().map { it.model }),
                 link = selected.elements.map { it.model.link }.distinct().singleOrNull(),
                 table = (selected.elements.singleOrNull() as? TableItem)?.model,
+                words = selected.elements.filterIsInstance<TextItem>().takeIf { it.isNotEmpty() }?.let { boxes ->
+                    SelectionWords(
+                        font = boxes.map { it.model.font }.distinct().singleOrNull(),
+                        fontSize = boxes.first().model.fontSize,
+                        look = boxes.first().model.look,
+                    )
+                },
             ),
         )
     }
@@ -2607,15 +2783,16 @@ internal class InkCanvasView(
                 darkPaper = page.paper.tone.dark,
                 turning = mode == Mode.ROTATE_SELECTION,
                 resizable = loneLine(selected) == null,
+                sides = loneWords(selected) != null && mode != Mode.ROTATE_SELECTION,
             )
             // A lone line also shows its ends and its middle, to stretch it and bend it by.
             val handles = lineHandlesInView(selected)
             if (handles.isNotEmpty() && mode != Mode.MOVE_SELECTION && mode != Mode.ROTATE_SELECTION && mode != Mode.SCALE_SELECTION) {
                 chrome.drawPoints(canvas, handles, overlayColor(selected.pageIndex), page.paper.tone.dark)
             }
-            if (mode == Mode.MOVE_SELECTION || mode == Mode.SCALE_SELECTION || mode == Mode.ROTATE_SELECTION || mode == Mode.EDIT_POINT) {
-                reportSelection()
-            }
+            // The bar follows the selection wherever it goes on screen: dragged, turned, or carried
+            // along as the pages scroll and zoom.
+            if (selectionViewBox(selected) != reportedBox) reportSelection()
         }
 
         private fun drawLasso(canvas: Canvas) {
@@ -2676,8 +2853,7 @@ internal class InkCanvasView(
         /** A picture arrives at most this share of the page across, or down. */
         const val PICTURE_PAGE_SHARE = 0.6f
 
-        /** A new box of words: this wide in page points, kept this far from the page's edges. */
-        const val NEW_TEXT_WIDTH = 320f
+        /** How far, in page points, a box of words keeps from the page's right edge as it grows. */
         const val TEXT_MARGIN = 24f
 
         /** A tap this close to words, in page points, opens them. */

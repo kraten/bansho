@@ -225,6 +225,18 @@ class ConnectorTest {
     }
 
     @Test
+    fun textTakesAFontByNameAndSaysWhichItIsIn() {
+        library()
+        call("edit_text", """{ "notebook": "Organic Chemistry", "page": 1, "id": "$typed", "font": "Indie Flower" }""")
+        val text = FolderView.read(tree).elements(page).filterIsInstance<TextElement>().single()
+        assertThat(text.font).isEqualTo("indie-flower")
+        assertThat(call("list_elements", """{ "notebook": "Organic Chemistry", "page": 1 }""").words()).contains("in Indie Flower")
+        // A font the app does not carry is refused, and the fonts it does carry are named.
+        val refused = call("edit_text", """{ "notebook": "Organic Chemistry", "page": 1, "id": "$typed", "font": "Wingdings" }""")
+        assertThat(refused.words()).contains("Caveat")
+    }
+
+    @Test
     fun thingsAreTurnedAboutTheirMiddle() {
         library()
         val drew = call("draw", """{ "notebook": "Organic Chemistry", "page": 1, "elements": [ { "type": "rectangle", "x": 100, "y": 400, "width": 200, "height": 40 } ] }""")

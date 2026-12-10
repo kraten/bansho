@@ -108,7 +108,7 @@ type:
 | Type | Fields |
 | --- | --- |
 | `stroke` | `brush` (`pen`, `ballpoint`, `highlighter`), `color`, `size` (full width in points), `shape` (`line`, `arrow`, `rectangle`, `ellipse`, `triangle`, when drawn as one), `samples` |
-| `text` | `text`, `width` (the box the words wrap in), `height`, `fontSize`, `color` |
+| `text` | `text`, `width` (the box the words wrap in), `height`, `fontSize`, `color`, `font` (a font's id, as in the text format; absent for the plain sans, and an unknown one is read as it), and when true `autoWidth`, `bold`, `italic`, `underline`, `strike`, and `align` (`center` or `end`; absent for start) |
 | `sticker` | `sticker` (`<pack>/<name>`), `width`, `height`, `tint` (absent for none) |
 | `image` | `file` (sha-256 of a file in `files/`), `width`, `height` |
 | `shape` | `kind` (`rectangle`, `diamond`, `ellipse`, `triangle`, `line`), `width` and `height` for a box or `points` (`[[x, y], ...]`) for a line, `stroke`, `fill` (absent for none), `fillStyle` (`solid`, `hachure`, `cross-hatch`), `strokeWidth`, `strokeStyle` (`solid`, `dashed`, `dotted`), `roughness` (0 to 2), `roundEdges`, `opacity` (0 to 100), `seed`; a line also `lineType` (`straight`, `curved`, `elbow`), `startHead` and `endHead` (`none`, `arrow`, `triangle`, `dot`, `bar`). See [shape-format.md](shape-format.md) |

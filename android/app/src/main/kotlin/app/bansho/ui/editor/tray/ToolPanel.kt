@@ -139,6 +139,15 @@ internal fun ToolPanel(
                     Tool.PEN, Tool.BALLPOINT, Tool.HIGHLIGHTER, Tool.SHAPE, Tool.TEXT, Tool.ARROW -> {
                         val preset = tools.preset(tool) ?: return@Column
                         Preview { if (tool.drawsVectors) drawVectorSample(tool, tools) else drawSample(tool, tools, preset) }
+                        if (tool == Tool.TEXT) {
+                            Text(stringResource(R.string.text_font), style = PanelLabel, color = Tone.Body)
+                            FontButton(
+                                current = tools.textFont,
+                                onPick = { id -> setTools { it.copy(textFont = id) } },
+                                modifier = Modifier.fillMaxWidth(),
+                                width = 640.dp,
+                            )
+                        }
                         if (tool == Tool.SHAPE) {
                             ShapeCards(tools.shapeKind) { kind -> setTools { it.copy(shapeKind = kind) } }
                         }
@@ -284,7 +293,7 @@ private const val POINT_IN_DP = 1.35f
 private fun DrawScope.drawSample(tool: Tool, tools: ToolState, preset: InkPreset) {
     val color = Color(preset.color)
     if (tool == Tool.TEXT) {
-        drawTextSample(color, preset.size)
+        drawTextSample(color, preset.size, tools.textFont)
         return
     }
     val weight = (preset.size * POINT_IN_DP).dp.toPx()
@@ -317,12 +326,12 @@ private fun DrawScope.drawSample(tool: Tool, tools: ToolState, preset: InkPreset
     )
 }
 
-/** Words at the size and in the colour they will be typed, as large as the window allows. */
-private fun DrawScope.drawTextSample(color: Color, size: Float) {
+/** Words at the size, in the colour and in the font they will be typed, as large as the window allows. */
+private fun DrawScope.drawTextSample(color: Color, size: Float, font: String) {
     val paint = android.text.TextPaint(android.text.TextPaint.ANTI_ALIAS_FLAG).apply {
         this.color = color.toArgb()
         textSize = (size * POINT_IN_DP).dp.toPx().coerceAtMost(this@drawTextSample.size.height * 0.62f)
-        typeface = android.graphics.Typeface.DEFAULT
+        typeface = app.bansho.ink.FontFaces.typeface(font)
     }
     val words = TextSample
     val width = paint.measureText(words).coerceAtMost(this.size.width * 0.9f)

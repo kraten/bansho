@@ -1,7 +1,6 @@
 package app.bansho.ui.editor.tray
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -51,14 +50,13 @@ private const val GRID_ROWS = 6
 private const val GRID_COLUMNS = 8
 
 /**
- * What can be added from the web, and tables: the card of the tray's web
- * card. A web address becomes a link, a preview card, or for YouTube a video
- * that plays on the page; a table is chosen by its size on a small grid.
+ * What can be added from the web: the card of the tray's link card. A web
+ * address becomes a link, a preview card, or for YouTube a video that plays
+ * in the YouTube app.
  */
 @Composable
 internal fun InsertPanel(
     onWeb: (url: String, preview: Boolean) -> Unit,
-    onTable: (rows: Int, columns: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val address = rememberTextFieldState()
@@ -123,7 +121,19 @@ internal fun InsertPanel(
             enabled = url != null,
             modifier = Modifier.fillMaxWidth(),
         )
-        Box(Modifier.padding(vertical = 16.dp).fillMaxWidth().height(1.dp).background(Tone.Line))
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** The card of the tray's table: a table is chosen by its size on a small grid, and lands on the page. */
+@Composable
+internal fun TablePanel(onTable: (rows: Int, columns: Int) -> Unit, onDismiss: () -> Unit) {
+    PickerCard(372.dp, height = null, onDismiss = onDismiss) {
+        Box(Modifier.fillMaxWidth().height(44.dp)) {
+            Text(stringResource(R.string.table_title), style = CardTitle, color = Tone.Ink, modifier = Modifier.align(Alignment.Center))
+            HeadButton(BanshoIcons.Close, stringResource(R.string.panel_close), Modifier.align(Alignment.CenterEnd), onDismiss)
+        }
+        Spacer(Modifier.height(6.dp))
         TableGrid(onTable)
         Spacer(Modifier.height(16.dp))
     }

@@ -2,6 +2,7 @@ package app.bansho.mcp
 
 import app.bansho.model.BrushKind
 import app.bansho.model.Element
+import app.bansho.model.FontGroup
 import app.bansho.model.ImageElement
 import app.bansho.model.Page
 import app.bansho.model.Ruling
@@ -10,6 +11,7 @@ import app.bansho.model.StrokeElement
 import app.bansho.model.StrokeStyle
 import app.bansho.model.TableElement
 import app.bansho.model.TextElement
+import app.bansho.model.TextFonts
 import app.bansho.model.VectorElement
 import app.bansho.model.WebElement
 import app.bansho.model.WebKind
@@ -208,7 +210,12 @@ class PageRenderer(private val files: (hash: String) -> ByteArray?) {
 
     private fun drawText(g: Graphics2D, text: TextElement) {
         g.color = Color(text.color, true)
-        g.font = TextMeasure.font(text.fontSize)
+        // The app's own font files are not here: the font is shown by its kind, near enough to read the page by.
+        g.font = when (TextFonts.find(text.font)?.group) {
+            FontGroup.SERIF -> Font(Font.SERIF, Font.PLAIN, 1).deriveFont(text.fontSize)
+            FontGroup.MONO -> Font(Font.MONOSPACED, Font.PLAIN, 1).deriveFont(text.fontSize)
+            else -> TextMeasure.font(text.fontSize)
+        }
         val ascent = g.getFontMetrics(g.font).ascent
         val lineHeight = text.fontSize * TextMeasure.LINE_SPACING
         // The app centres each letter in its line, a little below the top.

@@ -153,6 +153,12 @@ data class StickerElement(
  *   element's place is known before anything is measured again.
  * @property fontSize the size of the letters, in page points.
  * @property color the colour of the letters, as ARGB.
+ * @property font the font the words are set in: one of [TextFonts], or the
+ *   platform's plain sans for [TextFonts.DEFAULT].
+ * @property look bold, italic, underline, strike-through and alignment, for all of the words.
+ * @property autoWidth true while the box grows and shrinks with its words, as
+ *   a new box does until its width is set by hand; [width] is then as wide as
+ *   the longest line, up to the page's edge.
  */
 data class TextElement(
     override val id: String,
@@ -165,6 +171,9 @@ data class TextElement(
     val color: Int,
     override val transform: Affine = Affine.IDENTITY,
     override val link: String? = null,
+    val font: String = TextFonts.DEFAULT,
+    val look: TextLook = TextLook.PLAIN,
+    val autoWidth: Boolean = false,
 ) : Element {
     override val bounds: Bounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         Bounds(0f, 0f, width, height).transformed(transform)

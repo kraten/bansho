@@ -5,43 +5,37 @@ import android.graphics.Canvas as PlatformCanvas
 import android.graphics.Color as PlatformColor
 import android.graphics.Paint
 import android.graphics.RectF
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import app.bansho.R
@@ -56,172 +50,109 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Where the two things in the stickers slot stand, in units measured from the
- * middle of the slot: a sticker to the left, an arrow to its right and a
- * little in front. Like every tool in the tray they stand with their lower
- * ends below its edge, and rise a little when pointed at. The drawing and the
- * test for which of them a pen is over share these.
+ * Where the sticker and the arrow stand, each in a slot of its own, in units
+ * measured from the middle of its slot. Like every tool in the tray they stand
+ * with their lower ends below its edge, and rise a little when pointed at.
  */
 internal object StickerStand {
     const val FACE = 0
     const val ARROW = 1
 
     /**
-     * The slot is a little wider than the others, to hold two things side by side. Its width and
-     * where the two stand in it are set so that the gap from the shapes before it and the gap to
-     * the paper cards after it are the same, and as wide as the one between the eraser and the
-     * shapes: about ten points between drawings.
+     * The width of each one's slot. With where each stands in it, they keep the
+     * gaps even: about ten points from the table before the sticker, between the
+     * sticker and the arrow, and from the arrow to the tray's end.
      */
-    val Width = 110.dp
+    fun width(which: Int): Dp = if (which == FACE) 85.dp else 59.dp
 
     // The sticker is a pig drawn in the middle of a square, looking over an edge of its own
     // that lies 78 parts in 100 down the square. That edge is kept under the tray's.
     private const val FACE_SIDE = 80f
-    private const val FACE_X = -24.75f
+    private const val FACE_X = 1f
     private const val FACE_TOP = -22f
     private const val ARROW_SIDE = 42f
-    private const val ARROW_X = 25.25f
+    private const val ARROW_X = -2f
     private const val ARROW_TOP = -4f
 
-    /** How far either of them rises when it is pointed at, or when its part of the panel is open. */
+    /** How far either rises when it is pointed at, or while its card is open. */
     private const val RISE = 8f
-
-    /** Left of this line a touch is for the sticker, right of it for the arrow. */
-    private const val DIVIDE = 5.25f
 
     fun side(which: Int): Float = if (which == FACE) FACE_SIDE else ARROW_SIDE
 
     fun left(which: Int): Float = if (which == FACE) FACE_X - FACE_SIDE / 2f else ARROW_X - ARROW_SIDE / 2f
 
     fun top(which: Int, lift: Float): Float = (if (which == FACE) FACE_TOP else ARROW_TOP) - RISE * lift
-
-    /** Which of the two a point of the slot belongs to. Every point belongs to one of them. */
-    fun at(x: Float): Int = if (x < DIVIDE) FACE else ARROW
 }
 
 /**
- * The stickers tool: a sticker and an arrow standing in one slot of the tray.
- * It is not a tool to hold. Touching it opens the panel of stickers and
- * arrows: the sticker opens it at the stickers, the arrow at the arrows. Each
- * of the two rises when a pen is pointed at it, and the arrow is drawn in the
- * colour arrows are placed in, the way a pen in the tray shows its ink.
+ * The sticker or the arrow, standing in its own slot of the tray, shown as a
+ * sticker cut from its sheet. It is not a tool to hold: touching it opens its
+ * card, the stickers or the arrows. It rises when a pen points at it, a finger
+ * presses it, or its card is open, and the arrow while arrows are drawn. The
+ * arrow is drawn in the colour arrows are placed in, the way a pen in the
+ * tray shows its ink.
  *
- * @param shown which of the two has its part of the panel open, or -1 while
- *   the panel is shut.
- * @param onOpen called with [StickerStand.FACE] or [StickerStand.ARROW], or
- *   with -1 when it is opened by a screen reader, which has no place to point.
- * @param panel the panel itself, composed while it is open so that it stands
- *   over this tool.
+ * @param which [StickerStand.FACE] or [StickerStand.ARROW].
+ * @param panel its card, composed here while it is open so that it stands over this slot.
  */
 @Composable
 internal fun StickersTool(
-    shown: Int,
+    which: Int,
+    open: Boolean,
     arrowTint: Int,
     stickers: StickerSource,
-    onOpen: (which: Int) -> Unit,
-    holding: Int = -1,
+    onOpen: () -> Unit,
+    holding: Boolean = false,
     panel: @Composable () -> Unit,
 ) {
-    val density = LocalDensity.current.density
-    val open = shown >= 0
-    var hovered by remember { mutableIntStateOf(-1) }
-    var pressed by remember { mutableIntStateOf(-1) }
-    val lifts = List(2) { which ->
-        animateFloatAsState(
-            targetValue = if (which == hovered || which == pressed || which == shown || which == holding) 1f else 0f,
-            animationSpec = tween(300, easing = EaseInOut),
-            label = "sticker lift",
-        )
-    }
-    val front = when {
-        pressed >= 0 -> pressed
-        hovered >= 0 -> hovered
-        else -> shown
-    }
-    val currentOnOpen by rememberUpdatedState(onOpen)
-    val patch by animateColorAsState(
-        targetValue = if (open) TrayColors.Hover else Color.Transparent,
-        animationSpec = tween(200),
-        label = "stickers patch",
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val hovered by interaction.collectIsHoveredAsState()
+    val lift by animateFloatAsState(
+        targetValue = if (open || holding || pressed || hovered) 1f else 0f,
+        animationSpec = tween(300, easing = EaseInOut),
+        label = "sticker lift",
     )
-    val label = stringResource(R.string.tray_stickers)
-    // Both drawings are read when the app starts, so they are nearly always in hand already.
-    val face by produceState(stickers.cached(StickerMarks.FACE), stickers) {
-        value = stickers.load(StickerMarks.FACE)
+    val patch by animateFloatAsState(if (open) 1f else 0f, tween(200), label = "stickers patch")
+    val label = stringResource(if (which == StickerStand.FACE) R.string.tray_stickers else R.string.tray_arrows)
+    // The drawing is read when the app starts, so it is nearly always in hand already.
+    val art by produceState(
+        if (which == StickerStand.FACE) stickers.cached(StickerMarks.FACE) else stickers.cached(StickerMarks.ARROW, arrowTint),
+        stickers,
+        arrowTint,
+    ) {
+        value = if (which == StickerStand.FACE) stickers.load(StickerMarks.FACE) else stickers.load(StickerMarks.ARROW, arrowTint)
     }
-    val arrow by produceState(stickers.cached(StickerMarks.ARROW, arrowTint), stickers, arrowTint) {
-        value = stickers.load(StickerMarks.ARROW, arrowTint)
-    }
-    // Each is shown as a sticker cut from its sheet: a white border round it and a soft shadow under it.
-    val cuts = listOf(rememberDieCut(face, StickerStand.FACE), rememberDieCut(arrow, StickerStand.ARROW))
-
-    fun at(position: Offset, size: IntSize): Int = StickerStand.at((position.x - size.width / 2f) / density)
+    // Shown as a sticker cut from its sheet: a white border round it and a soft shadow under it.
+    val cut = rememberDieCut(art, which)
 
     Box(Modifier.fillMaxHeight()) {
         Box(
             Modifier
-                .width(StickerStand.Width)
+                .width(StickerStand.width(which))
                 .fillMaxHeight()
-                .background(patch)
-                .pointerInput(Unit) {
-                    // A pen held over the slot: whichever of the two is under its point rises to meet it.
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            when (event.type) {
-                                PointerEventType.Enter, PointerEventType.Move ->
-                                    if (event.changes.none { it.pressed }) {
-                                        hovered = at(event.changes.first().position, size)
-                                    }
-                                PointerEventType.Exit -> hovered = -1
-                            }
-                        }
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = { position ->
-                            pressed = at(position, size)
-                            tryAwaitRelease()
-                            pressed = -1
-                        },
-                        onTap = { position -> currentOnOpen(at(position, size)) },
-                    )
-                }
+                .slotShade { patch }
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onOpen)
                 .semantics {
                     contentDescription = label
                     selected = open
-                    role = Role.Button
-                    onClick(label) {
-                        currentOnOpen(-1)
-                        true
-                    }
                 },
         ) {
             Canvas(Modifier.fillMaxSize()) {
-                // The one in front is drawn last.
-                val order = if (front == StickerStand.FACE) {
-                    intArrayOf(StickerStand.ARROW, StickerStand.FACE)
-                } else {
-                    intArrayOf(StickerStand.FACE, StickerStand.ARROW)
-                }
-                for (which in order) {
-                    val cut = cuts[which]
-                    val art = if (which == StickerStand.FACE) face else arrow
-                    when {
-                        cut != null -> stand(cut, which, lifts[which].value)
-                        // Until its cut-out is ready, the bare drawing stands in for it.
-                        art != null -> stand(art, which, lifts[which].value)
-                    }
+                val drawn = art
+                when {
+                    cut != null -> stand(cut, which, lift)
+                    // Until its cut-out is ready, the bare drawing stands in for it.
+                    drawn != null -> stand(drawn, which, lift)
                 }
             }
         }
-        // The panel is a child of the tool it belongs to, so it opens standing over that tool.
+        // The card is a child of the tool it belongs to, so it opens standing over that tool.
         if (open) panel()
     }
 }
 
-/** Draws one of the two in its place in the slot, fitted whole into its square. */
+/** Draws the sticker or the arrow in its place in the slot, fitted whole into its square. */
 private fun DrawScope.stand(art: StickerArt, which: Int, lift: Float) {
     val unit = 1.dp.toPx()
     val side = StickerStand.side(which) * unit
@@ -238,7 +169,7 @@ private fun DrawScope.stand(art: StickerArt, which: Int, lift: Float) {
 /** A drawing made into a sticker, with the room its border and shadow take on every side. */
 private class DieCut(val image: ImageBitmap, val margin: Int)
 
-/** Draws one of the two, cut out as a sticker, in its place in the slot. */
+/** Draws the sticker or the arrow, cut out as a sticker, in its place in the slot. */
 private fun DrawScope.stand(cut: DieCut, which: Int, lift: Float) {
     val unit = 1.dp.toPx()
     val left = size.width / 2f + StickerStand.left(which) * unit - cut.margin
@@ -248,7 +179,7 @@ private fun DrawScope.stand(cut: DieCut, which: Int, lift: Float) {
 }
 
 /**
- * The drawing for one of the two as a sticker cut from its sheet. It is made
+ * The drawing for the sticker or the arrow as a sticker cut from its sheet. It is made
  * once for the size it stands at, and kept. It is small, a few milliseconds'
  * work, so it is made at once: the tray is whole from its first frame, with
  * nothing popping in a moment later.

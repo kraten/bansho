@@ -23,7 +23,10 @@ import app.bansho.model.StrokeCodec
 import app.bansho.model.StrokeElement
 import app.bansho.model.StrokeStyle
 import app.bansho.model.TableElement
+import app.bansho.model.TextAlign
 import app.bansho.model.TextElement
+import app.bansho.model.TextFonts
+import app.bansho.model.TextLook
 import app.bansho.model.VectorElement
 import app.bansho.model.VectorKind
 import app.bansho.model.VectorStyle
@@ -307,6 +310,13 @@ object FolderFormat {
                 put("height", element.height)
                 put("fontSize", element.fontSize)
                 put("color", colour(element.color))
+                if (element.font != TextFonts.DEFAULT) put("font", element.font)
+                if (element.autoWidth) put("autoWidth", true)
+                if (element.look.bold) put("bold", true)
+                if (element.look.italic) put("italic", true)
+                if (element.look.underline) put("underline", true)
+                if (element.look.strike) put("strike", true)
+                if (element.look.align != TextAlign.START) put("align", element.look.align.name.lowercase())
             }
             is StickerElement -> {
                 put("type", TYPE_STICKER)
@@ -422,6 +432,16 @@ object FolderFormat {
                     // Letters are never drawn invisible.
                     color = obj.colour("color")?.takeIf { it ushr 24 != 0 } ?: OPAQUE_BLACK,
                     transform = transform,
+                    // A font not carried here, or none, is the plain sans.
+                    font = obj.string("font")?.let(TextFonts::known) ?: TextFonts.DEFAULT,
+                    look = TextLook(
+                        bold = obj.boolean("bold") == true,
+                        italic = obj.boolean("italic") == true,
+                        underline = obj.boolean("underline") == true,
+                        strike = obj.boolean("strike") == true,
+                        align = TextAlign.entries.firstOrNull { it.name.lowercase() == obj.string("align") } ?: TextAlign.START,
+                    ),
+                    autoWidth = obj.boolean("autoWidth") == true,
                 )
             }
             TYPE_STICKER -> StickerElement(

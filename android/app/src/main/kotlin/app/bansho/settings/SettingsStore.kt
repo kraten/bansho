@@ -24,6 +24,7 @@ import app.bansho.model.PaperTemplate
 import app.bansho.model.PaperTone
 import app.bansho.model.ShapeKind
 import app.bansho.model.StrokeStyle
+import app.bansho.model.TextFonts
 import app.bansho.model.VectorStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -141,6 +142,7 @@ class SettingsStore(private val context: Context) {
             prefs[HIGHLIGHTER] = encode(state.highlighter)
             prefs[SHAPE] = encode(state.shape)
             prefs[TEXT] = encode(state.text)
+            prefs[TEXT_FONT] = state.textFont
             prefs[SHAPE_KIND] = state.shapeKind.id
             prefs[ARROW] = encode(state.arrow)
             prefs[SHAPE_LOOK] = encodeLook(state.shapeLook)
@@ -180,6 +182,7 @@ class SettingsStore(private val context: Context) {
             arrowStart = prefs[ARROW_KIND]?.split(",")?.getOrNull(1)?.toIntOrNull()?.let(LineHead::fromId) ?: defaults.arrowStart,
             arrowEnd = prefs[ARROW_KIND]?.split(",")?.getOrNull(2)?.toIntOrNull()?.let(LineHead::fromId) ?: defaults.arrowEnd,
             text = decode(prefs[TEXT], Defaults.TEXT),
+            textFont = TextFonts.known(prefs[TEXT_FONT].orEmpty()),
             shapeKind = prefs[SHAPE_KIND]?.let(ShapeKind::fromId) ?: defaults.shapeKind,
             eraserMode = EraserMode.fromId(prefs[ERASER_MODE]),
             eraserSizeIndex = (prefs[ERASER_SIZE] ?: defaults.eraserSizeIndex)
@@ -196,6 +199,7 @@ class SettingsStore(private val context: Context) {
         private val HIGHLIGHTER = stringPreferencesKey("highlighter")
         private val SHAPE = stringPreferencesKey("shape")
         private val TEXT = stringPreferencesKey("text")
+        private val TEXT_FONT = stringPreferencesKey("text_font")
         private val SHAPE_KIND = intPreferencesKey("shape_kind")
         private val ARROW = stringPreferencesKey("arrow")
         private val SHAPE_LOOK = stringPreferencesKey("shape_look")

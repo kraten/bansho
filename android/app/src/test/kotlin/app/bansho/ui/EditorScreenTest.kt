@@ -50,6 +50,7 @@ import app.bansho.editor.Tool
 import app.bansho.editor.ToolState
 import app.bansho.ink.SelectionInfo
 import app.bansho.ink.SelectionLook
+import app.bansho.ink.SelectionWords
 import app.bansho.model.Affine
 import app.bansho.model.FillStyle
 import app.bansho.model.LineHead
@@ -61,6 +62,7 @@ import app.bansho.model.PaperTone
 import app.bansho.model.ShapeKind
 import app.bansho.model.StrokeStyle
 import app.bansho.model.TableElement
+import app.bansho.model.TextLook
 import app.bansho.model.VectorKind
 import app.bansho.model.VectorStyle
 import app.bansho.settings.PageFlow
@@ -72,7 +74,7 @@ import app.bansho.ui.editor.EditorUiState
 import app.bansho.ui.editor.ExportState
 import app.bansho.ui.editor.PageInfo
 import app.bansho.ui.editor.ThumbnailSource
-import app.bansho.ui.editor.playerPage
+import app.bansho.ui.editor.watchAddress
 import app.bansho.ui.theme.BanshoTheme
 import app.bansho.ui.theme.Tone
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -138,6 +140,7 @@ class EditorScreenTest {
         deleteSelection = { log += "selection:delete" },
         duplicateSelection = { log += "selection:duplicate" },
         recolorSelection = { log += "selection:colour:${Integer.toHexString(it)}" },
+        restyleWords = { log += "words:$it" },
         arrangeSelection = { log += "selection:arrange:$it" },
         restyleSelection = { log += "selection:style:$it" },
         clearSelection = { log += "selection:done" },
@@ -181,7 +184,7 @@ class EditorScreenTest {
         val page = Fixtures.pagePicture(paper, PageSize.A4, seed = 7, width = 1100)
         // The app reads these two as it starts, so the tray has them from its first frame. So does the test.
         stickers.art(StickerMarks.FACE)
-        stickers.art(StickerMarks.ARROW, Defaults.INK_BLACK)
+        stickers.art(StickerMarks.ARROW, Defaults.INK_BLUE)
         compose.setContent {
             BanshoTheme(dark = dark) {
                 EditorScreen(state, callbacks, thumbnails, stickers) { modifier ->
@@ -224,7 +227,6 @@ class EditorScreenTest {
             Tool.BALLPOINT to "Ballpoint",
             Tool.HIGHLIGHTER to "Highlighter",
             Tool.ERASER to "Eraser",
-            Tool.LASSO to "Lasso select",
             Tool.SHAPE to "Shapes",
             Tool.PEN to "Pen",
         )
@@ -318,8 +320,7 @@ class EditorScreenTest {
     @Test
     fun linesAreDrawnFromTheArrowsCardAndHaveACardOfTheirOwn() {
         show()
-        compose.onNodeWithContentDescription("Stickers and arrows").performClick()
-        compose.onNodeWithText("Arrows").performClick()
+        compose.onNodeWithContentDescription("Arrows").performClick()
         compose.onNodeWithText("Lines").assertIsDisplayed()
         compose.onNodeWithContentDescription("Curved arrow").performClick()
         assertThat(state.tools.tool).isEqualTo(Tool.ARROW)
@@ -373,9 +374,18 @@ class EditorScreenTest {
     }
 
     @Test
-    fun paperIsChangedFromTheCardOverTheCards() {
+    fun paperIsChangedFromTheCardUnderItsButtonInTheTopBar() {
         show()
+        // Paper is a setting of the page: it sits in the bar at the top, not in the tray of tools.
+        val tray = compose.onNodeWithContentDescription("Tools").fetchSemanticsNode().boundsInRoot
+        val button = compose.onNodeWithContentDescription("Paper").fetchSemanticsNode().boundsInRoot
+        assertThat(button.bottom).isLessThan(tray.top)
         compose.onNodeWithContentDescription("Paper").performClick()
+        compose.onNodeWithContentDescription("Paper").assertIsSelected()
+        // The card hangs under the button. It opens in a window of its own, so both are measured on the screen.
+        val opened = compose.onNodeWithContentDescription("Paper").fetchSemanticsNode()
+        val title = compose.onNodeWithText("Paper").fetchSemanticsNode()
+        assertThat(title.positionOnScreen.y).isGreaterThan(opened.positionOnScreen.y + opened.size.height)
         // The card opens on the page's own paper, with the one in use marked.
         compose.onNodeWithContentDescription("Ruled").assertIsSelected()
         compose.onNodeWithContentDescription("White").assertIsSelected()
@@ -398,11 +408,11 @@ class EditorScreenTest {
     @Test
     fun stickersHaveAToolOfTheirOwnAndAStickerIsChosenFromItsPack() {
         show()
-        compose.onNodeWithContentDescription("Stickers and arrows").performClick()
-        compose.onNodeWithContentDescription("Stickers and arrows").assertIsSelected()
-        // The card holds the two groups and nothing of the paper.
-        compose.onNodeWithText("Stickers").assertIsSelected()
-        compose.onNodeWithText("Arrows").assertIsNotSelected()
+        compose.onNodeWithContentDescription("Stickers").performClick()
+        compose.onNodeWithContentDescription("Stickers").assertIsSelected()
+        // The card holds the stickers alone: not the arrows, which have a card of their own, nor the paper.
+        compose.onNodeWithText("Stickers").assertIsDisplayed()
+        compose.onNodeWithText("Lines").assertDoesNotExist()
         compose.onNodeWithContentDescription("Ruled").assertDoesNotExist()
         // The packs of pictures are the choices of this group; the first is on show and named.
         compose.onNodeWithContentDescription("Cheeky Piggies pack").assertIsSelected()
@@ -421,7 +431,7 @@ class EditorScreenTest {
     @Test
     fun aPackIsChosenWithinTheStickers() {
         show()
-        compose.onNodeWithContentDescription("Stickers and arrows").performClick()
+        compose.onNodeWithContentDescription("Stickers").performClick()
         compose.onNodeWithContentDescription("Paper pack").performClick()
         compose.onNodeWithContentDescription("Paper pack").assertIsSelected()
         compose.onNodeWithContentDescription("Cheeky Piggies pack").assertIsNotSelected()
@@ -434,39 +444,38 @@ class EditorScreenTest {
     }
 
     @Test
-    fun arrowsAreAGroupOfTheirOwnDrawnInBlackUnlessAskedOtherwise() {
+    fun arrowsHaveACardOfTheirOwnAndAreDrawnInBlueUnlessAskedOtherwise() {
         show()
-        compose.onNodeWithContentDescription("Stickers and arrows").performClick()
-        compose.onNodeWithText("Arrows").performClick()
-        compose.onNodeWithText("Arrows").assertIsSelected()
-        compose.onNodeWithText("Stickers").assertIsNotSelected()
-        // The packs of pictures belong to the other group and are not offered here.
+        compose.onNodeWithContentDescription("Arrows").performClick()
+        compose.onNodeWithContentDescription("Arrows").assertIsSelected()
+        compose.onNodeWithText("Arrows").assertIsDisplayed()
+        // The packs of pictures belong to the stickers' card and are not offered here, nor is search.
         compose.onNodeWithContentDescription("Cheeky Piggies pack").assertDoesNotExist()
-        // Arrows start out in the pen's black; the grey they were drawn in is there to choose.
-        compose.onNodeWithContentDescription("Arrow colour 1").assertIsSelected()
+        compose.onNodeWithContentDescription("Search stickers").assertDoesNotExist()
+        // Arrows start out in the ballpoint's blue; the grey they were drawn in is there to choose.
+        compose.onNodeWithContentDescription("Arrow colour 6").assertIsSelected()
+        compose.onNodeWithContentDescription("Arrow colour 1").assertIsNotSelected()
         compose.onNodeWithContentDescription("Arrows as drawn").assertIsNotSelected()
-        val black = Defaults.INK_BLACK
-        compose.waitUntil(10_000) { stickers.cached("arrows/arrow-12", black) != null }
+        val blue = Defaults.INK_BLUE
+        compose.waitUntil(10_000) { stickers.cached("arrows/arrow-12", blue) != null }
         captureScreen("editor-panel-arrows")
         compose.onNodeWithContentDescription("Arrow 3").performClick()
-        assertThat(log).containsExactly("sticker:arrows/arrow-3:${Integer.toHexString(black)}")
+        assertThat(log).containsExactly("sticker:arrows/arrow-3:${Integer.toHexString(blue)}")
     }
 
     @Test
-    fun theStickerAndTheArrowInTheTrayEachOpenTheirOwnPart() {
+    fun theStickerAndTheArrowInTheTrayEachOpenTheirOwnCard() {
         show()
-        val tool = compose.onNodeWithContentDescription("Stickers and arrows")
-        // The arrow stands to the right in the slot, the sticker to the left and across its middle.
-        tool.performTouchInput { click(Offset(center.x + 26.dp.toPx(), center.y + 8.dp.toPx())) }
-        compose.onNodeWithText("Arrows").assertIsSelected()
+        compose.onNodeWithContentDescription("Arrows").performClick()
+        compose.onNodeWithText("Lines").assertIsDisplayed()
         compose.onNodeWithContentDescription("Arrows as drawn").performClick()
         compose.onNodeWithContentDescription("Arrow 1").performClick()
-        tool.performTouchInput { click(Offset(center.x - 22.dp.toPx(), center.y + 12.dp.toPx())) }
-        compose.onNodeWithText("Stickers").assertIsSelected()
+        compose.onNodeWithContentDescription("Stickers").performClick()
+        compose.onNodeWithContentDescription("Cheeky Piggies pack").assertIsDisplayed()
+        compose.onNodeWithText("Lines").assertDoesNotExist()
         compose.onNodeWithContentDescription("Hi").performClick()
-        // Opened from the arrow again, the colour chosen for arrows is as it was left.
-        tool.performTouchInput { click(Offset(center.x + 26.dp.toPx(), center.y + 8.dp.toPx())) }
-        compose.onNodeWithText("Arrows").assertIsSelected()
+        // Opened again, the colour chosen for arrows is as it was left.
+        compose.onNodeWithContentDescription("Arrows").performClick()
         compose.onNodeWithContentDescription("Arrows as drawn").assertIsSelected()
         assertThat(log).containsExactly("sticker:arrows/arrow-1", "sticker:cheeky-piggies/hi").inOrder()
     }
@@ -474,23 +483,21 @@ class EditorScreenTest {
     @Test
     fun anArrowIsPlacedInTheColourChosenForArrows() {
         show()
-        val tool = compose.onNodeWithContentDescription("Stickers and arrows")
-        tool.performClick()
-        compose.onNodeWithText("Arrows").performClick()
-        compose.onNodeWithContentDescription("Arrow colour 2").performClick()
-        compose.onNodeWithContentDescription("Arrow colour 2").assertIsSelected()
-        compose.onNodeWithContentDescription("Arrow colour 1").assertIsNotSelected()
-        val red = Defaults.INK_RED
+        compose.onNodeWithContentDescription("Arrows").performClick()
+        compose.onNodeWithContentDescription("Arrow colour 3").performClick()
+        compose.onNodeWithContentDescription("Arrow colour 3").assertIsSelected()
+        compose.onNodeWithContentDescription("Arrow colour 2").assertIsNotSelected()
+        val orange = Defaults.INK_ORANGE
         compose.waitUntil(10_000) {
-            stickers.cached("arrows/arrow-12", red) != null && stickers.cached(StickerMarks.ARROW, red) != null
+            stickers.cached("arrows/arrow-12", orange) != null && stickers.cached(StickerMarks.ARROW, orange) != null
         }
-        captureScreen("editor-panel-arrows-red")
+        captureScreen("editor-panel-arrows-orange")
         compose.onNodeWithContentDescription("Arrow 3").performClick()
-        assertThat(log).containsExactly("sticker:arrows/arrow-3:${Integer.toHexString(red)}")
+        assertThat(log).containsExactly("sticker:arrows/arrow-3:${Integer.toHexString(orange)}")
         // The colour stays chosen for the next arrow, and pictures are never given it.
-        tool.performTouchInput { click(Offset(center.x + 26.dp.toPx(), center.y + 8.dp.toPx())) }
-        compose.onNodeWithContentDescription("Arrow colour 2").assertIsSelected()
-        compose.onNodeWithText("Stickers").performClick()
+        compose.onNodeWithContentDescription("Arrows").performClick()
+        compose.onNodeWithContentDescription("Arrow colour 3").assertIsSelected()
+        compose.onNodeWithContentDescription("Stickers").performClick()
         compose.onNodeWithContentDescription("OK").performClick()
         assertThat(log.last()).isEqualTo("sticker:cheeky-piggies/ok")
     }
@@ -498,7 +505,7 @@ class EditorScreenTest {
     @Test
     fun searchLooksThroughEveryPack() {
         show()
-        compose.onNodeWithContentDescription("Stickers and arrows").performClick()
+        compose.onNodeWithContentDescription("Stickers").performClick()
         // Search waits behind its button; asking for it puts a field in the head.
         compose.onNodeWithContentDescription("Search stickers").performClick()
         compose.onNodeWithText("Type a name to find a sticker.").assertIsDisplayed()
@@ -514,13 +521,13 @@ class EditorScreenTest {
     @Test
     fun aSearchThatFindsNothingSaysSoAndClosingItBringsTheGroupsBack() {
         show()
-        compose.onNodeWithContentDescription("Stickers and arrows").performClick()
+        compose.onNodeWithContentDescription("Stickers").performClick()
         compose.onNodeWithContentDescription("Search stickers").performClick()
         compose.onNodeWithText("Search stickers").performTextInput("zebra")
         compose.onNodeWithText("No sticker is called that.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Close sticker search").performClick()
         compose.onNodeWithText("No sticker is called that.").assertDoesNotExist()
-        compose.onNodeWithText("Stickers").assertIsSelected()
+        compose.onNodeWithContentDescription("Cheeky Piggies pack").assertIsDisplayed()
         compose.onNodeWithContentDescription("Contorted Stickers pack").performClick()
         compose.onNodeWithContentDescription("Cat").assertIsDisplayed()
     }
@@ -552,10 +559,7 @@ class EditorScreenTest {
         // A hovering pen arrives as a pointer that is over a thing without pressing it.
         compose.onNodeWithContentDescription("Shapes").performMouseInput { moveTo(center + Offset(36f, 30f)) }
         compose.onNodeWithContentDescription("Highlighter").performMouseInput { moveTo(center) }
-        compose.onNodeWithContentDescription("Paper").performMouseInput { moveTo(center) }
-        compose.onNodeWithContentDescription("Stickers and arrows").performMouseInput {
-            moveTo(Offset(center.x - 22.dp.toPx(), center.y + 12.dp.toPx()))
-        }
+        compose.onNodeWithContentDescription("Stickers").performMouseInput { moveTo(center) }
         compose.mainClock.advanceTimeBy(400)
         capture("editor-tray-hover")
         // Pointing changes nothing but the look: the pen is still in hand.
@@ -576,6 +580,20 @@ class EditorScreenTest {
         compose.onNodeWithContentDescription("Ellipse").performClick()
         assertThat(state.tools.shapeKind).isEqualTo(ShapeKind.ELLIPSE)
         compose.onNodeWithContentDescription("Ellipse").assertIsSelected()
+    }
+
+    @Test
+    fun theLassoUndoAndRedoSitInTheBarAtTheTop() {
+        show()
+        val tray = compose.onNodeWithContentDescription("Tools").fetchSemanticsNode().boundsInRoot
+        val lasso = compose.onNodeWithContentDescription("Lasso select").fetchSemanticsNode().boundsInRoot
+        assertThat(lasso.bottom).isLessThan(tray.top)
+        // Touched, the lasso is in hand; touched again, the tool held before comes back.
+        compose.onNodeWithContentDescription("Lasso select").performClick()
+        assertThat(state.tools.tool).isEqualTo(Tool.LASSO)
+        compose.onNodeWithContentDescription("Lasso select").assertIsSelected()
+        compose.onNodeWithContentDescription("Lasso select").performClick()
+        assertThat(state.tools.tool).isEqualTo(Tool.PEN)
     }
 
     @Test
@@ -644,6 +662,82 @@ class EditorScreenTest {
         // Letter sizes are whole points.
         compose.onNodeWithText("26").assertIsDisplayed()
         captureScreen("editor-panel-text")
+    }
+
+    @Test
+    fun theTextToolsFontIsChosenFromItsMenuGroupedByKind() {
+        show()
+        compose.onNodeWithContentDescription("Text").performClick()
+        compose.onNodeWithContentDescription("Font: System sans").performClick()
+        // The fonts come under the names of their kinds, each in its own face.
+        compose.onNodeWithText("Sans serif").assertIsDisplayed()
+        compose.onNodeWithText("Handwriting").assertExists()
+        compose.onNodeWithText("Monospace").assertExists()
+        captureScreen("editor-text-fonts")
+        compose.onNodeWithContentDescription("Caveat").performScrollTo().performClick()
+        assertThat(state.tools.textFont).isEqualTo("caveat")
+        compose.onNodeWithContentDescription("Font: Caveat").assertIsDisplayed()
+    }
+
+    @Test
+    fun theFontOfSelectedWordsIsChangedFromTheSelectionBar() {
+        state = state.copy(
+            tools = state.tools.copy(tool = Tool.LASSO),
+            selection = SelectionInfo(
+                left = 900f, top = 520f, right = 1300f, bottom = 700f, count = 1,
+                words = SelectionWords(font = "", fontSize = 16f, look = TextLook.PLAIN),
+            ),
+        )
+        show()
+        compose.onNodeWithContentDescription("Font").performClick()
+        compose.onNodeWithContentDescription("System sans").assertIsSelected()
+        compose.onNodeWithContentDescription("Lora").performScrollTo().performClick()
+        assertThat(log).containsExactly("words:Font(id=lora)")
+    }
+
+    @Test
+    fun selectedWordsAreMadeBoldItalicUnderlinedStruckAlignedAndSized() {
+        state = state.copy(
+            tools = state.tools.copy(tool = Tool.LASSO),
+            selection = SelectionInfo(
+                left = 900f, top = 520f, right = 1300f, bottom = 700f, count = 1,
+                words = SelectionWords(font = "lora", fontSize = 18f, look = TextLook(bold = true)),
+            ),
+        )
+        show()
+        captureScreen("editor-selection-words")
+        // Bold is on already: touched, it goes off. The rest go on.
+        compose.onNodeWithContentDescription("Bold").assertIsSelected()
+        compose.onNodeWithContentDescription("Bold").performClick()
+        compose.onNodeWithContentDescription("Italic").performClick()
+        compose.onNodeWithContentDescription("Underline").performClick()
+        compose.onNodeWithContentDescription("Strike through").performClick()
+        compose.onNodeWithContentDescription("Lines start at the left").performClick()
+        compose.onNodeWithContentDescription("Larger letters").performClick()
+        compose.onNodeWithContentDescription("Smaller letters").performClick()
+        assertThat(log).containsExactly(
+            "words:Bold(on=false)",
+            "words:Italic(on=true)",
+            "words:Underline(on=true)",
+            "words:Strike(on=true)",
+            "words:Align(align=CENTER)",
+            "words:Size(points=19.0)",
+            "words:Size(points=17.0)",
+        ).inOrder()
+    }
+
+    @Test
+    fun theSelectionBarKeepsClearOfTheBarsAtTheTop() {
+        // Something selected right under the bars at the top: the selection bar goes below it, not over the bars.
+        state = state.copy(
+            tools = state.tools.copy(tool = Tool.LASSO),
+            selection = SelectionInfo(left = 900f, top = 40f, right = 1300f, bottom = 200f, count = 1),
+        )
+        show()
+        val bars = compose.onNodeWithContentDescription("Lasso select").fetchSemanticsNode().boundsInRoot
+        val done = compose.onNodeWithContentDescription("Done").fetchSemanticsNode().boundsInRoot
+        assertThat(done.top).isGreaterThan(bars.bottom)
+        captureScreen("editor-selection-near-top")
     }
 
     @Test
@@ -759,9 +853,9 @@ class EditorScreenTest {
             selection = SelectionInfo(900f, 520f, 1100f, 720f, count = 1, canRecolour = false),
         )
         show()
-        compose.onNodeWithText("Colour").assertDoesNotExist()
-        compose.onNodeWithText("Duplicate").performClick()
-        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithContentDescription("Colour").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Duplicate").performClick()
+        compose.onNodeWithContentDescription("Delete").performClick()
         assertThat(log).containsExactly("selection:duplicate", "selection:delete").inOrder()
     }
 
@@ -773,10 +867,10 @@ class EditorScreenTest {
         )
         show()
         capture("editor-selection")
-        compose.onNodeWithText("Duplicate").performClick()
-        compose.onNodeWithText("Delete").performClick()
-        compose.onNodeWithText("Done").performClick()
-        compose.onNodeWithText("Colour").performClick()
+        compose.onNodeWithContentDescription("Duplicate").performClick()
+        compose.onNodeWithContentDescription("Delete").performClick()
+        compose.onNodeWithContentDescription("Done").performClick()
+        compose.onNodeWithContentDescription("Colour").performClick()
         compose.onNodeWithContentDescription("Colour 7").performClick()
         assertThat(log).containsExactly(
             "selection:duplicate",
@@ -793,7 +887,7 @@ class EditorScreenTest {
             selection = SelectionInfo(left = 900f, top = 520f, right = 1500f, bottom = 760f, count = 2),
         )
         show()
-        compose.onNodeWithText("Arrange").performClick()
+        compose.onNodeWithContentDescription("Arrange").performClick()
         compose.onNodeWithText("Bring to front").assertIsDisplayed()
         captureScreen("editor-selection-arrange")
         compose.onNodeWithText("Send backward").performClick()
@@ -822,7 +916,7 @@ class EditorScreenTest {
         )
         show()
         capture("editor-selection-icons")
-        compose.onNodeWithText("Style").performClick()
+        compose.onNodeWithContentDescription("Style").performClick()
         compose.onNodeWithText("Arrow type").assertIsDisplayed()
         captureScreen("editor-selection-style-arrow")
         compose.onNodeWithContentDescription("Elbow arrow").performClick()
@@ -854,7 +948,7 @@ class EditorScreenTest {
             ),
         )
         show()
-        compose.onNodeWithText("Style").performClick()
+        compose.onNodeWithContentDescription("Style").performClick()
         captureScreen("editor-selection-style-shape")
         compose.onNodeWithContentDescription("Ellipse").performClick()
         compose.onNodeWithContentDescription("Background 3").performClick()
@@ -917,14 +1011,14 @@ class EditorScreenTest {
     @Test
     fun aWebAddressIsAddedWithOrWithoutItsPreview() {
         show()
-        compose.onNodeWithContentDescription("Links, videos and tables").performClick()
-        compose.onNodeWithText("Add to the page").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Links and videos").performClick()
+        compose.onNodeWithText("Add a link").assertIsDisplayed()
         compose.onNodeWithText("Add link").assertIsNotEnabled()
         compose.onNode(hasSetTextAction()).performTextInput("en.wikipedia.org/wiki/Cell")
         captureScreen("editor-insert")
         compose.onNodeWithText("Add link").performClick()
         // Without the preview, it is a plain link: the switch turns it off.
-        compose.onNodeWithContentDescription("Links, videos and tables").performClick()
+        compose.onNodeWithContentDescription("Links and videos").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("https://example.org/notes")
         compose.onNodeWithContentDescription("Show a preview of the page").performClick()
         compose.onNodeWithText("Add link").performClick()
@@ -937,7 +1031,7 @@ class EditorScreenTest {
     @Test
     fun aYouTubeAddressBecomesAVideo() {
         show()
-        compose.onNodeWithContentDescription("Links, videos and tables").performClick()
+        compose.onNodeWithContentDescription("Links and videos").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("https://youtu.be/dQw4w9WgXcQ")
         compose.onNodeWithContentDescription("Show a preview of the page").assertDoesNotExist()
         compose.onNodeWithText("Add video").performClick()
@@ -947,7 +1041,9 @@ class EditorScreenTest {
     @Test
     fun aTableIsAddedByItsSize() {
         show()
-        compose.onNodeWithContentDescription("Links, videos and tables").performClick()
+        compose.onNodeWithContentDescription("Table").performClick()
+        compose.onNodeWithText("Add a table").assertIsDisplayed()
+        captureScreen("editor-table")
         compose.onNodeWithContentDescription("3 by 4").performClick()
         assertThat(log).containsExactly("table:3x4")
     }
@@ -959,14 +1055,14 @@ class EditorScreenTest {
             selection = SelectionInfo(left = 900f, top = 520f, right = 1300f, bottom = 700f, count = 1),
         )
         show()
-        compose.onNodeWithText("Link").performClick()
+        compose.onNodeWithContentDescription("Link").performClick()
         compose.onNodeWithText("Link to").assertIsDisplayed()
         captureScreen("editor-selection-link")
         compose.onNodeWithText("Page 3").performClick()
-        compose.onNodeWithText("Link").performClick()
+        compose.onNodeWithContentDescription("Link").performClick()
         compose.onNodeWithText("Web address").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("example.org/a")
-        compose.onAllNodesWithText("Link").onLast().performClick()
+        compose.onNodeWithText("Link").performClick()
         assertThat(log).containsExactly("link:bansho://page/p2", "link:https://example.org/a").inOrder()
     }
 
@@ -979,7 +1075,7 @@ class EditorScreenTest {
             selection = SelectionInfo(left = 900f, top = 520f, right = 1300f, bottom = 700f, count = 1, link = "bansho://page/$LINKED_PAGE"),
         )
         show()
-        compose.onNodeWithText("Link").performClick()
+        compose.onNodeWithContentDescription("Link").performClick()
         compose.onNode(isSelected() and hasAnyDescendant(hasText("Page 5")), useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Remove link").performClick()
         assertThat(log).containsExactly("link:null")
@@ -993,7 +1089,7 @@ class EditorScreenTest {
             selection = SelectionInfo(left = 900f, top = 520f, right = 1300f, bottom = 700f, count = 1, table = table),
         )
         show()
-        compose.onNodeWithText("Table").performClick()
+        compose.onNodeWithContentDescription("Rows and columns").performClick()
         captureScreen("editor-selection-table")
         compose.onNodeWithText("Add a row").performClick()
         compose.onNodeWithText("Add a column").performClick()
@@ -1003,10 +1099,11 @@ class EditorScreenTest {
     }
 
     @Test
-    fun theVideoPlayerUsesYouTubesPrivacyEnhancedPlayer() {
-        val page = playerPage("dQw4w9WgXcQ")
-        assertThat(page).contains("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?")
-        assertThat(runCatching { playerPage("\"><script>") }.isFailure).isTrue()
+    fun aVideoIsWatchedOnYouTubeWhicheverFormItsAddressTook() {
+        val watch = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        assertThat(watchAddress("https://youtu.be/dQw4w9WgXcQ")).isEqualTo(watch)
+        assertThat(watchAddress("https://www.youtube.com/shorts/dQw4w9WgXcQ")).isEqualTo(watch)
+        assertThat(watchAddress("https://example.org/notes")).isNull()
     }
 }
 

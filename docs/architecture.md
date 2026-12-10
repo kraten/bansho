@@ -27,10 +27,10 @@ route for iOS and web to match it exactly.
 
 ## Local first, sync ready
 
-Everything is stored on the device in one SQLite database (Room). Only two
-features touch the network, both on the user's own action: a web preview is
-fetched once when a link is added, and kept; a YouTube video streams when play
-is pressed. Nothing on a page needs the network to show. The schema is built
+Everything is stored on the device in one SQLite database (Room). Only one
+feature touches the network, on the user's own action: a web preview is
+fetched once when a link is added, and kept. A YouTube video is handed to the
+YouTube app (or the browser) when play is pressed; the app does not stream it. Nothing on a page needs the network to show. The schema is built
 for sync that does not exist yet:
 
 - every row is keyed by a UUID version 7, so two offline devices never mint

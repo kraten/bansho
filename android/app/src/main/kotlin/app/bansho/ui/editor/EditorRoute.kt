@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,7 +52,7 @@ internal fun EditorRoute(
     val session = viewModel.session
     val context = LocalContext.current
     val trayReach = with(LocalDensity.current) { TrayReach.toPx() }
-    val barReach = with(LocalDensity.current) { EditorBarReach.toPx() }
+    val barReach = with(LocalDensity.current) { editorBarReach(LocalWindowInfo.current.containerSize.width.toDp()).toPx() }
     var canvasView by remember { mutableStateOf<InkCanvasView?>(null) }
     val scope = rememberCoroutineScope()
     // The system's own picker: no permission is asked for, and only the picture chosen is shared.
@@ -87,7 +88,6 @@ internal fun EditorRoute(
         pictureFailure = viewModel.pictureFailure,
         focused = viewModel.focused,
         fetchingPreview = viewModel.fetchingPreview,
-        playing = viewModel.playing,
     )
     val callbacks = remember(viewModel) {
         EditorCallbacks(
@@ -124,6 +124,7 @@ internal fun EditorRoute(
             deleteSelection = { canvasView?.deleteSelection() },
             duplicateSelection = { canvasView?.duplicateSelection() },
             recolorSelection = { argb -> canvasView?.recolorSelection(argb) },
+            restyleWords = { edit -> canvasView?.restyleWords(edit) },
             clearSelection = { canvasView?.clearSelection() },
             arrangeSelection = { move -> canvasView?.arrangeSelection(move) },
             restyleSelection = { edit -> canvasView?.restyleSelection { it.restyled(edit) } },
@@ -153,7 +154,6 @@ internal fun EditorRoute(
             linkSelection = { link -> canvasView?.linkSelection(link) },
             editTable = { change -> canvasView?.editTable(change) },
             openLink = { link -> followLink(context, link, session, canvasView) },
-            closeVideo = { viewModel.playing = null },
         )
     }
 
@@ -199,7 +199,7 @@ internal fun EditorRoute(
                             override fun onOpenLink(link: String) = callbacks.openLink(link)
 
                             override fun onPlayVideo(card: WebElement) {
-                                viewModel.playing = card
+                                playVideo(context, card)
                             }
                         }
                         canvasView = view
@@ -235,6 +235,11 @@ private fun followLink(context: Context, link: String, session: EditorSession, c
         }
         return
     }
+    openWeb(context, link)
+}
+
+/** Opens a web address in the browser; with nothing to open it, the address is shown. */
+private fun openWeb(context: Context, link: String) {
     if (!Links.isWeb(link)) return
     val intent = Intent(Intent.ACTION_VIEW, link.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
     try {
@@ -243,6 +248,26 @@ private fun followLink(context: Context, link: String, session: EditorSession, c
         Toast.makeText(context, link, Toast.LENGTH_SHORT).show()
     }
 }
+
+/**
+ * Plays a YouTube video in the YouTube app, or, where it is not installed, on
+ * YouTube's page in the browser. The app does not play it itself: Android's
+ * built-in web view shows some devices' video as sound over a black picture.
+ */
+private fun playVideo(context: Context, card: WebElement) {
+    val watch = watchAddress(card.url) ?: return openWeb(context, card.url)
+    val inYouTube = Intent(Intent.ACTION_VIEW, watch.toUri()).setPackage(YOUTUBE_APP)
+    try {
+        context.startActivity(inYouTube)
+    } catch (none: ActivityNotFoundException) {
+        openWeb(context, watch)
+    }
+}
+
+private const val YOUTUBE_APP = "com.google.android.youtube"
+
+/** The YouTube page a video is watched on, whichever form of its address was added, or null for any other address. */
+internal fun watchAddress(url: String): String? = Links.youTubeId(url)?.let { "https://www.youtube.com/watch?v=$it" }
 
 /**
  * Asks for the screen's fastest refresh rate while a notebook is open, and

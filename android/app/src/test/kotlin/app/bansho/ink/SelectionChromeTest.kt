@@ -49,6 +49,25 @@ class SelectionChromeTest {
     }
 
     @Test
+    fun whatTheBarKeepsClearOfHoldsEveryDrawnPixelOfTheFrameWithRoomToSpare() {
+        for (degrees in listOf(0.0, 30.0)) {
+            val reach = SelectionChrome.reach(frame(degrees), density)
+            val bitmap = picture(degrees, turning = false)
+            // Everything drawn, the resize handle included, lies inside the reach and clear of its sides and foot.
+            val room = 2f
+            for (y in 0 until bitmap.height) {
+                for (x in 0 until bitmap.width) {
+                    if (bitmap.getPixel(x, y) == Color.WHITE) continue
+                    assertThat(x.toFloat()).isAtLeast(reach.left + room)
+                    assertThat(x.toFloat()).isAtMost(reach.right - room)
+                    assertThat(y.toFloat()).isAtMost(reach.bottom - room)
+                    assertThat(y.toFloat()).isAtLeast(reach.top)
+                }
+            }
+        }
+    }
+
+    @Test
     fun theArrowInsideTheKnobIsCentredInIt() {
         val bitmap = picture(0.0, turning = false)
         val knob = SelectionChrome.knob(frame(0.0), density)

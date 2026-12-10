@@ -175,8 +175,6 @@ internal class EditorViewModel(
     var fetchingPreview by mutableStateOf(false)
         private set
 
-    /** The video playing over the page, or null. */
-    var playing by mutableStateOf<WebElement?>(null)
 
     /**
      * Makes what a web address shows on the page. Without a preview nothing

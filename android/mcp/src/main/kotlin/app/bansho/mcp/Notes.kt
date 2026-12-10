@@ -265,8 +265,8 @@ class Notes(
         return records.count { it.id in ids }
     }
 
-    /** Changes the words, size or colour of a text box. */
-    fun editText(found: Found, id: String, words: String?, size: Float?, colour: Int?): TextElement {
+    /** Changes the words, size, colour or font of a text box. */
+    fun editText(found: Found, id: String, words: String?, size: Float?, colour: Int?, font: String? = null): TextElement {
         val text = found.view.elements(found.page.id).firstOrNull { it.id == id }
             ?: throw NotesException("Nothing on page ${found.number} has the id $id.")
         if (text !is TextElement) throw NotesException("$id is not a text box: only typed words can be edited.")
@@ -278,6 +278,7 @@ class Notes(
             fontSize = newSize,
             color = colour ?: text.color,
             height = TextMeasure.height(newWords, text.width, newSize).coerceIn(TextElement.MIN_SIDE, TextElement.MAX_SIDE),
+            font = font ?: text.font,
         )
         submit(FolderFormat.Changes(author, elements = listOf(ElementRecord(id, text.pageId, clock(found.view).tick(), edited))))
         return edited

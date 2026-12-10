@@ -47,8 +47,8 @@ A page that has since been deleted is said to be gone, and nothing happens.
 - A **card** shows the picture at its left, cropped to fill, then the title,
   the description and the site.
 - A **video** is a YouTube address. It shows its picture with a play mark,
-  then the title and the channel or site. A tap on it plays the video over the
-  page, in YouTube's privacy-enhanced player.
+  then the title and the channel or site. A tap on it plays the video in the
+  YouTube app, or on YouTube in the browser where the app is not installed.
 
 A tap on a link or a card opens the address in the browser.
 

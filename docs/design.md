@@ -158,7 +158,17 @@ thumbnails over the editor.
   already under the tap; the box is a real text field laid over the page at the
   page's scale, framed in dashes, and the tray steps aside for the keyboard. A
   tap anywhere else ends the typing. Words are moved, sized and recoloured with
-  the lasso, like ink. Their card sets the letter size in points and the colour.
+  the lasso, like ink. A new box starts as narrow as a letter and grows with
+  the words typed, to the page's margin, where they wrap; dragging the handle
+  in the middle of either side of a selected box sets its width, and its words
+  wrap to it from then on. Selected, a box's bar adds its font, letter size,
+  bold, italic, underline, strike-through and alignment, for the whole box.
+  Their card sets the font, the letter size in points and
+  the colour. **Fonts**, by the owner's wish: thirty-two open fonts are
+  carried in the app, grouped as Notewise groups its fonts (sans serif, serif,
+  monospace, handwriting, display), so they work offline and in a PDF. Each
+  is listed in its own face after a sample of its letters; the menu above the
+  tray, the text card and a selected box's Font all open the same list.
 - **Pictures.** A photograph print in the tray opens the system's picker; the
   picture chosen arrives on the page in view, at most a little over half the
   page across, selected so it can be placed at once. Photographs stand upright
@@ -229,36 +239,56 @@ consistent.
 - A button at the end of that strip opens the tool's settings card: a picture
   of the line it will draw, thickness to a fine degree, its colours with the
   whole palette to swap them from, and whatever is particular to the tool.
-- Undo and redo live in the tray.
-- The last two things in the tray are not tools to hold. Each opens a card
-  standing over it, and stirs when a pen is pointed at it. The cards are the
+- The lasso, undo and redo sit in the bar at the top right, by the owner's
+  wish, beside the paper and the lock; on a narrow screen on a line of their
+  own under it. The tray holds only what draws or goes on the page. The
+  lasso, by the owner's wish, is the one way to pick things up: a tap picks up
+  the thing under it (a stroke of ink by its ink, a line by itself, anything
+  else by its box), and a loop drawn round things picks them up. There is no
+  separate hand: fingers move the page whatever tool is in hand. Touched
+  again, the lasso is put down and the tool held before comes back.
+- The last things in the tray are not tools to hold but things to add, in
+  this order by the owner's wish: a picture, links, videos and tables, then
+  stickers and arrows. Each opens a
+  card (or, for a picture, the system's picker) standing over it, and stirs
+  when a pen is pointed at it. The tray holds only what goes on the page; the
+  page's own paper is chosen from the bar at the top. The cards are the
   app's own: the same white sheet, head, outlined tiles and
   blue for what is chosen as a tool's settings card, so that everything that
   opens over the tray reads as one family.
-  - **Stickers and arrows**, by the owner's wish a tool of their own: a
-    sticker and an arrow standing in one slot, their lower ends under the
-    tray's edge like every other tool. Both are shown as stickers cut from
-    their sheet, with a white border round their outline and a soft shadow
-    beneath, which is how the shapes and the paper cards beside them are
-    lit. The sticker is a pig that was drawn looking over an edge, so here
-    it looks over the tray's. The sticker opens the card at the stickers,
-    the arrow at the arrows. The arrow is drawn in the colour arrows are
-    placed in, the way a pen in the tray shows its ink; arrows start out
-    black. The card's head holds the choice between stickers and arrows,
-    with search on one side and the way out on the other. Under it come the
-    choices of the group on show (the sticker packs, each a tile with its
-    cover sticker; or the colour arrows are drawn in), then the stickers
-    themselves, large, with nothing round them. A sticker pointed at turns a
+  - **Stickers** and **arrows**, by the owner's wish each in a slot of its
+    own, apart, neither over the other: a pig sticker and an arrow, shown
+    as stickers cut from their sheet, with a white border round their
+    outline and a soft shadow beneath, their lower ends under the tray's
+    edge like every other tool. The pig was drawn looking over an edge, so
+    here it looks over the tray's. Each opens a card of its own. The arrow
+    is drawn in the colour arrows are placed in, the way a pen in the tray
+    shows its ink; arrows start out in the ballpoint's deep blue, by the
+    owner's choice. The stickers' card has search on one side of its head
+    and the way out on the other, then the sticker packs, each a tile with
+    its cover sticker, then the stickers themselves, large, with nothing
+    round them. The arrows' card holds the colour arrows are drawn in, the
+    lines to draw, and the arrow stickers. A sticker pointed at turns a
     little, as one does coming off its sheet; the list dissolves at an edge
     where it goes on rather than being cut across.
+  - **Links**: a link card with a chain mark, for web addresses with or
+    without a preview, YouTube videos among them, and in time links to
+    other pages. **Table**: a ruled card that opens a grid to choose a
+    table's size.
   - Every card that opens over the tray rises the last few points into
     place out of its tool. It is never faded in, so it reads from its first
     frame.
-  - **Paper**, the cards at the far end: a small card with the page's
-    colours and its rulings as named tiles. It stays open while papers are
-    tried.
+- **Paper**, by the owner's wish, sits in the bar at the top, as a plain
+  icon beside the lock: page settings at the top, page tools at the foot.
+  It lets down a small card with the page's colours and its rulings as
+  named tiles, the same card the tray's cards are made of. It stays open
+  while papers are tried, and is not offered while the notebook is locked.
 - Touching a sticker puts it in the middle of the page in view, already
   selected, so it can be moved and sized at once, and the card steps aside.
+- The selection's bar is a row of icons, each named in a tip while a pen
+  points at it or a finger rests on it. It stands above the selection, or
+  below it when the selection is near the bars at the top, and never over
+  those bars or the tray.
 
 ### Stickers
 

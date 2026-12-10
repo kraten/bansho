@@ -8,6 +8,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Bansho's own icons, drawn on a 24 unit grid.
@@ -65,6 +68,153 @@ object BanshoIcons {
             horizontalLineTo(10f)
             arcTo(5f, 5f, 0f, false, false, 10f, 19.5f)
             horizontalLineTo(14.5f)
+        }
+    }
+
+    /**
+     * The lasso: a loop drawn in dashes, the way a selection is marked on the
+     * page, with the rope's end hanging from it and a knot at its tip.
+     */
+    val Lasso = icon("Lasso") {
+        line {
+            // Nine dashes round a slightly tilted loop, leaving a gap where the rope leaves it.
+            val dashes = 9
+            for (dash in 0 until dashes) {
+                val from = LASSO_GAP_ANGLE + (2.0 * PI - LASSO_GAP) * dash / dashes
+                val to = from + (2.0 * PI - LASSO_GAP) / dashes * 0.58
+                for (step in 0..5) {
+                    val angle = from + (to - from) * step / 5
+                    val x = (LASSO_X + LASSO_RX * cos(angle) * LASSO_COS - LASSO_RY * sin(angle) * LASSO_SIN).toFloat()
+                    val y = (LASSO_Y + LASSO_RX * cos(angle) * LASSO_SIN + LASSO_RY * sin(angle) * LASSO_COS).toFloat()
+                    if (step == 0) moveTo(x, y) else lineTo(x, y)
+                }
+            }
+        }
+        line {
+            // The rope, from the gap in the loop down to the knot.
+            moveTo(7.9f, 14.1f)
+            curveTo(6.2f, 15.6f, 6.1f, 18.1f, 8.3f, 19.1f)
+        }
+        solid { dot(9.9f, 19.4f, 1.55f) }
+    }
+
+    private const val LASSO_X = 13.3
+    private const val LASSO_Y = 9.2
+    private const val LASSO_RX = 7.4
+    private const val LASSO_RY = 5.1
+    // The loop's tilt, a little anticlockwise: cos and sin of -0.18 radians. Constants, because the icon
+    // is built before any plain value below it in this object is set.
+    private const val LASSO_COS = 0.98384
+    private const val LASSO_SIN = -0.17903
+    private const val LASSO_GAP = 0.55
+    private const val LASSO_GAP_ANGLE = 2.35 + LASSO_GAP / 2
+
+    /** A font: a capital A, its crossbar low, as a type specimen shows it. */
+    val Font = icon("Font") {
+        line {
+            moveTo(5f, 19.5f)
+            lineTo(12f, 4.5f)
+            lineTo(19f, 19.5f)
+            moveTo(7.7f, 14f)
+            horizontalLineTo(16.3f)
+        }
+    }
+
+    /** Bold: a heavy capital B, its two bowls stacked. */
+    val Bold = icon("Bold") {
+        line {
+            moveTo(7f, 4.5f)
+            horizontalLineTo(13f)
+            arcTo(3.75f, 3.75f, 0f, false, true, 13f, 12f)
+            horizontalLineTo(7f)
+            close()
+            moveTo(7f, 12f)
+            horizontalLineTo(14f)
+            arcTo(3.75f, 3.75f, 0f, false, true, 14f, 19.5f)
+            horizontalLineTo(7f)
+            close()
+        }
+    }
+
+    /** Italic: a slanted stem between a cap and a foot. */
+    val Italic = icon("Italic") {
+        line {
+            moveTo(10f, 4.5f)
+            horizontalLineTo(18f)
+            moveTo(6f, 19.5f)
+            horizontalLineTo(14f)
+            moveTo(14.5f, 4.5f)
+            lineTo(9.5f, 19.5f)
+        }
+    }
+
+    /** Underline: a U standing on a rule. */
+    val Underline = icon("Underline") {
+        line {
+            moveTo(7f, 4f)
+            verticalLineTo(11f)
+            arcTo(5f, 5f, 0f, false, false, 17f, 11f)
+            verticalLineTo(4f)
+            moveTo(5.5f, 20f)
+            horizontalLineTo(18.5f)
+        }
+    }
+
+    /** Strike through: an S with a rule across its middle. */
+    val Strike = icon("Strike") {
+        line {
+            moveTo(16.8f, 7.2f)
+            curveTo(16.2f, 5.4f, 14.4f, 4.5f, 12f, 4.5f)
+            curveTo(9.2f, 4.5f, 7.4f, 5.9f, 7.4f, 8f)
+            curveTo(7.4f, 9.6f, 8.6f, 10.6f, 10.6f, 11.2f)
+            moveTo(13.6f, 13.1f)
+            curveTo(15.6f, 13.8f, 16.8f, 14.8f, 16.8f, 16.3f)
+            curveTo(16.8f, 18.4f, 14.8f, 19.5f, 12f, 19.5f)
+            curveTo(9.6f, 19.5f, 7.6f, 18.6f, 7f, 16.8f)
+            moveTo(4.5f, 12.2f)
+            horizontalLineTo(19.5f)
+        }
+    }
+
+    /** Lines that start at the left. */
+    val AlignStart = icon("AlignStart") {
+        line {
+            moveTo(4.5f, 6f)
+            horizontalLineTo(19.5f)
+            moveTo(4.5f, 10f)
+            horizontalLineTo(14.5f)
+            moveTo(4.5f, 14f)
+            horizontalLineTo(19.5f)
+            moveTo(4.5f, 18f)
+            horizontalLineTo(12.5f)
+        }
+    }
+
+    /** Lines centred. */
+    val AlignCenter = icon("AlignCenter") {
+        line {
+            moveTo(4.5f, 6f)
+            horizontalLineTo(19.5f)
+            moveTo(7f, 10f)
+            horizontalLineTo(17f)
+            moveTo(4.5f, 14f)
+            horizontalLineTo(19.5f)
+            moveTo(8f, 18f)
+            horizontalLineTo(16f)
+        }
+    }
+
+    /** Lines that end at the right. */
+    val AlignEnd = icon("AlignEnd") {
+        line {
+            moveTo(4.5f, 6f)
+            horizontalLineTo(19.5f)
+            moveTo(9.5f, 10f)
+            horizontalLineTo(19.5f)
+            moveTo(4.5f, 14f)
+            horizontalLineTo(19.5f)
+            moveTo(11.5f, 18f)
+            horizontalLineTo(19.5f)
         }
     }
 
