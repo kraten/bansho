@@ -31,8 +31,8 @@ than the usual blue slate, warm off-white ink, and the blue lifted until it
 reads on the dark (with dark text on it). Pages keep their own paper, so a white
 page stays white; only the wall behind it, the bars and the tray go dark. The
 tray has its own dark set, and a pen holding dark ink gets a faint light edge
-on it so it does not sink in. The light at the head of the library is lower by
-night. The window and the splash take the dark surface when the system is dark.
+on it so it does not sink in. The colours at the head of the library are lifted
+and softened by night. The window and the splash take the dark surface when the system is dark.
 
 ## Shape
 
@@ -63,8 +63,8 @@ No letters, by the owner's wish: the icon is an object. A page of notes,
 tilted as a page on a desk is, with a second sheet beneath it; three lines of
 writing sitting on its rules, the middle one under a swipe of highlighter; and
 the pencil from the tray finishing the last line, its end running out of the
-frame. The ground is the library's cobalt, lit from the upper left, with its
-dotted paper fading across it. The themed icon is the page in outline with its
+frame. The ground is cobalt, lit from the upper left, with dotted
+paper fading across it. The themed icon is the page in outline with its
 writing and the pencil. `tools/make_icon.py` writes all three layers;
 `LauncherIconTest` shows them under launcher masks, on light and dark
 wallpapers, and themed.
@@ -82,13 +82,18 @@ its plain theme.
 
 ## The library
 
-A page of cards under a head of light.
+A page of cards under a wash of their own colours.
 
-- **The light.** Blue falls from the upper edge of the screen across a sheet
-  of dotted paper, behind the clock and the greeting, and is gone before the
-  first card. The dots are white where the light is strong and pale where the
-  paper is bare. It is the one place the interface carries colour of its own.
-  It belongs to the page: it slides away with the shelf, at half its pace.
+- **The wash.** The head of the library is washed in the colours of what is
+  on the shelf: the covers of the first notebooks and the first folders, taken
+  in turn, at most four, each a soft field hung from above the top edge. They
+  are laid round the colour wheel so each meets a neighbouring hue and none
+  muddies another, and a fine grain keeps the falloff from banding. It is gone
+  before the first card, so no two libraries look alike and the wash changes
+  as the shelf does; an empty shelf has moss and slate blue. By night the
+  colours are lifted toward the ink and laid thinner, so they glow rather than
+  muddy the dark. It belongs to the page: it slides away with the shelf, at
+  half its pace.
 - **The greeting.** The time of day in the display face, with one line under
   it: a word of welcome at the top of the library, a fact anywhere else (how
   many notebooks a folder holds, what a search found, how long the trash

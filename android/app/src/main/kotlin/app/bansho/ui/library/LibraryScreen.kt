@@ -67,18 +67,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -122,9 +114,6 @@ import app.bansho.ui.theme.Corners
 import app.bansho.ui.theme.CoverColors
 import app.bansho.ui.theme.Tone
 import java.util.Calendar
-import kotlin.math.ceil
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -251,8 +240,9 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
     val shelfArea = remember { arrayOfNulls<Rect>(1) }
     ShelfAutoScroll(drag, shelf, shelfArea)
     Box(Modifier.fillMaxSize().background(Tone.Surface).onGloballyPositioned { drag.screen = it }) {
-        // Read where it is drawn, so scrolling moves the light without recomposing the screen.
-        HeadLight(
+        // Read where it is drawn, so scrolling moves the art without recomposing the screen.
+        HeadArtLayer(
+            colours = remember(state.notebooks, state.folders) { headColoursOf(state) },
             scrolledBy = {
                 if (shelf.firstVisibleItemIndex == 0) shelf.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE
             },
@@ -302,116 +292,6 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
 
     LibraryDialogHost(dialog, state, on) { dialog = null }
     state.importFailure?.let { ImportFailureDialog(it, on.dismissImportFailure) }
-}
-
-// ---- The light at the head of the library -----------------------------------------------
-
-/** How far down the page the light reaches, measured from the very top of the screen. */
-private val HeadLightHeight = 300.dp
-
-private val Sky = Color(0xFF4C8DF6)
-private val Shallows = Color(0xFF3FCFC6)
-private val PaperDot = Color(0xFF9DB5E6)
-private val PaperDotNight = Color(0xFF5E5C57)
-
-/** How many strengths a dot can be drawn at. Each is one stroke of the brush for all its dots. */
-private const val DOT_STEPS = 6
-
-/** One pool of light: an ellipse, strongest at its centre and gone at its rim. */
-private class Pool(val center: Offset, val radiusX: Float, val radiusY: Float) {
-    /** One at the centre, falling to nothing at the rim and beyond. */
-    fun at(x: Float, y: Float): Float {
-        val dx = (x - center.x) / radiusX
-        val dy = (y - center.y) / radiusY
-        return (1f - sqrt(dx * dx + dy * dy)).coerceIn(0f, 1f)
-    }
-
-    fun brush(color: Color, strength: Float): Brush = Brush.radialGradient(
-        0f to color.copy(alpha = strength),
-        0.30f to color.copy(alpha = strength * 0.80f),
-        0.55f to color.copy(alpha = strength * 0.44f),
-        0.78f to color.copy(alpha = strength * 0.14f),
-        1f to color.copy(alpha = 0f),
-        center = center,
-        radius = radiusX,
-    )
-}
-
-private fun DrawScope.drawPool(pool: Pool, brush: Brush) {
-    scale(1f, pool.radiusY / pool.radiusX, pivot = pool.center) {
-        drawCircle(brush, pool.radiusX, pool.center)
-    }
-}
-
-/** Eases from nothing at [from] to one at [to]. */
-private fun ease(from: Float, to: Float, value: Float): Float {
-    val t = ((value - from) / (to - from)).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
-
-/**
- * The light at the head of the library: blue falling from the upper edge
- * across a sheet of dotted paper. The dots are white where the light is strong
- * and pale blue where the paper is bare, and both thin out to nothing well
- * before the sheet ends. It belongs to the page, so it slides away with the
- * shelf, at half the shelf's pace.
- */
-@Composable
-private fun HeadLight(scrolledBy: () -> Float) {
-    Spacer(
-        Modifier
-            .fillMaxWidth()
-            .height(HeadLightHeight)
-            .graphicsLayer {
-                val gone = (scrolledBy() / size.height).coerceIn(0f, 1f)
-                translationY = -gone * size.height * 0.5f
-                alpha = 1f - gone
-            }
-            .drawWithCache {
-                val w = size.width
-                val h = size.height
-                val sky = Pool(Offset(w * 0.54f, -h * 0.08f), w * 0.46f, h * 0.92f)
-                val shallows = Pool(Offset(w * 0.90f, -h * 0.12f), w * 0.34f, h * 0.70f)
-                val paper = Pool(Offset(w * 0.62f, -h * 0.05f), w * 0.62f, h * 0.90f)
-                // By night the light is lower and the dotted paper dimmer, so the page is not lit like a lamp.
-                val night = Tone.isDark
-                val skyBrush = sky.brush(Sky, if (night) 0.34f else 0.52f)
-                val shallowsBrush = shallows.brush(Shallows, if (night) 0.24f else 0.40f)
-                val bareDot = if (night) PaperDotNight else PaperDot
-                val litDot = if (night) 0.5f else 0.9f
-
-                val pitch = 13.dp.toPx()
-                val dot = 2.4.dp.toPx()
-                val columns = ceil(w / pitch).toInt() + 1
-                val rows = ceil(h / pitch).toInt()
-                val left = (w - (columns - 1) * pitch) / 2f
-                val white = List(DOT_STEPS) { ArrayList<Offset>() }
-                val pale = List(DOT_STEPS) { ArrayList<Offset>() }
-                for (row in 0 until rows) {
-                    val y = pitch * 0.5f + row * pitch
-                    for (column in 0 until columns) {
-                        val x = left + column * pitch
-                        val lit = ease(0.04f, 0.42f, maxOf(sky.at(x, y), shallows.at(x, y)))
-                        val bare = ease(0f, 0.55f, paper.at(x, y)) * (1f - lit)
-                        val whiteStep = (lit * DOT_STEPS).roundToInt()
-                        val paleStep = (bare * DOT_STEPS).roundToInt()
-                        if (whiteStep > 0) white[whiteStep - 1] += Offset(x, y)
-                        if (paleStep > 0) pale[paleStep - 1] += Offset(x, y)
-                    }
-                }
-                onDrawBehind {
-                    drawPool(sky, skyBrush)
-                    drawPool(shallows, shallowsBrush)
-                    for (step in 0 until DOT_STEPS) {
-                        val share = (step + 1f) / DOT_STEPS
-                        val paleInk = bareDot.copy(alpha = 0.5f * share)
-                        val whiteInk = Color.White.copy(alpha = litDot * share)
-                        drawPoints(pale[step], PointMode.Points, paleInk, dot, StrokeCap.Round)
-                        drawPoints(white[step], PointMode.Points, whiteInk, dot, StrokeCap.Round)
-                    }
-                }
-            },
-    )
 }
 
 // ---- Header -----------------------------------------------------------------------------
