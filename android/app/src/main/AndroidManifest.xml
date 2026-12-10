@@ -2,11 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-        Bansho deliberately requests no system permissions. Notes stay on the
-        device, files are picked through the system document picker, and there
-        is no INTERNET permission until opt-in sync ships. (AndroidX merges in
-        one app-private permission for non-exported receivers; nothing else.)
+        Bansho asks for one permission: INTERNET, used only when the user adds
+        a web address with a preview (the page's title and picture are fetched
+        once and kept with the note) and when they press play on a YouTube
+        video. Nothing else goes online: notes stay on the device, and files are
+        picked through the system document picker. (AndroidX merges in one
+        app-private permission for non-exported receivers; nothing else.)
     -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".BanshoApp"

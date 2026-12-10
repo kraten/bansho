@@ -1,11 +1,18 @@
 package app.bansho.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -18,48 +25,140 @@ import androidx.compose.ui.unit.sp
  * marks what is chosen and what matters most on a screen.
  */
 
-/** The interface's own colours. Colours on pens and notebook covers are the user's content. */
+/** One set of the interface's own colours: the light or the dark. */
+class Tones(
+    val dark: Boolean,
+    val surface: Color,
+    val canvas: Color,
+    val field: Color,
+    val pressed: Color,
+    val line: Color,
+    val ink: Color,
+    val body: Color,
+    val quiet: Color,
+    val accent: Color,
+    val accentPressed: Color,
+    val accentSoft: Color,
+    val onAccent: Color,
+    val danger: Color,
+    val dangerPressed: Color,
+    val scrim: Color,
+    val dashes: Color,
+    val swatchEdge: Color,
+    val shadow: Color,
+)
+
+/** Clean paper: white surfaces, near-black ink, one blue. */
+val LightTones = Tones(
+    dark = false,
+    surface = Color(0xFFFFFFFF),
+    canvas = Color(0xFFF1F1F3),
+    field = Color(0xFFF2F3F7),
+    pressed = Color(0xFFE3E5EC),
+    line = Color(0xFFE3E4E9),
+    ink = Color(0xFF1B1C20),
+    body = Color(0xFF3F424A),
+    quiet = Color(0xFF666A75),
+    accent = Color(0xFF2F6FED),
+    accentPressed = Color(0xFF2459C9),
+    accentSoft = Color(0xFFDDE8FF),
+    onAccent = Color(0xFFFFFFFF),
+    danger = Color(0xFFD03A2F),
+    dangerPressed = Color(0xFFAE2E25),
+    scrim = Color(0x66101114),
+    dashes = Color(0xFFC3C7D1),
+    swatchEdge = Color(0x1F000000),
+    shadow = Color(0x26101828),
+)
+
+/**
+ * The same paper by lamplight: a warm charcoal rather than the usual blue
+ * slate, so the white of a page and the colours of ink read true against it,
+ * with warm off-white ink and the blue lifted until it reads on the dark.
+ */
+val DarkTones = Tones(
+    dark = true,
+    surface = Color(0xFF1E1D1B),
+    canvas = Color(0xFF141413),
+    field = Color(0xFF2A2926),
+    pressed = Color(0xFF383733),
+    line = Color(0xFF393835),
+    ink = Color(0xFFF1EFEA),
+    body = Color(0xFFD2CEC7),
+    quiet = Color(0xFFA29E97),
+    accent = Color(0xFF7AA5FF),
+    accentPressed = Color(0xFF6390F0),
+    accentSoft = Color(0xFF263552),
+    onAccent = Color(0xFF0D1830),
+    danger = Color(0xFFFF8F80),
+    dangerPressed = Color(0xFFEC7A6B),
+    scrim = Color(0x99000000),
+    dashes = Color(0xFF57554F),
+    swatchEdge = Color(0x40FFFFFF),
+    shadow = Color(0x73000000),
+)
+
+/**
+ * The interface's own colours, from the palette in force: [BanshoTheme] sets
+ * it, and anything that reads these while composing or drawing follows a
+ * change. Colours on pens and notebook covers are the user's content.
+ */
 object Tone {
+    /** The palette in force. Set by [BanshoTheme] only. */
+    internal var current: Tones by mutableStateOf(LightTones)
+
+    /** True while the dark palette is in force. */
+    val isDark: Boolean get() = current.dark
+
     /** The library, and every card, bar, sheet and menu. */
-    val Surface = Color(0xFFFFFFFF)
+    val Surface: Color get() = current.surface
 
     /** Behind the pages in the editor. */
-    val Canvas = Color(0xFFF1F1F3)
+    val Canvas: Color get() = current.canvas
 
     /** The resting fill of a field, a value, a quiet tile. */
-    val Field = Color(0xFFF2F3F7)
+    val Field: Color get() = current.field
 
     /** A control under a finger, or one step stronger than a field. */
-    val Pressed = Color(0xFFE3E5EC)
+    val Pressed: Color get() = current.pressed
 
     /** Hairlines: the edge of a card, a divider. */
-    val Line = Color(0xFFE3E4E9)
+    val Line: Color get() = current.line
 
     /** Text and icons. */
-    val Ink = Color(0xFF1B1C20)
+    val Ink: Color get() = current.ink
 
     /** Running text, one step quieter than ink. */
-    val Body = Color(0xFF3F424A)
+    val Body: Color get() = current.body
 
-    /** Dates, counts and hints. Still dark enough to read with ease on white. */
-    val Quiet = Color(0xFF666A75)
+    /** Dates, counts and hints. Still clear enough to read with ease on the surface. */
+    val Quiet: Color get() = current.quiet
 
     /** The one accent: what is chosen, and the action a screen is for. */
-    val Accent = Color(0xFF2F6FED)
-    val AccentPressed = Color(0xFF2459C9)
+    val Accent: Color get() = current.accent
+    val AccentPressed: Color get() = current.accentPressed
 
     /** The tint that sits behind something chosen. */
-    val AccentSoft = Color(0xFFDDE8FF)
+    val AccentSoft: Color get() = current.accentSoft
 
     /** Text and icons set on the accent or on the danger colour. */
-    val OnAccent = Color(0xFFFFFFFF)
+    val OnAccent: Color get() = current.onAccent
 
     /** Destructive actions and warnings. */
-    val Danger = Color(0xFFD03A2F)
-    val DangerPressed = Color(0xFFAE2E25)
+    val Danger: Color get() = current.danger
+    val DangerPressed: Color get() = current.dangerPressed
 
     /** The veil drawn over a screen behind a dialog or a notice. */
-    val Scrim = Color(0x66101114)
+    val Scrim: Color get() = current.scrim
+
+    /** A dashed outline, which has less ink in it than a solid one: a step stronger than a hairline. */
+    val Dashes: Color get() = current.dashes
+
+    /** A hair of edge round a colour swatch, so white and pale colours do not vanish into the surface. */
+    val SwatchEdge: Color get() = current.swatchEdge
+
+    /** The one shadow floating things cast. */
+    val Shadow: Color get() = current.shadow
 }
 
 /** Colours a notebook can be marked with. Stored by index, so only ever append. */
@@ -112,32 +211,62 @@ object BanshoType {
     val Note = TextStyle(fontSize = 13.sp, lineHeight = 17.sp)
 }
 
-private val Colors = lightColorScheme(
-    primary = Tone.Accent,
-    onPrimary = Tone.OnAccent,
-    primaryContainer = Tone.AccentSoft,
-    onPrimaryContainer = Tone.Ink,
-    secondary = Tone.Body,
-    onSecondary = Tone.Surface,
-    background = Tone.Surface,
-    onBackground = Tone.Ink,
-    surface = Tone.Surface,
-    onSurface = Tone.Ink,
-    surfaceVariant = Tone.Field,
-    onSurfaceVariant = Tone.Body,
-    surfaceContainerLowest = Tone.Surface,
-    surfaceContainerLow = Tone.Surface,
-    surfaceContainer = Tone.Surface,
-    surfaceContainerHigh = Tone.Field,
-    surfaceContainerHighest = Tone.Pressed,
-    inverseSurface = Tone.Ink,
-    inverseOnSurface = Tone.Surface,
-    outline = Tone.Line,
-    outlineVariant = Tone.Line,
-    error = Tone.Danger,
-    onError = Tone.OnAccent,
-    scrim = Tone.Scrim,
-)
+/** Material's own colours, taken from the palette, for the few Material parts the app uses. */
+private fun colorScheme(t: Tones): ColorScheme = if (t.dark) {
+    darkColorScheme(
+        primary = t.accent,
+        onPrimary = t.onAccent,
+        primaryContainer = t.accentSoft,
+        onPrimaryContainer = t.ink,
+        secondary = t.body,
+        onSecondary = t.surface,
+        background = t.surface,
+        onBackground = t.ink,
+        surface = t.surface,
+        onSurface = t.ink,
+        surfaceVariant = t.field,
+        onSurfaceVariant = t.body,
+        surfaceContainerLowest = t.surface,
+        surfaceContainerLow = t.surface,
+        surfaceContainer = t.surface,
+        surfaceContainerHigh = t.field,
+        surfaceContainerHighest = t.pressed,
+        inverseSurface = t.ink,
+        inverseOnSurface = t.surface,
+        outline = t.line,
+        outlineVariant = t.line,
+        error = t.danger,
+        onError = t.onAccent,
+        scrim = t.scrim,
+    )
+} else {
+    lightColorScheme(
+        primary = t.accent,
+        onPrimary = t.onAccent,
+        primaryContainer = t.accentSoft,
+        onPrimaryContainer = t.ink,
+        secondary = t.body,
+        onSecondary = t.surface,
+        background = t.surface,
+        onBackground = t.ink,
+        surface = t.surface,
+        onSurface = t.ink,
+        surfaceVariant = t.field,
+        onSurfaceVariant = t.body,
+        surfaceContainerLowest = t.surface,
+        surfaceContainerLow = t.surface,
+        surfaceContainer = t.surface,
+        surfaceContainerHigh = t.field,
+        surfaceContainerHighest = t.pressed,
+        inverseSurface = t.ink,
+        inverseOnSurface = t.surface,
+        outline = t.line,
+        outlineVariant = t.line,
+        error = t.danger,
+        onError = t.onAccent,
+        scrim = t.scrim,
+    )
+}
 
 private val Type = Typography(
     headlineLarge = BanshoType.Display,
@@ -149,9 +278,18 @@ private val Type = Typography(
     bodySmall = BanshoType.Note,
 )
 
+/**
+ * The app's look. The palette is put in force here, before anything under it
+ * reads a colour, so the first frame is already in the right one.
+ *
+ * @param dark the dark palette, or the light; by default whichever the system is in.
+ */
 @Composable
-fun BanshoTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Colors, typography = Type) {
-        CompositionLocalProvider(LocalContentColor provides Tone.Ink, content = content)
+fun BanshoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val tones = if (dark) DarkTones else LightTones
+    if (Tone.current !== tones) Tone.current = tones
+    val scheme = remember(tones) { colorScheme(tones) }
+    MaterialTheme(colorScheme = scheme, typography = Type) {
+        CompositionLocalProvider(LocalContentColor provides tones.ink, content = content)
     }
 }

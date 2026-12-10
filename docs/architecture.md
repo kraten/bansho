@@ -27,8 +27,11 @@ route for iOS and web to match it exactly.
 
 ## Local first, sync ready
 
-Everything is stored on the device in one SQLite database (Room). No feature
-needs a network. The schema is built for sync that does not exist yet:
+Everything is stored on the device in one SQLite database (Room). Only two
+features touch the network, both on the user's own action: a web preview is
+fetched once when a link is added, and kept; a YouTube video streams when play
+is pressed. Nothing on a page needs the network to show. The schema is built
+for sync that does not exist yet:
 
 - every row is keyed by a UUID version 7, so two offline devices never mint
   the same key
@@ -47,8 +50,10 @@ numbers per stroke, not its samples.
 ```
 android/
   core/model   document model, geometry, formats        (JVM, no Android)
-  core/data    Room database, blob store, PDF import     (Android library)
+  core/data    Room database, blob store, PDF import,
+               linked folder                             (Android library)
   app          canvas, editor, library, export           (application)
+  mcp          connector for Claude                      (JVM application)
 ```
 
 ### The canvas
@@ -78,6 +83,26 @@ on an application-wide scope, so leaving the notebook never drops a write.
 
 `AppContainer` builds the handful of long-lived objects. There is no
 dependency injection framework to learn, generate or audit.
+
+## The linked folder
+
+A user can link a folder (Android's document picker grants the app that one
+folder and nothing else). `FolderSync` then keeps a copy of the library there
+in the format of `docs/spec/folder-format.md`: the app writes the copy, a
+moment after each change, and anything else adds sets of changes to the
+folder's inbox, which the app applies while it is open, newest stamp winning,
+before removing them. No file has two writers, so the folder can pass through
+any sync tool. An open notebook takes in what arrives at once, waiting while
+the user is in the middle of a stroke, a selection or typing.
+
+The rows' stamps and tombstones, built for sync, are what make this merge
+work: the linked folder is sync through files.
+
+`android/mcp` is the connector for Claude, a Model Context Protocol server
+that runs on a computer next to the synced folder. It shares `core/model`
+with the app, so it reads and writes exactly what the app does, draws pages
+for Claude to look at, and turns Claude's drawings into the same strokes and
+text boxes the app's own tools make.
 
 ## Testing
 

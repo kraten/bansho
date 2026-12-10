@@ -21,6 +21,7 @@ import app.bansho.model.Ruling
  */
 internal class PagePainter {
     private val strokes: CanvasStrokeRenderer = CanvasStrokeRenderer.create()
+    private val vectors = VectorPainter()
 
     private val paper = Paint()
     private val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -155,6 +156,26 @@ internal class PagePainter {
             } else {
                 canvas.withMatrix(own) { drawPicture(this, element) }
             }
+            is VectorItem -> if (own == null) {
+                vectors.draw(canvas, element)
+            } else {
+                canvas.withMatrix(own) { vectors.draw(this, element) }
+            }
+            is WebItem -> if (own == null) {
+                WebCards.draw(canvas, element, onDarkPaper)
+            } else {
+                canvas.withMatrix(own) { WebCards.draw(this, element, onDarkPaper) }
+            }
+            is TableItem -> if (own == null) {
+                Tables.draw(canvas, element, onDarkPaper)
+            } else {
+                canvas.withMatrix(own) { Tables.draw(this, element, onDarkPaper) }
+            }
+        }
+        // Anything that leads somewhere wears a small chain at its top right. A web card is a link already.
+        if (element.model.link != null && element !is WebItem) {
+            val badge = WebCards.badge(element.model.bounds)
+            WebCards.drawChain(canvas, badge.centerX(), badge.centerY(), WebCards.BADGE * 0.9f, if (onDarkPaper) LINK_DARK else LINK_LIGHT, halo = true, darkPaper = onDarkPaper)
         }
     }
 
@@ -193,6 +214,8 @@ internal class PagePainter {
         private const val ACCENT_RULE_FACTOR = 1.6f
         private const val DOT_RADIUS_FACTOR = 1.25f
         private const val MISSING_FILL = 0xFFECEEF1.toInt()
+        private const val LINK_LIGHT = 0xFF1F5FD0.toInt()
+        private const val LINK_DARK = 0xFF8AB4FF.toInt()
         private const val MISSING_EDGE = 0xFFC3C7D1.toInt()
     }
 }

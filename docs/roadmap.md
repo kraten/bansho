@@ -16,7 +16,6 @@ Ordered by what a student misses most. Nothing here is a promise of a date.
 5. **Backup file.** Export and import a notebook as a single file, so moving
    devices does not depend on anything else.
 6. **Drag to reorder pages**, straight-line snapping, hold-to-shape.
-7. **Rotate a selection.**
 
 ## Sync
 
@@ -39,7 +38,9 @@ Realtime collaboration comes after plain sync is solid.
 
 - Audio recording tied to the timeline of a page
 - Handwriting search
-- AI features, opt-in and clearly separated
+- AI features, opt-in and clearly separated. The first is in: a linked
+  folder and a connector that let Claude read and draw in notebooks
+  ([claude.md](connecting-claude.md))
 
 ## How it stays free
 

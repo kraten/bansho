@@ -49,6 +49,9 @@ enum class ShapeKind(val id: Int) {
     RECTANGLE(3),
     ELLIPSE(4),
     TRIANGLE(5),
+
+    /** Only ever drawn as a styled shape: no stroke is stored as one. */
+    DIAMOND(6),
     ;
 
     companion object {

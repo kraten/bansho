@@ -23,15 +23,20 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -44,11 +49,20 @@ import app.bansho.editor.FingerMode
 import app.bansho.editor.Tool
 import app.bansho.editor.ToolState
 import app.bansho.ink.SelectionInfo
+import app.bansho.ink.SelectionLook
+import app.bansho.model.Affine
+import app.bansho.model.FillStyle
+import app.bansho.model.LineHead
+import app.bansho.model.LineType
 import app.bansho.model.PageSize
 import app.bansho.model.Paper
 import app.bansho.model.PaperTemplate
 import app.bansho.model.PaperTone
 import app.bansho.model.ShapeKind
+import app.bansho.model.StrokeStyle
+import app.bansho.model.TableElement
+import app.bansho.model.VectorKind
+import app.bansho.model.VectorStyle
 import app.bansho.settings.PageFlow
 import app.bansho.stickers.StickerMarks
 import app.bansho.stickers.StickerShelf
@@ -58,6 +72,7 @@ import app.bansho.ui.editor.EditorUiState
 import app.bansho.ui.editor.ExportState
 import app.bansho.ui.editor.PageInfo
 import app.bansho.ui.editor.ThumbnailSource
+import app.bansho.ui.editor.playerPage
 import app.bansho.ui.theme.BanshoTheme
 import app.bansho.ui.theme.Tone
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -123,6 +138,8 @@ class EditorScreenTest {
         deleteSelection = { log += "selection:delete" },
         duplicateSelection = { log += "selection:duplicate" },
         recolorSelection = { log += "selection:colour:${Integer.toHexString(it)}" },
+        arrangeSelection = { log += "selection:arrange:$it" },
+        restyleSelection = { log += "selection:style:$it" },
         clearSelection = { log += "selection:done" },
         clearPage = { log += "clear:$it" },
         placeSticker = { key, tint -> log += if (tint == 0) "sticker:$key" else "sticker:$key:${Integer.toHexString(tint)}" },
@@ -135,6 +152,17 @@ class EditorScreenTest {
             state = state.copy(pageFlow = flow)
         },
         addPicture = { log += "picture" },
+        addWeb = { url, preview -> log += "web:$url:$preview" },
+        addTable = { rows, columns -> log += "table:${rows}x$columns" },
+        linkSelection = { log += "link:$it" },
+        editTable = { change ->
+            val table = state.selection?.table
+            if (table != null) {
+                val changed = change(table)
+                log += "table:${changed.rows}x${changed.columns}:${changed.header}"
+                state = state.copy(selection = state.selection?.copy(table = changed))
+            }
+        },
         dismissPictureFailure = {
             log += "pictureFailureRead"
             state = state.copy(pictureFailure = null)
@@ -149,13 +177,13 @@ class EditorScreenTest {
             Fixtures.pagePicture(paper, PageSize.A4, seed = pageId.hashCode(), width = 240)
     }
 
-    private fun show() {
+    private fun show(dark: Boolean = false) {
         val page = Fixtures.pagePicture(paper, PageSize.A4, seed = 7, width = 1100)
         // The app reads these two as it starts, so the tray has them from its first frame. So does the test.
         stickers.art(StickerMarks.FACE)
         stickers.art(StickerMarks.ARROW, Defaults.INK_BLACK)
         compose.setContent {
-            BanshoTheme {
+            BanshoTheme(dark = dark) {
                 EditorScreen(state, callbacks, thumbnails, stickers) { modifier ->
                     Box(modifier.background(Tone.Canvas), contentAlignment = Alignment.TopCenter) {
                         Image(
@@ -259,6 +287,77 @@ class EditorScreenTest {
         compose.onNodeWithContentDescription("Close").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Thickness").assertDoesNotExist()
+    }
+
+    @Test
+    fun theShapeCardOffersAWhiteboardsOptions() {
+        show()
+        compose.onNodeWithContentDescription("Shapes").performClick()
+        compose.onNodeWithContentDescription("Tool settings").performClick()
+        captureScreen("editor-panel-shape")
+        compose.onNodeWithText("Sloppiness").performScrollTo().assertIsDisplayed()
+
+        compose.onAllNodesWithContentDescription("Diamond").onLast().performScrollTo().performClick()
+        assertThat(state.tools.shapeKind).isEqualTo(ShapeKind.DIAMOND)
+        compose.onNodeWithContentDescription("Background 3").performClick()
+        assertThat(state.tools.shapeLook.fillColor).isEqualTo(0xFFA5D8FF.toInt())
+        // With a background chosen, how it is filled can be chosen too.
+        compose.onNodeWithContentDescription("Hachure").performScrollTo().performClick()
+        assertThat(state.tools.shapeLook.fillStyle).isEqualTo(FillStyle.HACHURE)
+        compose.onNodeWithContentDescription("Dashed").performScrollTo().performClick()
+        assertThat(state.tools.shapeLook.strokeStyle).isEqualTo(StrokeStyle.DASHED)
+        compose.onNodeWithContentDescription("Cartoonist").performScrollTo().performClick()
+        assertThat(state.tools.shapeLook.roughness).isEqualTo(2)
+        compose.onNodeWithContentDescription("Extra bold").performScrollTo().performClick()
+        assertThat(state.tools.shape.size).isEqualTo(4f)
+        compose.onNodeWithContentDescription("Sharp").performScrollTo().performClick()
+        assertThat(state.tools.shapeLook.roundEdges).isFalse()
+        captureScreen("editor-panel-shape-styled")
+    }
+
+    @Test
+    fun linesAreDrawnFromTheArrowsCardAndHaveACardOfTheirOwn() {
+        show()
+        compose.onNodeWithContentDescription("Stickers and arrows").performClick()
+        compose.onNodeWithText("Arrows").performClick()
+        compose.onNodeWithText("Lines").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Curved arrow").performClick()
+        assertThat(state.tools.tool).isEqualTo(Tool.ARROW)
+        assertThat(state.tools.arrowType).isEqualTo(LineType.CURVED)
+        captureScreen("editor-arrow-tool")
+
+        compose.onNodeWithContentDescription("Tool settings").performClick()
+        compose.onNodeWithText("Arrowheads").assertIsDisplayed()
+        captureScreen("editor-panel-arrow")
+        // The strip above the tray offers the same three; the card's are the last ones.
+        compose.onAllNodesWithContentDescription("Elbow arrow").onLast().performClick()
+        assertThat(state.tools.arrowType).isEqualTo(LineType.ELBOW)
+        compose.onAllNodesWithContentDescription("Dot")[0].performScrollTo().performClick()
+        assertThat(state.tools.arrowStart).isEqualTo(LineHead.DOT)
+        compose.onAllNodesWithContentDescription("Triangle")[1].performScrollTo().performClick()
+        assertThat(state.tools.arrowEnd).isEqualTo(LineHead.TRIANGLE)
+    }
+
+    @Test
+    fun withTheControlsPutAwayOnlyThePageIsLeft() {
+        show()
+        state = state.copy(focused = true)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Pen").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back to library").assertDoesNotExist()
+        capture("editor-focused")
+        state = state.copy(focused = false)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Pen").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back to library").assertIsDisplayed()
+    }
+
+    @Test
+    fun theShapeCardByNight() {
+        show(dark = true)
+        compose.onNodeWithContentDescription("Shapes").performClick()
+        compose.onNodeWithContentDescription("Tool settings").performClick()
+        captureScreen("editor-dark-panel-shape")
     }
 
     @Test
@@ -548,6 +647,15 @@ class EditorScreenTest {
     }
 
     @Test
+    fun theEditorByNight() {
+        show(dark = true)
+        capture("editor-dark")
+        compose.onNodeWithContentDescription("Pen").performClick()
+        compose.onNodeWithContentDescription("Tool settings").performClick()
+        captureScreen("editor-dark-panel-pen")
+    }
+
+    @Test
     fun thePrintInTheTrayAsksForAPicture() {
         show()
         compose.onNodeWithContentDescription("Add picture").performClick()
@@ -679,6 +787,84 @@ class EditorScreenTest {
     }
 
     @Test
+    fun theSelectionIsMovedBackAndForthInTheStack() {
+        state = state.copy(
+            tools = state.tools.copy(tool = Tool.LASSO),
+            selection = SelectionInfo(left = 900f, top = 520f, right = 1500f, bottom = 760f, count = 2),
+        )
+        show()
+        compose.onNodeWithText("Arrange").performClick()
+        compose.onNodeWithText("Bring to front").assertIsDisplayed()
+        captureScreen("editor-selection-arrange")
+        compose.onNodeWithText("Send backward").performClick()
+        // The card stays open, so the selection can be stepped again.
+        compose.onNodeWithText("Bring to front").performClick()
+        assertThat(log).containsExactly("selection:arrange:BACKWARD", "selection:arrange:TO_FRONT").inOrder()
+    }
+
+    @Test
+    fun aSelectedArrowCanBeRestyledInPlace() {
+        state = state.copy(
+            tools = state.tools.copy(tool = Tool.LASSO),
+            selection = SelectionInfo(
+                left = 900f, top = 620f, right = 1500f, bottom = 760f, count = 1,
+                look = SelectionLook(
+                    style = VectorStyle(0xFF1C2120.toInt(), roughness = 1),
+                    lines = true,
+                    boxes = false,
+                    roundable = false,
+                    kind = null,
+                    lineType = LineType.CURVED,
+                    startHead = LineHead.NONE,
+                    endHead = LineHead.ARROW,
+                ),
+            ),
+        )
+        show()
+        capture("editor-selection-icons")
+        compose.onNodeWithText("Style").performClick()
+        compose.onNodeWithText("Arrow type").assertIsDisplayed()
+        captureScreen("editor-selection-style-arrow")
+        compose.onNodeWithContentDescription("Elbow arrow").performClick()
+        compose.onNodeWithContentDescription("Dashed").performScrollTo().performClick()
+        compose.onAllNodesWithContentDescription("Triangle")[1].performScrollTo().performClick()
+        assertThat(log).containsExactly(
+            "selection:style:Type(type=ELBOW)",
+            "selection:style:Line(style=DASHED)",
+            "selection:style:EndHead(head=TRIANGLE)",
+        ).inOrder()
+    }
+
+    @Test
+    fun aSelectedShapeCanBecomeAnotherShape() {
+        state = state.copy(
+            tools = state.tools.copy(tool = Tool.LASSO),
+            selection = SelectionInfo(
+                left = 900f, top = 620f, right = 1300f, bottom = 900f, count = 1,
+                look = SelectionLook(
+                    style = VectorStyle(0xFF1C2120.toInt(), fillColor = 0xFFB2F2BB.toInt(), roundEdges = true),
+                    lines = false,
+                    boxes = true,
+                    roundable = true,
+                    kind = VectorKind.RECTANGLE,
+                    lineType = null,
+                    startHead = null,
+                    endHead = null,
+                ),
+            ),
+        )
+        show()
+        compose.onNodeWithText("Style").performClick()
+        captureScreen("editor-selection-style-shape")
+        compose.onNodeWithContentDescription("Ellipse").performClick()
+        compose.onNodeWithContentDescription("Background 3").performClick()
+        assertThat(log).containsExactly(
+            "selection:style:Kind(kind=ELLIPSE)",
+            "selection:style:Background(argb=-5908225)",
+        ).inOrder()
+    }
+
+    @Test
     fun zoomNoteReturnsToFitWidth() {
         state = state.copy(zoomPercent = 180)
         show()
@@ -727,6 +913,103 @@ class EditorScreenTest {
         show()
         capture("editor-tablet-portrait")
     }
+
+    @Test
+    fun aWebAddressIsAddedWithOrWithoutItsPreview() {
+        show()
+        compose.onNodeWithContentDescription("Links, videos and tables").performClick()
+        compose.onNodeWithText("Add to the page").assertIsDisplayed()
+        compose.onNodeWithText("Add link").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput("en.wikipedia.org/wiki/Cell")
+        captureScreen("editor-insert")
+        compose.onNodeWithText("Add link").performClick()
+        // Without the preview, it is a plain link: the switch turns it off.
+        compose.onNodeWithContentDescription("Links, videos and tables").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("https://example.org/notes")
+        compose.onNodeWithContentDescription("Show a preview of the page").performClick()
+        compose.onNodeWithText("Add link").performClick()
+        assertThat(log).containsExactly(
+            "web:https://en.wikipedia.org/wiki/Cell:true",
+            "web:https://example.org/notes:false",
+        ).inOrder()
+    }
+
+    @Test
+    fun aYouTubeAddressBecomesAVideo() {
+        show()
+        compose.onNodeWithContentDescription("Links, videos and tables").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("https://youtu.be/dQw4w9WgXcQ")
+        compose.onNodeWithContentDescription("Show a preview of the page").assertDoesNotExist()
+        compose.onNodeWithText("Add video").performClick()
+        assertThat(log).containsExactly("web:https://youtu.be/dQw4w9WgXcQ:true")
+    }
+
+    @Test
+    fun aTableIsAddedByItsSize() {
+        show()
+        compose.onNodeWithContentDescription("Links, videos and tables").performClick()
+        compose.onNodeWithContentDescription("3 by 4").performClick()
+        assertThat(log).containsExactly("table:3x4")
+    }
+
+    @Test
+    fun aSelectionIsLinkedToAPageOrAWebAddress() {
+        state = state.copy(
+            tools = state.tools.copy(tool = Tool.LASSO),
+            selection = SelectionInfo(left = 900f, top = 520f, right = 1300f, bottom = 700f, count = 1),
+        )
+        show()
+        compose.onNodeWithText("Link").performClick()
+        compose.onNodeWithText("Link to").assertIsDisplayed()
+        captureScreen("editor-selection-link")
+        compose.onNodeWithText("Page 3").performClick()
+        compose.onNodeWithText("Link").performClick()
+        compose.onNodeWithText("Web address").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("example.org/a")
+        compose.onAllNodesWithText("Link").onLast().performClick()
+        assertThat(log).containsExactly("link:bansho://page/p2", "link:https://example.org/a").inOrder()
+    }
+
+    @Test
+    fun aLinkIsTakenOffAgain() {
+        state = state.copy(
+            tools = state.tools.copy(tool = Tool.LASSO),
+            // Real pages have ids such as this one; a link names its page by it.
+            pages = pages.mapIndexed { index, page -> if (index == 4) page.copy(id = LINKED_PAGE) else page },
+            selection = SelectionInfo(left = 900f, top = 520f, right = 1300f, bottom = 700f, count = 1, link = "bansho://page/$LINKED_PAGE"),
+        )
+        show()
+        compose.onNodeWithText("Link").performClick()
+        compose.onNode(isSelected() and hasAnyDescendant(hasText("Page 5")), useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Remove link").performClick()
+        assertThat(log).containsExactly("link:null")
+    }
+
+    @Test
+    fun aSelectedTableGrowsAndShrinks() {
+        val table = TableElement.blank("t", "p1", 1, rows = 3, columns = 3, fontSize = 18f, color = 0xFF1C2120.toInt(), transform = Affine.IDENTITY)
+        state = state.copy(
+            tools = state.tools.copy(tool = Tool.LASSO),
+            selection = SelectionInfo(left = 900f, top = 520f, right = 1300f, bottom = 700f, count = 1, table = table),
+        )
+        show()
+        compose.onNodeWithText("Table").performClick()
+        captureScreen("editor-selection-table")
+        compose.onNodeWithText("Add a row").performClick()
+        compose.onNodeWithText("Add a column").performClick()
+        compose.onNodeWithText("Remove the last row").performClick()
+        compose.onNodeWithText("Heading row").performClick()
+        assertThat(log).containsExactly("table:4x3:true", "table:4x4:true", "table:3x4:true", "table:3x4:false").inOrder()
+    }
+
+    @Test
+    fun theVideoPlayerUsesYouTubesPrivacyEnhancedPlayer() {
+        val page = playerPage("dQw4w9WgXcQ")
+        assertThat(page).contains("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?")
+        assertThat(runCatching { playerPage("\"><script>") }.isFailure).isTrue()
+    }
 }
+
+private const val LINKED_PAGE = "01890a5d-ac96-774b-bcce-b302099a8057"
 
 internal const val TABLET_PORTRAIT = "w800dp-h1280dp-xhdpi"

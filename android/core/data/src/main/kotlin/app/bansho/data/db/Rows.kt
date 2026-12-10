@@ -99,6 +99,8 @@ data class ElementRow(
     @ColumnInfo(name = "tf") val tf: Float,
     /** Kind-specific bytes. For a stroke: the samples in StrokeCodec format. For a sticker: StickerCodec format. */
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val payload: ByteArray,
+    /** Where touching the element leads: a web address or `bansho://page/<id>`. Added in version 3. */
+    val link: String? = null,
     val stamp: Long,
     val deleted: Boolean = false,
     val dirty: Boolean = true,
@@ -123,6 +125,15 @@ object ElementKinds {
 
     /** A picture brought in from outside, kept in the blob store. Its payload is in ImageCodec format. */
     const val IMAGE = 4
+
+    /** A shape or a line drawn with a style. Its payload is in VectorCodec format; `color` holds its outline colour. */
+    const val VECTOR = 5
+
+    /** A web address shown as a link, a preview card or a video. Its payload is in WebCodec format. */
+    const val WEB = 6
+
+    /** A table of typed words. Its payload is in TableCodec format; `color` holds the colour of its words and rules. */
+    const val TABLE = 7
 }
 
 /** A file in the blob store: an imported PDF or image, addressed by content hash. */

@@ -123,6 +123,10 @@ interface ElementDao {
     @Query("SELECT payload FROM elements WHERE kind = 4 AND deleted = 0")
     suspend fun picturePayloads(): List<ByteArray>
 
+    /** What every web card stores: each may name the file its preview's picture is in. */
+    @Query("SELECT payload FROM elements WHERE kind = 6 AND deleted = 0")
+    suspend fun webPayloads(): List<ByteArray>
+
     /** Elements whose page row is gone: left behind by a purge of that page. */
     @Query("DELETE FROM elements WHERE synced = 0 AND page_id NOT IN (SELECT id FROM pages)")
     suspend fun purgeOrphans(): Int

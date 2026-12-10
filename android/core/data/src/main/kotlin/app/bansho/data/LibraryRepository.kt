@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import app.bansho.data.db.BanshoDatabase
 import app.bansho.data.db.FolderRow
 import app.bansho.data.db.NotebookRow
+import app.bansho.model.Affine
 import app.bansho.model.Folder
 import app.bansho.model.Ids
 import app.bansho.model.ImageCodec
@@ -13,6 +14,7 @@ import app.bansho.model.OrderKey
 import app.bansho.model.Page
 import app.bansho.model.PageSize
 import app.bansho.model.Paper
+import app.bansho.model.WebCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -263,7 +265,15 @@ class LibraryRepository(
                 null
             }
         }
-        val referenced = db.pages().referencedBlobs().toSet() + pictures
+        // And while a web card shows it as its preview's picture.
+        val previews = db.elements().webPayloads().mapNotNull { payload ->
+            try {
+                WebCodec.decode(payload, "x", "x", 0L, Affine.IDENTITY, null).image
+            } catch (damaged: MalformedElementException) {
+                null
+            }
+        }
+        val referenced = db.pages().referencedBlobs().toSet() + pictures + previews
         for (hash in db.blobs().allHashes()) {
             if (hash !in referenced) {
                 blobs.delete(hash)

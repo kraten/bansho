@@ -332,8 +332,8 @@ internal fun StartCard(icon: ImageVector, label: String, onClick: () -> Unit) {
     }
 }
 
-/** A dashed outline has less ink in it than a solid one, so it is drawn a step darker than a hairline. */
-private val StartEdge = Color(0xFFC3C7D1)
+/** A dashed outline has less ink in it than a solid one, so it is drawn a step stronger than a hairline. */
+private val StartEdge: Color get() = Tone.Dashes
 
 /** The place a carried card stood in: its outline in dashes, as an empty place on the shelf is drawn. */
 private fun DrawScope.drawLeftPlace() {

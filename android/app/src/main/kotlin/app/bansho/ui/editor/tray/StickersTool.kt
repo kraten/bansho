@@ -119,6 +119,7 @@ internal fun StickersTool(
     arrowTint: Int,
     stickers: StickerSource,
     onOpen: (which: Int) -> Unit,
+    holding: Int = -1,
     panel: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current.density
@@ -127,7 +128,7 @@ internal fun StickersTool(
     var pressed by remember { mutableIntStateOf(-1) }
     val lifts = List(2) { which ->
         animateFloatAsState(
-            targetValue = if (which == hovered || which == pressed || which == shown) 1f else 0f,
+            targetValue = if (which == hovered || which == pressed || which == shown || which == holding) 1f else 0f,
             animationSpec = tween(300, easing = EaseInOut),
             label = "sticker lift",
         )

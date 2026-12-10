@@ -6,8 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.bansho.editor.Defaults
 import app.bansho.editor.EraserMode
@@ -16,10 +16,15 @@ import app.bansho.editor.InkPreset
 import app.bansho.editor.Tool
 import app.bansho.editor.ToolState
 import app.bansho.model.BrushSpec
+import app.bansho.model.FillStyle
+import app.bansho.model.LineHead
+import app.bansho.model.LineType
 import app.bansho.model.Paper
 import app.bansho.model.PaperTemplate
 import app.bansho.model.PaperTone
 import app.bansho.model.ShapeKind
+import app.bansho.model.StrokeStyle
+import app.bansho.model.VectorStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -47,6 +52,19 @@ enum class PageFlow(val id: String) {
 
     companion object {
         fun fromId(id: String?): PageFlow = entries.firstOrNull { it.id == id } ?: VERTICAL
+    }
+}
+
+/** Whether the app is light or dark. */
+enum class Appearance(val id: String) {
+    /** As the system is set, and changing when it does. */
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): Appearance = entries.firstOrNull { it.id == id } ?: SYSTEM
     }
 }
 
@@ -97,6 +115,12 @@ class SettingsStore(private val context: Context) {
         )
     }
 
+    val appearance: Flow<Appearance> = context.settingsDataStore.data.map { prefs -> Appearance.fromId(prefs[APPEARANCE]) }
+
+    suspend fun saveAppearance(appearance: Appearance) {
+        context.settingsDataStore.edit { prefs -> prefs[APPEARANCE] = appearance.id }
+    }
+
     suspend fun savePageFlow(flow: PageFlow) {
         context.settingsDataStore.edit { prefs -> prefs[PAGE_FLOW] = flow.id }
     }
@@ -118,6 +142,10 @@ class SettingsStore(private val context: Context) {
             prefs[SHAPE] = encode(state.shape)
             prefs[TEXT] = encode(state.text)
             prefs[SHAPE_KIND] = state.shapeKind.id
+            prefs[ARROW] = encode(state.arrow)
+            prefs[SHAPE_LOOK] = encodeLook(state.shapeLook)
+            prefs[ARROW_LOOK] = encodeLook(state.arrowLook)
+            prefs[ARROW_KIND] = listOf(state.arrowType.id, state.arrowStart.id, state.arrowEnd.id).joinToString(",")
             prefs[ERASER_MODE] = state.eraserMode.id
             prefs[ERASER_SIZE] = state.eraserSizeIndex
             prefs[FINGER_MODE] = state.fingerMode.id
@@ -143,7 +171,14 @@ class SettingsStore(private val context: Context) {
             pen = decode(prefs[PEN], Defaults.PEN),
             ballpoint = decode(prefs[BALLPOINT], Defaults.BALLPOINT),
             highlighter = decode(prefs[HIGHLIGHTER], Defaults.HIGHLIGHTER),
-            shape = decode(prefs[SHAPE], Defaults.SHAPE),
+            // Shapes had six widths once; they now have three, as on a whiteboard.
+            shape = decode(prefs[SHAPE], Defaults.SHAPE).let { if (it.sizes.size == Defaults.VECTOR_WIDTHS.size) it else it.copy(sizes = Defaults.VECTOR_WIDTHS, sizeIndex = 1) },
+            arrow = decode(prefs[ARROW], Defaults.ARROW).let { if (it.sizes.size == Defaults.VECTOR_WIDTHS.size) it else Defaults.ARROW },
+            shapeLook = decodeLook(prefs[SHAPE_LOOK], Defaults.SHAPE_LOOK),
+            arrowLook = decodeLook(prefs[ARROW_LOOK], Defaults.ARROW_LOOK),
+            arrowType = prefs[ARROW_KIND]?.split(",")?.getOrNull(0)?.toIntOrNull()?.let(LineType::fromId) ?: defaults.arrowType,
+            arrowStart = prefs[ARROW_KIND]?.split(",")?.getOrNull(1)?.toIntOrNull()?.let(LineHead::fromId) ?: defaults.arrowStart,
+            arrowEnd = prefs[ARROW_KIND]?.split(",")?.getOrNull(2)?.toIntOrNull()?.let(LineHead::fromId) ?: defaults.arrowEnd,
             text = decode(prefs[TEXT], Defaults.TEXT),
             shapeKind = prefs[SHAPE_KIND]?.let(ShapeKind::fromId) ?: defaults.shapeKind,
             eraserMode = EraserMode.fromId(prefs[ERASER_MODE]),
@@ -162,6 +197,10 @@ class SettingsStore(private val context: Context) {
         private val SHAPE = stringPreferencesKey("shape")
         private val TEXT = stringPreferencesKey("text")
         private val SHAPE_KIND = intPreferencesKey("shape_kind")
+        private val ARROW = stringPreferencesKey("arrow")
+        private val SHAPE_LOOK = stringPreferencesKey("shape_look")
+        private val ARROW_LOOK = stringPreferencesKey("arrow_look")
+        private val ARROW_KIND = stringPreferencesKey("arrow_kind")
         private val ERASER_MODE = stringPreferencesKey("eraser_mode")
         private val ERASER_SIZE = intPreferencesKey("eraser_size")
         private val FINGER_MODE = stringPreferencesKey("finger_mode")
@@ -173,8 +212,36 @@ class SettingsStore(private val context: Context) {
         private val LETTER = booleanPreferencesKey("new_letter")
         private val COVER = intPreferencesKey("new_cover")
         private val PAGE_FLOW = stringPreferencesKey("page_flow")
+        private val APPEARANCE = stringPreferencesKey("appearance")
         private val LOCKED = stringSetPreferencesKey("locked_notebooks")
         private const val MAX_ID_LENGTH = 64
+
+        /** "fill|fill style|stroke style|roughness|round|opacity", the fill as hex. Colour and width live in the preset. */
+        fun encodeLook(look: VectorStyle): String = listOf(
+            Integer.toHexString(look.fillColor),
+            look.fillStyle.id,
+            look.strokeStyle.id,
+            look.roughness,
+            if (look.roundEdges) 1 else 0,
+            look.opacity,
+        ).joinToString("|")
+
+        fun decodeLook(text: String?, fallback: VectorStyle): VectorStyle {
+            val parts = text?.split("|") ?: return fallback
+            if (parts.size != 6) return fallback
+            return try {
+                fallback.copy(
+                    fillColor = parts[0].toLong(16).toInt(),
+                    fillStyle = FillStyle.fromId(parts[1].toInt()),
+                    strokeStyle = StrokeStyle.fromId(parts[2].toInt()),
+                    roughness = parts[3].toInt(),
+                    roundEdges = parts[4] == "1",
+                    opacity = parts[5].toInt(),
+                ).sane()
+            } catch (unreadable: NumberFormatException) {
+                fallback
+            }
+        }
 
         /** "colours|colour index|sizes|size index", colours as hex and sizes as decimals. */
         fun encode(preset: InkPreset): String = listOf(

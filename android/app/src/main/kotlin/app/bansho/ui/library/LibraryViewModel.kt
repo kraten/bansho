@@ -9,8 +9,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.bansho.AppContainer
 import app.bansho.data.LibraryRepository
 import app.bansho.data.PdfImporter
+import app.bansho.data.linked.LinkedFolder
 import app.bansho.model.PageSize
 import app.bansho.model.Paper
+import app.bansho.settings.Appearance
 import app.bansho.settings.LibrarySort
 import app.bansho.settings.SettingsStore
 import kotlinx.coroutines.channels.Channel
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -29,6 +32,7 @@ class LibraryViewModel(
     private val importer: PdfImporter,
     private val settings: SettingsStore,
     private val forgetCover: (String) -> Unit,
+    private val linkedFolder: LinkedFolder? = null,
 ) : ViewModel() {
 
     private data class View(
@@ -48,11 +52,11 @@ class LibraryViewModel(
     val state: StateFlow<LibraryUiState> = combine(
         library.observeNotebooks(),
         library.observeFolders(),
-        settings.library,
+        combine(settings.library, settings.appearance, linkedFolder?.status ?: flowOf(LinkedFolder.Status()), ::Triple),
         view,
-    ) { notebooks, folders, prefs, view ->
+    ) { notebooks, folders, (prefs, appearance, linked), view ->
         buildLibraryState(notebooks, folders, prefs, view.section, view.folderId, view.query)
-            .copy(importing = view.importing, importFailure = view.importFailure)
+            .copy(importing = view.importing, importFailure = view.importFailure, appearance = appearance, linked = linked)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
 
     fun showSection(section: LibrarySection) = view.update { it.copy(section = section, query = "") }
@@ -83,6 +87,17 @@ class LibraryViewModel(
     fun search(query: String) = view.update { it.copy(query = query) }
 
     fun setSort(sort: LibrarySort) = launch { settings.saveLibrary(settings.library.first().copy(sort = sort)) }
+
+    fun setAppearance(appearance: Appearance) = launch { settings.saveAppearance(appearance) }
+
+    /** Links the folder the user picked, in place of any other. */
+    fun linkFolder(uri: Uri) {
+        linkedFolder?.link(uri)
+    }
+
+    fun unlinkFolder() {
+        linkedFolder?.unlink()
+    }
 
     fun createNotebook(title: String, paper: Paper, landscape: Boolean, letterSize: Boolean, cover: Int) = launch {
         val base = if (letterSize) PageSize.LETTER else PageSize.A4
@@ -163,6 +178,7 @@ class LibraryViewModel(
                     importer = container.data.pdfImporter,
                     settings = container.settings,
                     forgetCover = container.covers::forget,
+                    linkedFolder = container.linkedFolder,
                 )
             }
         }

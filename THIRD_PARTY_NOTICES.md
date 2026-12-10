@@ -37,6 +37,15 @@ following work by others.
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
+### rough.js and Excalidraw (how shapes are sketched)
+
+- Files: `android/core/model/src/main/kotlin/app/bansho/model/geometry/Sketcher.kt`
+  follows the way rough.js draws a hand-drawn line, ellipse and curve (its
+  constants and random number generator included); the shape options and the
+  light background colours follow Excalidraw's.
+- rough.js: Copyright (c) 2019 Preet Shihn. Excalidraw: Copyright (c) 2020
+  Excalidraw. Both under the MIT License, whose text is given for AFFiNE above.
+
 ### Gradle wrapper
 
 - Files: `android/gradlew`, `android/gradlew.bat`,
@@ -53,7 +62,17 @@ These are downloaded at build time and are not stored in this repository.
 | AndroidX (Activity, Core, Lifecycle, DataStore, Room, Input) | Apache 2.0 |
 | Jetpack Compose and Material 3 | Apache 2.0 |
 | Jetpack Ink (`androidx.ink`) | Apache 2.0 |
-| Kotlin standard library and kotlinx.coroutines | Apache 2.0 |
+| Kotlin standard library, kotlinx.coroutines and kotlinx.serialization | Apache 2.0 |
+
+## Libraries the connector for Claude links against
+
+The connector in `android/mcp` runs on a computer, not on the tablet.
+
+| Library | Licence |
+| --- | --- |
+| Kotlin standard library and kotlinx.serialization | Apache 2.0 |
+| Apache PDFBox, FontBox and PDFBox IO | Apache 2.0 |
+| Apache Commons Logging | Apache 2.0 |
 
 Used for testing only: JUnit 4 (EPL 1.0), Truth (Apache 2.0), Robolectric
 (MIT), Roborazzi (Apache 2.0).

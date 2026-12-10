@@ -21,6 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -328,6 +329,63 @@ internal class EditorSession(
         else -> OrderKey.between(lower, upper)
     }
 
+    // ---- Changes from elsewhere --------------------------------------------------
+
+    /**
+     * Shows changes that reached storage from outside this screen, through a
+     * linked folder: pages that are new, and the ink of [pageIds] as storage now
+     * holds it. While [busy] says the user is in the middle of something, or a
+     * page still has edits on their way to storage, it waits and tries again,
+     * so nothing the user is doing is ever pulled from under them.
+     */
+    fun bringIn(pageIds: Set<String>, pageListChanged: Boolean, busy: () -> Boolean) {
+        loader.launch {
+            var pagesDone = !pageListChanged
+            repeat(BRING_IN_TRIES) {
+                flush()
+                if (!pagesDone) pagesDone = addStoredPages()
+                if (!busy() && reloadInk(pageIds)) return@launch
+                delay(BRING_IN_WAIT_MILLIS)
+            }
+        }
+    }
+
+    /** Adds the pages storage has and memory lacks, each in its place. */
+    private suspend fun addStoredPages(): Boolean {
+        val stored = documents.pages(notebookId)
+        if (live != null) return false
+        val known = pages.mapTo(HashSet()) { it.id }
+        val fresh = stored.filter { it.id !in known }
+        if (fresh.isEmpty()) return true
+        for (page in fresh) {
+            val at = pages.indexOfFirst { it.page.orderKey > page.orderKey || (it.page.orderKey == page.orderKey && it.id > page.id) }
+            pages.add(if (at < 0) pages.size else at, PageEntry(page))
+        }
+        pagesChanged()
+        return true
+    }
+
+    /** Swaps in storage's ink for the given pages. False when one of them is busy and it must wait. */
+    private suspend fun reloadInk(pageIds: Set<String>): Boolean {
+        for (id in pageIds) {
+            val entry = pages.firstOrNull { it.id == id } ?: continue
+            // A page not in memory reads storage when it is next shown; one being read must finish first.
+            if (entry.load == PageEntry.Load.NOT_LOADED) continue
+            if (entry.load == PageEntry.Load.LOADING) return false
+            val models = documents.elements(id)
+            val built = withContext(Dispatchers.Default) { models.mapNotNull(items::create) }
+            if (entry !in pages || entry.load != PageEntry.Load.LOADED) continue
+            if (entry.pendingWrites > 0 || entry.hidden.isNotEmpty() || live != null) return false
+            entry.elements.clear()
+            entry.elements.addAll(built.sortedBy { it.model.z })
+            entry.mutated()
+            built.maxOfOrNull { it.model.z }?.let { lastZ = max(lastZ, it) }
+            inkVersion++
+            listeners.forEach { it.onInkChanged(entry) }
+        }
+        return true
+    }
+
     // ---- Undo ----------------------------------------------------------------------
 
     fun undo() {
@@ -516,5 +574,9 @@ internal class EditorSession(
 
         /** Pages whose ink may be in memory at once. */
         const val MAX_LOADED = 24
+
+        /** How long changes from elsewhere wait for the user to finish, at most: ten minutes. */
+        const val BRING_IN_WAIT_MILLIS = 500L
+        const val BRING_IN_TRIES = 1_200
     }
 }

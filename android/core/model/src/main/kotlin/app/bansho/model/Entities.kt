@@ -69,6 +69,12 @@ sealed interface Element {
 
     /** The area the element covers on the page, used for culling and hit tests. */
     val bounds: Bounds
+
+    /**
+     * Where touching the element takes the reader: a web address, or a page
+     * (see [Links]); null for nowhere.
+     */
+    val link: String?
 }
 
 data class StrokeElement(
@@ -79,6 +85,7 @@ data class StrokeElement(
     val points: StrokePoints,
     override val transform: Affine = Affine.IDENTITY,
     val shape: ShapeKind? = null,
+    override val link: String? = null,
 ) : Element {
     override val bounds: Bounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         // Half the brush width on every side, scaled with the element.
@@ -111,6 +118,7 @@ data class StickerElement(
     val height: Float,
     override val transform: Affine = Affine.IDENTITY,
     val tint: Int = NO_TINT,
+    override val link: String? = null,
 ) : Element {
     override val bounds: Bounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         Bounds(0f, 0f, width, height).transformed(transform)
@@ -156,6 +164,7 @@ data class TextElement(
     val fontSize: Float,
     val color: Int,
     override val transform: Affine = Affine.IDENTITY,
+    override val link: String? = null,
 ) : Element {
     override val bounds: Bounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         Bounds(0f, 0f, width, height).transformed(transform)
@@ -189,6 +198,7 @@ data class ImageElement(
     val width: Float,
     val height: Float,
     override val transform: Affine = Affine.IDENTITY,
+    override val link: String? = null,
 ) : Element {
     override val bounds: Bounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         Bounds(0f, 0f, width, height).transformed(transform)

@@ -105,6 +105,7 @@ import app.bansho.data.NotebookSummary
 import app.bansho.data.PdfImporter
 import app.bansho.model.Folder
 import app.bansho.model.Paper
+import app.bansho.settings.Appearance
 import app.bansho.settings.LibrarySort
 import app.bansho.ui.components.BanshoDialog
 import app.bansho.ui.components.BanshoMenu
@@ -150,6 +151,9 @@ class LibraryCallbacks(
     val deleteFolder: (String) -> Unit,
     val moveFolder: (String, String?) -> Unit,
     val setFolderColour: (String, Int) -> Unit,
+    val setAppearance: (Appearance) -> Unit = {},
+    val chooseLinkedFolder: () -> Unit = {},
+    val unlinkFolder: () -> Unit = {},
     val dismissImportFailure: () -> Unit,
 )
 
@@ -160,6 +164,9 @@ fun LibraryRoute(viewModel: LibraryViewModel, covers: CoverSource, onOpenNoteboo
     val fallbackTitle = stringResource(R.string.untitled)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.importPdf(uri, fallbackTitle)
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.linkFolder(uri)
     }
     LaunchedEffect(viewModel) { viewModel.openNotebook.collect(onOpenNotebook) }
     BackHandler(enabled = state.searching || state.section != LibrarySection.NOTEBOOKS || state.currentFolder != null) {
@@ -188,6 +195,9 @@ fun LibraryRoute(viewModel: LibraryViewModel, covers: CoverSource, onOpenNoteboo
             deleteFolder = viewModel::deleteFolder,
             moveFolder = viewModel::moveFolder,
             setFolderColour = viewModel::setFolderColour,
+            setAppearance = viewModel::setAppearance,
+            chooseLinkedFolder = { folderPicker.launch(null) },
+            unlinkFolder = viewModel::unlinkFolder,
             dismissImportFailure = viewModel::dismissImportFailure,
         )
     }
@@ -302,6 +312,7 @@ private val HeadLightHeight = 300.dp
 private val Sky = Color(0xFF4C8DF6)
 private val Shallows = Color(0xFF3FCFC6)
 private val PaperDot = Color(0xFF9DB5E6)
+private val PaperDotNight = Color(0xFF5E5C57)
 
 /** How many strengths a dot can be drawn at. Each is one stroke of the brush for all its dots. */
 private const val DOT_STEPS = 6
@@ -362,8 +373,12 @@ private fun HeadLight(scrolledBy: () -> Float) {
                 val sky = Pool(Offset(w * 0.54f, -h * 0.08f), w * 0.46f, h * 0.92f)
                 val shallows = Pool(Offset(w * 0.90f, -h * 0.12f), w * 0.34f, h * 0.70f)
                 val paper = Pool(Offset(w * 0.62f, -h * 0.05f), w * 0.62f, h * 0.90f)
-                val skyBrush = sky.brush(Sky, 0.52f)
-                val shallowsBrush = shallows.brush(Shallows, 0.40f)
+                // By night the light is lower and the dotted paper dimmer, so the page is not lit like a lamp.
+                val night = Tone.isDark
+                val skyBrush = sky.brush(Sky, if (night) 0.34f else 0.52f)
+                val shallowsBrush = shallows.brush(Shallows, if (night) 0.24f else 0.40f)
+                val bareDot = if (night) PaperDotNight else PaperDot
+                val litDot = if (night) 0.5f else 0.9f
 
                 val pitch = 13.dp.toPx()
                 val dot = 2.4.dp.toPx()
@@ -389,8 +404,8 @@ private fun HeadLight(scrolledBy: () -> Float) {
                     drawPool(shallows, shallowsBrush)
                     for (step in 0 until DOT_STEPS) {
                         val share = (step + 1f) / DOT_STEPS
-                        val paleInk = PaperDot.copy(alpha = 0.5f * share)
-                        val whiteInk = Color.White.copy(alpha = 0.9f * share)
+                        val paleInk = bareDot.copy(alpha = 0.5f * share)
+                        val whiteInk = Color.White.copy(alpha = litDot * share)
                         drawPoints(pale[step], PointMode.Points, paleInk, dot, StrokeCap.Round)
                         drawPoints(white[step], PointMode.Points, whiteInk, dot, StrokeCap.Round)
                     }
@@ -796,7 +811,31 @@ private fun OptionsMenu(state: LibraryUiState, on: LibraryCallbacks, show: (Libr
                     checked = state.prefs.sort == sort,
                 )
             }
+            SectionLabel(
+                stringResource(R.string.appearance_title),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+            )
+            val looks = listOf(
+                Triple(Appearance.SYSTEM, R.string.appearance_system, BanshoIcons.ThemeSystem),
+                Triple(Appearance.LIGHT, R.string.appearance_light, BanshoIcons.ThemeLight),
+                Triple(Appearance.DARK, R.string.appearance_dark, BanshoIcons.ThemeDark),
+            )
+            for ((look, label, icon) in looks) {
+                BanshoMenuItem(
+                    stringResource(label),
+                    icon = icon,
+                    checked = state.appearance == look,
+                    onClick = {
+                        open = false
+                        on.setAppearance(look)
+                    },
+                )
+            }
             Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Tone.Line))
+            BanshoMenuItem(stringResource(R.string.linked_folder_menu), icon = BanshoIcons.FolderLink, onClick = {
+                open = false
+                show(LibraryDialog.LinkedFolder)
+            })
             BanshoMenuItem(stringResource(R.string.library_licences), icon = BanshoIcons.Licence, onClick = {
                 open = false
                 show(LibraryDialog.Licences)

@@ -2,7 +2,9 @@ package app.bansho.ui.library
 
 import app.bansho.data.NotebookSummary
 import app.bansho.data.PdfImporter
+import app.bansho.data.linked.LinkedFolder
 import app.bansho.model.Folder
+import app.bansho.settings.Appearance
 import app.bansho.settings.LibraryPrefs
 import app.bansho.settings.LibrarySort
 
@@ -26,6 +28,10 @@ data class FolderNode(val folder: Folder, val depth: Int)
 
 data class LibraryUiState(
     val loading: Boolean = true,
+    /** Whether the app is light or dark, as chosen in the library's menu. */
+    val appearance: Appearance = Appearance.SYSTEM,
+    /** The folder the library is copied to, for Claude and other tools, and how it stands. */
+    val linked: LinkedFolder.Status = LinkedFolder.Status(),
     val section: LibrarySection = LibrarySection.NOTEBOOKS,
     /** Folders from the top of the library down to the open one. Empty at the top. */
     val path: List<Folder> = emptyList(),

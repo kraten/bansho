@@ -1,15 +1,22 @@
 package app.bansho.ui
 
+import android.graphics.Color
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +28,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.bansho.AppContainer
+import app.bansho.settings.Appearance
 import app.bansho.ui.editor.EditorRoute
 import app.bansho.ui.editor.EditorViewModel
 import app.bansho.ui.library.LibraryRoute
@@ -34,9 +42,33 @@ import app.bansho.ui.theme.BanshoTheme
  * the job needs. The open notebook's id is the entire navigation state, and it
  * is saved, so the app returns to the same notebook after the system reclaims it.
  */
+/**
+ * The app draws under the system bars, so their icons are set to read on it:
+ * dark icons over the light palette, light ones over the dark.
+ */
+@Composable
+private fun SystemBarsFor(dark: Boolean) {
+    val activity = LocalActivity.current as? ComponentActivity ?: return
+    LaunchedEffect(activity, dark) {
+        val style = if (dark) {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        }
+        activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+}
+
 @Composable
 fun BanshoRoot(container: AppContainer) {
-    BanshoTheme {
+    val appearance by container.settings.appearance.collectAsState(initial = Appearance.SYSTEM)
+    val dark = when (appearance) {
+        Appearance.SYSTEM -> isSystemInDarkTheme()
+        Appearance.LIGHT -> false
+        Appearance.DARK -> true
+    }
+    SystemBarsFor(dark)
+    BanshoTheme(dark = dark) {
         var openNotebook by rememberSaveable { mutableStateOf<String?>(null) }
         val stores: ScreenStores = viewModel()
 

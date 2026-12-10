@@ -14,6 +14,7 @@ import androidx.room.RoomDatabase
  * Versions:
  * 1. Folders, notebooks, pages, elements, blobs.
  * 2. Folders get a colour of their own (`folders.colour`, -1 for the one their id picks).
+ * 3. Anything on a page can lead somewhere (`elements.link`: a web address or a page).
  */
 @Database(
     entities = [
@@ -23,9 +24,9 @@ import androidx.room.RoomDatabase
         ElementRow::class,
         BlobRow::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class BanshoDatabase : RoomDatabase() {
     abstract fun folders(): FolderDao
@@ -33,6 +34,7 @@ abstract class BanshoDatabase : RoomDatabase() {
     abstract fun pages(): PageDao
     abstract fun elements(): ElementDao
     abstract fun blobs(): BlobDao
+    abstract fun linked(): LinkedDao
 
     companion object {
         const val FILE_NAME = "bansho.db"

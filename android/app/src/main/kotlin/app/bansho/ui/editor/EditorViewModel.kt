@@ -15,11 +15,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.bansho.AppContainer
 import app.bansho.data.PictureImporter
+import app.bansho.data.web.WebPreviews
 import app.bansho.editor.EditorSession
 import app.bansho.editor.ToolState
 import app.bansho.export.PdfExporter
 import app.bansho.ink.PageEntry
 import app.bansho.ink.SelectionInfo
+import app.bansho.model.Links
+import app.bansho.model.WebElement
+import app.bansho.model.WebKind
 import app.bansho.settings.PageFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,6 +79,21 @@ internal class EditorViewModel(
     var locked by mutableStateOf(false)
         private set
 
+    /**
+     * True while everything but the pages is put away, so the page has the
+     * screen to itself. A tap beside the pages puts the controls away; any
+     * tap brings them back.
+     */
+    var focused by mutableStateOf(false)
+
+    fun canvasTapped(onPage: Boolean) {
+        if (focused) {
+            focused = false
+        } else if (!onPage) {
+            focused = true
+        }
+    }
+
     /** True while words are being typed on the page. */
     var typing by mutableStateOf(false)
 
@@ -106,6 +125,15 @@ internal class EditorViewModel(
             session.open()
             title = session.notebook?.title.orEmpty()
             container.data.library.markOpened(notebookId)
+        }
+        // What arrives through a linked folder (Claude's drawing, say) shows on the open page.
+        viewModelScope.launch {
+            container.linkedFolder.incoming.collect { incoming ->
+                if (notebookId !in incoming.notebooks) return@collect
+                session.bringIn(incoming.pages, pageListChanged = notebookId in incoming.pageLists) {
+                    typing || selection != null
+                }
+            }
         }
     }
 
@@ -141,6 +169,37 @@ internal class EditorViewModel(
 
     fun dismissPictureFailure() {
         pictureFailure = null
+    }
+
+    /** True while the preview of a web address being added is fetched. */
+    var fetchingPreview by mutableStateOf(false)
+        private set
+
+    /** The video playing over the page, or null. */
+    var playing by mutableStateOf<WebElement?>(null)
+
+    /**
+     * Makes what a web address shows on the page. Without a preview nothing
+     * goes online: the link is the address itself. With one, the page (or for
+     * YouTube, the video's own description) is fetched once, now, and its
+     * picture kept with the notebook.
+     */
+    fun addWeb(url: String, preview: Boolean, place: (WebPreviews.Preview, Bitmap?) -> Unit) {
+        if (!preview && Links.youTubeId(url) == null) {
+            place(WebPreviews.Preview(WebKind.LINK, url, "", "", Links.site(url), null), null)
+            return
+        }
+        if (fetchingPreview) return
+        fetchingPreview = true
+        viewModelScope.launch {
+            try {
+                val found = container.data.webPreviews.preview(url)
+                val bitmap = found.image?.let { withContext(Dispatchers.IO) { container.pictures.bitmap(it) } }
+                place(found, bitmap)
+            } finally {
+                fetchingPreview = false
+            }
+        }
     }
 
     fun updateTools(change: (ToolState) -> ToolState) {

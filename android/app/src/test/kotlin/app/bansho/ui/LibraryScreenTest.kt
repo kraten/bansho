@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import app.bansho.data.linked.LinkedFolder
 import app.bansho.model.Folder
 import app.bansho.model.Paper
 import app.bansho.model.PaperTemplate
@@ -77,11 +78,14 @@ class LibraryScreenTest {
         deleteFolder = { log += "deleteFolder:$it" },
         moveFolder = { id, parent -> log += "moveFolder:$id:$parent" },
         setFolderColour = { id, colour -> log += "folderColour:$id:$colour" },
+        setAppearance = { log += "appearance:$it" },
+        chooseLinkedFolder = { log += "chooseLinkedFolder" },
+        unlinkFolder = { log += "unlinkFolder" },
         dismissImportFailure = { log += "dismissImport" },
     )
 
-    private fun show(state: LibraryUiState) {
-        compose.setContent { BanshoTheme { LibraryScreen(state, Fixtures.covers, callbacks()) } }
+    private fun show(state: LibraryUiState, dark: Boolean = false) {
+        compose.setContent { BanshoTheme(dark = dark) { LibraryScreen(state, Fixtures.covers, callbacks()) } }
     }
 
     private fun capture(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
@@ -423,6 +427,61 @@ class LibraryScreenTest {
         captureScreen("library-licences")
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Open-source licences").assertDoesNotExist()
+    }
+
+    @Test
+    fun theLibraryByNight() {
+        show(Fixtures.populated, dark = true)
+        compose.onNodeWithText("Organic Chemistry").assertIsDisplayed()
+        capture("library-dark")
+        compose.onNodeWithContentDescription("Options for folder Semester 2").performClick()
+        captureScreen("library-dark-folder-menu")
+    }
+
+    @Test
+    fun theLinkedFolderIsExplainedBeforeOneIsChosen() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Linked folder").performClick()
+        compose.onNodeWithText("Link a folder").assertIsDisplayed()
+        captureScreen("library-linked-folder-new")
+        compose.onNodeWithText("Choose folder").performClick()
+        assertThat(log).containsExactly("chooseLinkedFolder")
+    }
+
+    @Test
+    fun aLinkedFolderShowsHowItStands() {
+        show(Fixtures.populated.copy(linked = LinkedFolder.Status(folderName = "Bansho", lastSync = 1L)))
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Linked folder").performClick()
+        compose.onNodeWithText("Up to date").assertIsDisplayed()
+        captureScreen("library-linked-folder")
+        compose.onNodeWithText("Stop linking").performClick()
+        assertThat(log).containsExactly("unlinkFolder")
+    }
+
+    @Test
+    fun aFolderThatCannotBeReachedSaysSo() {
+        show(
+            Fixtures.populated.copy(linked = LinkedFolder.Status(folderName = "Bansho", problem = LinkedFolder.Problem.NO_ACCESS)),
+            dark = true,
+        )
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Linked folder").performClick()
+        compose.onNodeWithText("Bansho can no longer write here. Choose the folder again.").assertIsDisplayed()
+        captureScreen("library-linked-folder-problem-dark")
+        compose.onNodeWithText("Change folder").performClick()
+        assertThat(log).containsExactly("chooseLinkedFolder")
+    }
+
+    @Test
+    fun theAppearanceIsChosenFromTheLibraryMenu() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Match the system").assertIsSelected()
+        captureScreen("library-appearance-menu")
+        compose.onNodeWithText("Dark").performClick()
+        assertThat(log).containsExactly("appearance:DARK")
     }
 
     @Test

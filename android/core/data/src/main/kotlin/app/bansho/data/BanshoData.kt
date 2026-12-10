@@ -2,6 +2,8 @@ package app.bansho.data
 
 import android.content.Context
 import app.bansho.data.db.BanshoDatabase
+import app.bansho.data.linked.FolderSync
+import app.bansho.data.web.WebPreviews
 import java.io.File
 
 /**
@@ -20,6 +22,8 @@ class BanshoData(
     val documents = DocumentRepository(database, stamps)
     val pdfImporter = PdfImporter(context.applicationContext, database, stamps, blobs)
     val pictureImporter = PictureImporter(context.applicationContext, database, stamps, blobs)
+    val folderSync = FolderSync(database, stamps, blobs)
+    val webPreviews = WebPreviews(database, blobs)
 
     companion object {
         /** Also named in the backup rules: keep the two in step. */

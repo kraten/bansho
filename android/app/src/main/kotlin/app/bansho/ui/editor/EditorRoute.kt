@@ -1,6 +1,10 @@
 package app.bansho.ui.editor
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.os.StrictMode
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,14 +24,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import app.bansho.R
 import app.bansho.editor.EditorSession
+import app.bansho.editor.restyled
 import app.bansho.ink.InkCanvasView
 import app.bansho.ink.PdfPageCache
 import app.bansho.ink.SelectionInfo
+import app.bansho.model.Links
 import app.bansho.model.StickerElement
+import app.bansho.model.WebElement
 import app.bansho.stickers.StickerShelf
 import app.bansho.ui.editor.tray.TrayReach
+import app.bansho.ui.theme.Tone
 import kotlinx.coroutines.launch
 
 /** Connects the editor screen to its view model and to the real writing surface. */
@@ -76,6 +85,9 @@ internal fun EditorRoute(
         pageFlow = viewModel.pageFlow,
         typing = viewModel.typing,
         pictureFailure = viewModel.pictureFailure,
+        focused = viewModel.focused,
+        fetchingPreview = viewModel.fetchingPreview,
+        playing = viewModel.playing,
     )
     val callbacks = remember(viewModel) {
         EditorCallbacks(
@@ -113,6 +125,8 @@ internal fun EditorRoute(
             duplicateSelection = { canvasView?.duplicateSelection() },
             recolorSelection = { argb -> canvasView?.recolorSelection(argb) },
             clearSelection = { canvasView?.clearSelection() },
+            arrangeSelection = { move -> canvasView?.arrangeSelection(move) },
+            restyleSelection = { edit -> canvasView?.restyleSelection { it.restyled(edit) } },
             clearPage = session::clearPage,
             placeSticker = { key, tint ->
                 // The drawing is read off the main thread; it is nearly always in hand already,
@@ -130,12 +144,24 @@ internal fun EditorRoute(
                 picturePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
             dismissPictureFailure = viewModel::dismissPictureFailure,
+            addWeb = { url, preview ->
+                viewModel.addWeb(url, preview) { found, bitmap ->
+                    canvasView?.placeWeb(found.kind, found.url, found.title, found.description, found.site, found.image, bitmap)
+                }
+            },
+            addTable = { rows, columns -> canvasView?.placeTable(rows, columns) },
+            linkSelection = { link -> canvasView?.linkSelection(link) },
+            editTable = { change -> canvasView?.editTable(change) },
+            openLink = { link -> followLink(context, link, session, canvasView) },
+            closeVideo = { viewModel.playing = null },
         )
     }
 
     // Back first ends typing, then lets go of a selection, then leaves the notebook.
     BackHandler(enabled = viewModel.selection != null) { canvasView?.clearSelection() }
     BackHandler(enabled = viewModel.typing) { canvasView?.commitText() }
+    // With the controls put away, back brings them out again before anything else.
+    BackHandler(enabled = viewModel.focused) { viewModel.focused = false }
 
     val canvasLabel = stringResource(R.string.editor_canvas)
     EditorScreen(state, callbacks, thumbnails = viewModel, stickers = stickers) { modifier ->
@@ -167,13 +193,23 @@ internal fun EditorRoute(
                             override fun onTextEditing(editing: Boolean) {
                                 viewModel.typing = editing
                             }
+
+                            override fun onTap(onPage: Boolean) = viewModel.canvasTapped(onPage)
+
+                            override fun onOpenLink(link: String) = callbacks.openLink(link)
+
+                            override fun onPlayVideo(card: WebElement) {
+                                viewModel.playing = card
+                            }
                         }
                         canvasView = view
                     }
                 },
                 update = { view ->
+                    view.darkChrome = Tone.isDark
                     view.pageFlow = viewModel.pageFlow
                     view.locked = viewModel.locked
+                    view.focused = viewModel.focused
                     view.tools = viewModel.tools
                     view.bottomReserve = trayReach
                     view.topReserve = barReach
@@ -181,6 +217,30 @@ internal fun EditorRoute(
                 onRelease = { canvasView = null },
             )
         }
+    }
+}
+
+/**
+ * Goes where a link leads: a page of this notebook is scrolled to; a web
+ * address opens in the browser. A page that has since been deleted is said so.
+ */
+private fun followLink(context: Context, link: String, session: EditorSession, canvas: InkCanvasView?) {
+    val page = Links.pageOf(link)
+    if (page != null) {
+        val index = session.pages.indexOfFirst { it.id == page }
+        if (index >= 0) {
+            canvas?.scrollToPage(index)
+        } else {
+            Toast.makeText(context, R.string.link_gone, Toast.LENGTH_SHORT).show()
+        }
+        return
+    }
+    if (!Links.isWeb(link)) return
+    val intent = Intent(Intent.ACTION_VIEW, link.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+    try {
+        context.startActivity(intent)
+    } catch (none: ActivityNotFoundException) {
+        Toast.makeText(context, link, Toast.LENGTH_SHORT).show()
     }
 }
 

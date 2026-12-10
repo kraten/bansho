@@ -79,6 +79,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 private val PanelMargin = 22.dp
+private val PreviewPaper = Color(0xFFFFFFFF)
+private val PreviewDots = Color(0xFFDADCE2)
 private val PanelLabel = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
 private val PanelValue = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
 
@@ -134,30 +136,48 @@ internal fun ToolPanel(
             ) {
                 PanelHeader(tool.label(), onDismiss)
                 when (tool) {
-                    Tool.PEN, Tool.BALLPOINT, Tool.HIGHLIGHTER, Tool.SHAPE, Tool.TEXT -> {
+                    Tool.PEN, Tool.BALLPOINT, Tool.HIGHLIGHTER, Tool.SHAPE, Tool.TEXT, Tool.ARROW -> {
                         val preset = tools.preset(tool) ?: return@Column
-                        Preview { drawSample(tool, tools, preset) }
+                        Preview { if (tool.drawsVectors) drawVectorSample(tool, tools) else drawSample(tool, tools, preset) }
                         if (tool == Tool.SHAPE) {
                             ShapeCards(tools.shapeKind) { kind -> setTools { it.copy(shapeKind = kind) } }
                         }
-                        Thickness(
-                            label = stringResource(if (tool == Tool.TEXT) R.string.panel_text_size else R.string.panel_thickness),
-                            whole = tool == Tool.TEXT,
-                            value = preset.size,
-                            range = tool.sizeRange(),
-                            onChange = { size ->
-                                setTools { it.withPreset(tool, preset.withSizeAt(preset.sizeIndex, size)) }
-                            },
-                        )
+                        if (tool == Tool.ARROW) {
+                            Text(stringResource(R.string.panel_arrow_type), style = PanelLabel, color = Tone.Body)
+                            ArrowTypeTiles(tools.arrowType) { type -> setTools { it.copy(arrowType = type) } }
+                        }
+                        // Shapes and arrows come in three widths, chosen with the rest of their look.
+                        if (!tool.drawsVectors) {
+                            Thickness(
+                                label = stringResource(if (tool == Tool.TEXT) R.string.panel_text_size else R.string.panel_thickness),
+                                whole = tool == Tool.TEXT,
+                                value = preset.size,
+                                range = tool.sizeRange(),
+                                onChange = { size ->
+                                    setTools { it.withPreset(tool, preset.withSizeAt(preset.sizeIndex, size)) }
+                                },
+                            )
+                        }
                         PanelRule()
                         Colours(
+                            label = stringResource(if (tool.drawsVectors) R.string.panel_stroke else R.string.panel_colour),
                             preset = preset,
                             palette = if (tool == Tool.HIGHLIGHTER) Defaults.HIGHLIGHT_PALETTE else Defaults.PALETTE,
                             onPick = { index -> setTools { it.withPreset(tool, preset.copy(colorIndex = index)) } },
                             onSwap = { argb ->
                                 setTools { it.withPreset(tool, preset.withColorAt(preset.colorIndex, argb)) }
                             },
+                            // A shape's look comes first; the whole palette waits at the end of its card.
+                            withPalette = !tool.drawsVectors,
                         )
+                        if (tool.drawsVectors) {
+                            PanelRule()
+                            VectorOptions(tool, tools, setTools)
+                            PanelRule()
+                            SwapPalette(preset, Defaults.PALETTE) { argb ->
+                                setTools { it.withPreset(tool, preset.withColorAt(preset.colorIndex, argb)) }
+                            }
+                        }
                     }
                     Tool.ERASER -> {
                         Preview { drawEraserSample(tools) }
@@ -228,17 +248,28 @@ private fun PanelHeader(title: String, onClose: () -> Unit) {
     }
 }
 
-/** A window onto dotted paper, in which the tool shows what it will do. */
+/**
+ * A window onto dotted paper, in which the tool shows what it will do. It is
+ * white paper by night too: inks are chosen for paper, and a black line on the
+ * dark card would not be seen.
+ */
 @Composable
 private fun Preview(draw: DrawScope.() -> Unit) {
-    Canvas(Modifier.fillMaxWidth().height(80.dp).clip(Corners.Control).background(Tone.Surface)) {
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(80.dp)
+            .clip(Corners.Control)
+            .background(PreviewPaper)
+            .border(1.dp, Tone.Line, Corners.Control),
+    ) {
         val pitch = 22.dp.toPx()
         val dot = 1.1.dp.toPx()
         var y = pitch / 2f
         while (y < size.height) {
             var x = pitch / 2f
             while (x < size.width) {
-                drawCircle(Tone.Line, dot, Offset(x, y))
+                drawCircle(PreviewDots, dot, Offset(x, y))
                 x += pitch
             }
             y += pitch
@@ -257,10 +288,6 @@ private fun DrawScope.drawSample(tool: Tool, tools: ToolState, preset: InkPreset
         return
     }
     val weight = (preset.size * POINT_IN_DP).dp.toPx()
-    if (tool == Tool.SHAPE) {
-        drawShapeSample(tools.shapeKind, color, weight)
-        return
-    }
     val left = size.width * 0.2f
     val right = size.width * 0.8f
     val mid = size.height / 2f
@@ -306,38 +333,6 @@ private fun DrawScope.drawTextSample(color: Color, size: Float) {
 
 /** What the text tool's card writes to show its size and colour. */
 private const val TextSample = "Aa Bb Cc"
-
-private fun DrawScope.drawShapeSample(kind: ShapeKind, color: Color, weight: Float) {
-    val box = Size(size.height * 1.1f, size.height * 0.58f)
-    val origin = Offset((size.width - box.width) / 2f, (size.height - box.height) / 2f)
-    val stroke = Stroke(weight, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val start = Offset(origin.x, origin.y + box.height)
-    val end = Offset(origin.x + box.width, origin.y)
-    when (kind) {
-        ShapeKind.LINE -> drawLine(color, start, end, weight, StrokeCap.Round)
-        ShapeKind.ARROW -> {
-            drawLine(color, start, end, weight, StrokeCap.Round)
-            val reach = 13.dp.toPx()
-            val head = Path().apply {
-                moveTo(end.x - reach, end.y)
-                lineTo(end.x, end.y)
-                lineTo(end.x, end.y + reach)
-            }
-            drawPath(head, color, style = stroke)
-        }
-        ShapeKind.RECTANGLE -> drawRect(color, origin, box, style = stroke)
-        ShapeKind.ELLIPSE -> drawOval(color, origin, box, style = stroke)
-        ShapeKind.TRIANGLE -> {
-            val path = Path().apply {
-                moveTo(origin.x + box.width / 2f, origin.y)
-                lineTo(origin.x + box.width, origin.y + box.height)
-                lineTo(origin.x, origin.y + box.height)
-                close()
-            }
-            drawPath(path, color, style = stroke)
-        }
-    }
-}
 
 private fun DrawScope.drawEraserSample(tools: ToolState) {
     val radius = (tools.eraserRadius * POINT_IN_DP).dp.toPx()
@@ -431,35 +426,17 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
     }
 }
 
-/** The shapes, as cards to choose from. The one in hand is outlined and tinted. */
+/** The shapes, as tiles to choose from, like every other choice of a shape's look. */
 @Composable
 private fun ShapeCards(picked: ShapeKind, onPick: (ShapeKind) -> Unit) {
-    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (kind in ShapeKind.entries) {
-            val chosen = kind == picked
-            val name = kind.label()
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .background(if (chosen) Tone.AccentSoft else Tone.Surface, Corners.Control)
-                    .border(if (chosen) 2.dp else 1.dp, if (chosen) Tone.Accent else Tone.Line, Corners.Control)
-                    .clip(Corners.Control)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.RadioButton,
-                    ) { onPick(kind) }
-                    .semantics {
-                        contentDescription = name
-                        selected = chosen
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(Modifier.size(22.dp)) { shapeGlyph(kind, if (chosen) Tone.Accent else Tone.Body) }
-            }
-        }
-    }
+    Tiles(
+        options = ShapeKind.entries,
+        picked = picked,
+        label = { it.label() },
+        glyph = { kind, color -> shapeGlyph(kind, color) },
+        tileWidth = 42.dp,
+        onPick = onPick,
+    )
 }
 
 /**
@@ -467,9 +444,16 @@ private fun ShapeCards(picked: ShapeKind, onPick: (ShapeKind) -> Unit) {
  * there swaps the colour in use for another.
  */
 @Composable
-private fun Colours(preset: InkPreset, palette: List<Int>, onPick: (Int) -> Unit, onSwap: (Int) -> Unit) {
+private fun Colours(
+    label: String,
+    preset: InkPreset,
+    palette: List<Int>,
+    onPick: (Int) -> Unit,
+    onSwap: (Int) -> Unit,
+    withPalette: Boolean = true,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.panel_colour), style = PanelLabel, color = Tone.Body)
+        Text(label, style = PanelLabel, color = Tone.Body)
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             preset.colors.withIndex().chunked(PANEL_COLUMNS).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -485,6 +469,14 @@ private fun Colours(preset: InkPreset, palette: List<Int>, onPick: (Int) -> Unit
                 }
             }
         }
+        if (withPalette) SwapPalette(preset, palette, onSwap)
+    }
+}
+
+/** The whole palette, a tap on which swaps the colour in use for another. */
+@Composable
+private fun SwapPalette(preset: InkPreset, palette: List<Int>, onSwap: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             stringResource(R.string.panel_swap),
             style = PanelValue,

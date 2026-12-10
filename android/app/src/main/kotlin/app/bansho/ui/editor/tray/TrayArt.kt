@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.withTranslation
 import app.bansho.model.PaperTemplate
+import app.bansho.ui.theme.Tone
 import kotlin.math.abs
 
 private fun pathOf(data: String): Path = PathParser().parsePathString(data).toPath()
@@ -116,9 +118,22 @@ internal fun PencilArt(ink: Color, modifier: Modifier = Modifier) {
             drawPath(Pencil.cone, Color(0xFFF1F1F1))
             drawPath(Pencil.cone, Pencil.coneShade)
             drawPath(Pencil.lead, ink)
+            nightEdge(Pencil.outline, ink)
         }
     }
 }
+
+/**
+ * On the dark tray a pen holding dark ink would sink into it: by night its
+ * barrel gets a faint light edge, as a lamp catches the edge of a dark pen.
+ */
+private fun DrawScope.nightEdge(outline: Path, ink: Color) {
+    if (!Tone.isDark || ink.luminance() > DARK_INK) return
+    drawPath(outline, Color.White.copy(alpha = 0.3f), style = Stroke(1f))
+}
+
+/** Inks darker than this need the night edge to be seen on the dark tray. */
+private const val DARK_INK = 0.25f
 
 // ---- Ballpoint ------------------------------------------------------------------------
 
@@ -159,6 +174,7 @@ internal fun BallpointArt(ink: Color, modifier: Modifier = Modifier) {
             drawPath(Ballpoint.cone, Ballpoint.coneShade)
             drawPath(Ballpoint.point, Color(0xFFB4B5BB))
             drawCircle(ink, radius = 1.15f, center = Offset(17.5f, 4.45f))
+            nightEdge(Ballpoint.outline, ink)
         }
     }
 }
@@ -567,6 +583,54 @@ internal fun PictureArt(lift: Float, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/**
+ * A web card cut from its sheet: a dark screen with a play mark on it and two
+ * lines of words beneath, leaning the other way from the print beside it.
+ * It stands for what can be added from the web, and for tables.
+ */
+@Composable
+internal fun EmbedArt(lift: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val unit = 1.dp.toPx()
+        translate(31f * unit, size.height / 2f + (22f - 12f * lift) * unit) {
+            rotate(6f - 3f * lift, pivot = Offset.Zero) {
+                scale(unit, unit, pivot = Offset.Zero) { webCard() }
+            }
+        }
+    }
+}
+
+private fun DrawScope.webCard() {
+    val width = 52f
+    val height = 50f
+    translate(-width / 2f, -height / 2f) {
+        val card = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, width, height), CornerRadius(5f))) }
+        castShadow(card, Shade.copy(alpha = 0.18f), deviation = 2.5f, dy = 1.5f)
+        drawPath(card, Color.White)
+        drawPath(card, PrintEdge, style = Stroke(1f))
+        val screen = Rect(4f, 4f, width - 4f, 31f)
+        drawRoundRect(EmbedScreen, topLeft = screen.topLeft, size = screen.size, cornerRadius = CornerRadius(3f))
+        // The play mark, its weight a little right of the screen's middle, as such a triangle sits.
+        val cx = screen.center.x
+        val cy = screen.center.y
+        drawCircle(EmbedPlay, radius = 7.5f, center = Offset(cx, cy))
+        val play = Path().apply {
+            moveTo(cx - 2.4f, cy - 3.6f)
+            lineTo(cx + 4f, cy)
+            lineTo(cx - 2.4f, cy + 3.6f)
+            close()
+        }
+        drawPath(play, Color.White)
+        drawRoundRect(EmbedWords, topLeft = Offset(5f, 36f), size = Size(30f, 3.4f), cornerRadius = CornerRadius(1.7f))
+        drawRoundRect(EmbedWordsQuiet, topLeft = Offset(5f, 42f), size = Size(20f, 3f), cornerRadius = CornerRadius(1.5f))
+    }
+}
+
+private val EmbedScreen = Color(0xFF2E2B28)
+private val EmbedPlay = Color(0xFFE0453A)
+private val EmbedWords = Color(0xFF3F424A)
+private val EmbedWordsQuiet = Color(0xFFB9BCC4)
 
 private fun DrawScope.print() {
     val width = 50f

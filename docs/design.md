@@ -8,8 +8,10 @@ packs, which come from an MIT-licensed open-source project and are credited in
 
 ## Colour
 
-All interface colours live in `Tone` (`ui/theme/Theme.kt`). There is no second
-palette.
+All interface colours live in `Tone` (`ui/theme/Theme.kt`), which reads from
+the palette in force: `LightTones` or `DarkTones`. `BanshoTheme` puts one in
+force before anything reads a colour, so every screen follows a change without
+knowing about it. The library's menu offers Match the system, Light and Dark.
 
 - **Surface.** White: the library, cards, bars, sheets, menus.
 - **Canvas.** One quiet grey behind the pages in the editor.
@@ -23,6 +25,14 @@ palette.
 
 Colours on pens, papers, notebook marks and folders are the user's content,
 not the interface.
+
+**The dark palette** is the same paper by lamplight: a warm charcoal rather
+than the usual blue slate, warm off-white ink, and the blue lifted until it
+reads on the dark (with dark text on it). Pages keep their own paper, so a white
+page stays white; only the wall behind it, the bars and the tray go dark. The
+tray has its own dark set, and a pen holding dark ink gets a faint light edge
+on it so it does not sink in. The light at the head of the library is lower by
+night. The window and the splash take the dark surface when the system is dark.
 
 ## Shape
 
@@ -174,6 +184,46 @@ consistent.
   when it is pointed at, and touching one picks the tool up with that shape,
   which then stays raised in front of the other two. The line and the arrow
   are in the tool's options.
+- **Shapes and arrows look like a whiteboard's**, by the owner's wish
+  (Excalidraw's, which they pointed at). A shape or a line is not ink but a
+  drawing kept as what it is: sketched by hand with a seeded wobble, so it
+  looks the same every time, in one of three sloppinesses (ruled, steady,
+  loose). The shape tool's card offers what Excalidraw offers: the stroke
+  colour, a background (none or five light washes) and how it is filled
+  (hachure, cross-hatch or solid), three stroke widths, solid, dashed or
+  dotted, the sloppiness, sharp or round edges, and opacity, each choice a
+  small drawing of itself on a tile. The card's preview is the real thing,
+  drawn on white paper in both themes, since inks are chosen for paper.
+- **Lines and arrows** are picked from the Lines row at the top of the arrows
+  card: straight, curved or elbowed. Picking one takes up the arrow tool, and
+  the arrow in the tray stays raised while it is in hand. Its card adds the
+  arrowheads at each end (none, arrow, triangle, dot, bar). A curved arrow
+  comes out gently bowed. Selected on its own, a line shows round handles at
+  its ends and its middle: the ends stretch it, the middle bends it (or moves
+  an elbow's turn), and its heads keep their size however far it goes. A
+  shape selected on its own gets a box that hugs it, turned with it, whose
+  corner stretches it to any width and height.
+- **The selection bar** names each action with an icon before its word:
+  Style, Colour, Arrange, Duplicate, Delete, Done. Style appears when shapes
+  or lines are selected and opens their whole look to change in place, the
+  same options as their tools: another kind of shape in the same box, or
+  another kind of line between the same ends (a line turned curved bows
+  gently; turned straight or elbowed, it drops its bends), the arrowheads, the
+  stroke colour, background and fill, width, line style, sloppiness, edges
+  and opacity. Each change is one undo step. What the selected ones do not
+  share shows with nothing picked.
+- **Layers**, by the owner's wish: the selection bar's Arrange brings a
+  selection to the front, forward, backward or to the back. Forward and
+  backward step past the next thing the selection overlaps, so on a page of
+  many strokes every step can be seen. A selection at rest is drawn in its
+  place in the stack, so the change shows at once; it is lifted over
+  everything only while it is dragged. Highlighter ink still lies beneath all
+  other ink, wherever it stands.
+- **The page alone**, by the owner's wish: a tap beside the pages puts every
+  control away (the bars rise out of sight, the tray sinks), and any tap brings
+  them back. While they are away a finger only moves the page, so its tap is
+  always free to bring them back; the pen still writes, and back brings them
+  back first.
 - The options used most slide out from behind the tray's upper edge. They are
   part of the page, not a popup, so writing is never blocked by them.
 - A button at the end of that strip opens the tool's settings card: a picture
@@ -217,8 +267,8 @@ the app under that licence (see `THIRD_PARTY_NOTICES.md`). A sticker is drawn fr
 lines and curves, never from pixels, so it stays sharp at any zoom and in an
 exported PDF.
 
-- A sticker is not ink. The eraser passes over it. It is moved, sized, copied
-  and removed through a selection: draw the lasso round its middle, or tap it
+- A sticker is not ink. The eraser passes over it. It is moved, sized, turned,
+  copied and removed through a selection: draw the lasso round its middle, or tap it
   with the lasso.
 - An arrow is line art of one colour, so it takes a colour: the one chosen in
   the panel when it is placed, and any other later, from the selection's

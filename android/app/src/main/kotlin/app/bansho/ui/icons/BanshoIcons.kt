@@ -343,6 +343,266 @@ object BanshoIcons {
         }
     }
 
+    /** Two links of a chain: where something leads. */
+    val Link = icon("Link") {
+        line {
+            moveTo(10.6f, 13.4f)
+            arcTo(3.6f, 3.6f, 0f, false, false, 15.7f, 13.4f)
+            lineTo(18.6f, 10.5f)
+            arcTo(3.6f, 3.6f, 0f, false, false, 13.5f, 5.4f)
+            lineTo(12.2f, 6.7f)
+            moveTo(13.4f, 10.6f)
+            arcTo(3.6f, 3.6f, 0f, false, false, 8.3f, 10.6f)
+            lineTo(5.4f, 13.5f)
+            arcTo(3.6f, 3.6f, 0f, false, false, 10.5f, 18.6f)
+            lineTo(11.8f, 17.3f)
+        }
+    }
+
+    /** A chain come apart: no longer leading anywhere. */
+    val Unlink = icon("Unlink") {
+        line {
+            moveTo(15.7f, 13.4f)
+            lineTo(18.6f, 10.5f)
+            arcTo(3.6f, 3.6f, 0f, false, false, 13.5f, 5.4f)
+            lineTo(12.2f, 6.7f)
+            moveTo(8.3f, 10.6f)
+            lineTo(5.4f, 13.5f)
+            arcTo(3.6f, 3.6f, 0f, false, false, 10.5f, 18.6f)
+            lineTo(11.8f, 17.3f)
+        }
+        line {
+            moveTo(8f, 3.5f)
+            verticalLineTo(5.5f)
+            moveTo(3.5f, 8f)
+            horizontalLineTo(5.5f)
+            moveTo(16f, 20.5f)
+            verticalLineTo(18.5f)
+            moveTo(20.5f, 16f)
+            horizontalLineTo(18.5f)
+        }
+    }
+
+    /** One sheet with two lines on it: a page. */
+    val Page = icon("Page") {
+        line { roundRect(5.5f, 3.5f, 18.5f, 20.5f, 2f) }
+        line {
+            moveTo(9f, 9f)
+            horizontalLineTo(15f)
+            moveTo(9f, 13f)
+            horizontalLineTo(13f)
+        }
+    }
+
+    /** A box with an arrow leaving it at the corner: open somewhere else. */
+    val Outside = icon("Outside") {
+        line {
+            moveTo(10.5f, 5.5f)
+            horizontalLineTo(6.5f)
+            arcTo(2f, 2f, 0f, false, false, 4.5f, 7.5f)
+            verticalLineTo(17.5f)
+            arcTo(2f, 2f, 0f, false, false, 6.5f, 19.5f)
+            horizontalLineTo(16.5f)
+            arcTo(2f, 2f, 0f, false, false, 18.5f, 17.5f)
+            verticalLineTo(13.5f)
+        }
+        line {
+            moveTo(14f, 4.5f)
+            horizontalLineTo(19.5f)
+            verticalLineTo(10f)
+            moveTo(19.5f, 4.5f)
+            lineTo(11.5f, 12.5f)
+        }
+    }
+
+    /** A table: a frame of rows and columns. */
+    val Table = icon("Table") {
+        line { roundRect(3.5f, 4.5f, 20.5f, 19.5f, 2f) }
+        line {
+            moveTo(3.5f, 9.5f)
+            horizontalLineTo(20.5f)
+            moveTo(3.5f, 14.5f)
+            horizontalLineTo(20.5f)
+            moveTo(10f, 9.5f)
+            verticalLineTo(19.5f)
+        }
+    }
+
+    /** A table with a row more coming beneath it. */
+    val RowAdd = icon("RowAdd") {
+        line { roundRect(3.5f, 3.5f, 20.5f, 13.5f, 2f) }
+        line {
+            moveTo(3.5f, 8.5f)
+            horizontalLineTo(20.5f)
+            moveTo(12f, 3.5f)
+            verticalLineTo(13.5f)
+            moveTo(12f, 16.5f)
+            verticalLineTo(21.5f)
+            moveTo(9.5f, 19f)
+            horizontalLineTo(14.5f)
+        }
+    }
+
+    /** A table with its last row going. */
+    val RowRemove = icon("RowRemove") {
+        line { roundRect(3.5f, 3.5f, 20.5f, 13.5f, 2f) }
+        line {
+            moveTo(3.5f, 8.5f)
+            horizontalLineTo(20.5f)
+            moveTo(12f, 3.5f)
+            verticalLineTo(13.5f)
+            moveTo(9.5f, 19f)
+            horizontalLineTo(14.5f)
+        }
+    }
+
+    /** A table with a column more coming beside it. */
+    val ColumnAdd = icon("ColumnAdd") {
+        line { roundRect(2.5f, 3.5f, 13.5f, 20.5f, 2f) }
+        line {
+            moveTo(8f, 3.5f)
+            verticalLineTo(20.5f)
+            moveTo(2.5f, 12f)
+            horizontalLineTo(13.5f)
+            moveTo(19f, 9.5f)
+            verticalLineTo(14.5f)
+            moveTo(16.5f, 12f)
+            horizontalLineTo(21.5f)
+        }
+    }
+
+    /** A table with its last column going. */
+    val ColumnRemove = icon("ColumnRemove") {
+        line { roundRect(2.5f, 3.5f, 13.5f, 20.5f, 2f) }
+        line {
+            moveTo(8f, 3.5f)
+            verticalLineTo(20.5f)
+            moveTo(2.5f, 12f)
+            horizontalLineTo(13.5f)
+            moveTo(16.5f, 12f)
+            horizontalLineTo(21.5f)
+        }
+    }
+
+    /** A table whose top row is filled in: a row of headings. */
+    val Heading = icon("Heading") {
+        solid {
+            moveTo(3.5f, 10f)
+            verticalLineTo(6.5f)
+            arcTo(2f, 2f, 0f, false, true, 5.5f, 4.5f)
+            horizontalLineTo(18.5f)
+            arcTo(2f, 2f, 0f, false, true, 20.5f, 6.5f)
+            verticalLineTo(10f)
+            close()
+        }
+        line { roundRect(3.5f, 4.5f, 20.5f, 19.5f, 2f) }
+        line {
+            moveTo(3.5f, 14.75f)
+            horizontalLineTo(20.5f)
+            moveTo(12f, 10f)
+            verticalLineTo(19.5f)
+        }
+    }
+
+    /** A drop of ink: the colour of what is chosen. */
+    val Colour = icon("Colour") {
+        line {
+            moveTo(12f, 3.5f)
+            curveTo(12f, 3.5f, 5.5f, 10.2f, 5.5f, 14.5f)
+            arcTo(6.5f, 6.5f, 0f, false, false, 18.5f, 14.5f)
+            curveTo(18.5f, 10.2f, 12f, 3.5f, 12f, 3.5f)
+            close()
+        }
+    }
+
+    // ---- Arranging: a solid square is what is selected, outlined ones the rest. Where they
+    // overlap, what is behind stops short of what is in front, so the stack reads at a glance.
+
+    /** The selection in front of two others. */
+    val ToFront = icon("ToFront") {
+        line {
+            moveTo(11f, 5.5f)
+            lineTo(11f, 3f)
+            lineTo(3f, 3f)
+            lineTo(3f, 11f)
+            lineTo(5.5f, 11f)
+            moveTo(13f, 18.5f)
+            lineTo(13f, 21f)
+            lineTo(21f, 21f)
+            lineTo(21f, 13f)
+            lineTo(18.5f, 13f)
+        }
+        solid { roundRect(7f, 7f, 17f, 17f, 1.5f) }
+    }
+
+    /** The selection one step in front of another. */
+    val Forward = icon("Forward") {
+        line {
+            moveTo(7.5f, 9f)
+            lineTo(4f, 9f)
+            lineTo(4f, 20f)
+            lineTo(15f, 20f)
+            lineTo(15f, 16.5f)
+        }
+        solid { roundRect(9f, 4f, 20f, 15f, 1.5f) }
+    }
+
+    /** The selection one step behind another. */
+    val Backward = icon("Backward") {
+        line { roundRect(4f, 9f, 15f, 20f, 1.5f) }
+        solid {
+            moveTo(9f, 5.5f)
+            arcTo(1.5f, 1.5f, 0f, false, true, 10.5f, 4f)
+            lineTo(18.5f, 4f)
+            arcTo(1.5f, 1.5f, 0f, false, true, 20f, 5.5f)
+            lineTo(20f, 13.5f)
+            arcTo(1.5f, 1.5f, 0f, false, true, 18.5f, 15f)
+            lineTo(16.5f, 15f)
+            lineTo(16.5f, 7.5f)
+            lineTo(9f, 7.5f)
+            close()
+        }
+    }
+
+    /** The selection behind two others. */
+    val ToBack = icon("ToBack") {
+        line {
+            roundRect(3f, 3f, 11f, 11f, 1.2f)
+            roundRect(13f, 13f, 21f, 21f, 1.2f)
+        }
+        solid {
+            moveTo(12.5f, 7f)
+            lineTo(17f, 7f)
+            lineTo(17f, 11.5f)
+            lineTo(12.5f, 11.5f)
+            close()
+            moveTo(7f, 12.5f)
+            lineTo(11.5f, 12.5f)
+            lineTo(11.5f, 17f)
+            lineTo(7f, 17f)
+            close()
+        }
+    }
+
+    /** A folder with things going out of it and coming back: the folder the library is copied to. */
+    val FolderLink = icon("FolderLink") {
+        folderOutline()
+        line {
+            moveTo(8.6f, 11.6f)
+            horizontalLineTo(15.2f)
+            moveTo(13.6f, 10.1f)
+            lineTo(15.2f, 11.6f)
+            lineTo(13.6f, 13.1f)
+        }
+        line {
+            moveTo(15.4f, 15.3f)
+            horizontalLineTo(8.8f)
+            moveTo(10.4f, 13.8f)
+            lineTo(8.8f, 15.3f)
+            lineTo(10.4f, 16.8f)
+        }
+    }
+
     /** An arrow climbing out of an open bin: take something back out of the trash. */
     val Restore = icon("Restore") {
         line {
@@ -503,6 +763,26 @@ object BanshoIcons {
             lineTo(20.2f, 12f)
             lineTo(17.8f, 14.4f)
         }
+    }
+
+    /** A circle half dark: the app is light or dark as the system is. */
+    val ThemeSystem = icon("ThemeSystem") {
+        line { dot(12f, 12f, 8f) }
+        solid {
+            moveTo(12f, 4f)
+            arcTo(8f, 8f, 0f, false, true, 12f, 20f)
+            close()
+        }
+    }
+
+    /** An open circle: the light palette. */
+    val ThemeLight = icon("ThemeLight") {
+        line { dot(12f, 12f, 8f) }
+    }
+
+    /** A filled circle: the dark palette. */
+    val ThemeDark = icon("ThemeDark") {
+        solid { dot(12f, 12f, 9f) }
     }
 
     /** A page with a seal on it: the licences the app and the work in it are shared under. */

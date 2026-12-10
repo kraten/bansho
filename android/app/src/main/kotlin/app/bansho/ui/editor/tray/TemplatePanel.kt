@@ -91,6 +91,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import app.bansho.R
 import app.bansho.editor.Defaults
+import app.bansho.model.LineType
 import app.bansho.model.Paper
 import app.bansho.model.PaperTemplate
 import app.bansho.model.PaperTone
@@ -124,9 +125,9 @@ private val CardShadowRoom = 22.dp
 
 private val TileShape = RoundedCornerShape(14.dp)
 
-private val CardTitle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-private val CardLabel = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-private val CardNote = TextStyle(fontSize = 13.sp, lineHeight = 17.sp)
+internal val CardTitle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+internal val CardLabel = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+internal val CardNote = TextStyle(fontSize = 13.sp, lineHeight = 17.sp)
 private val TileName = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
 
 /** The colour the arrows are drawn in as they come: a quiet grey. */
@@ -176,7 +177,7 @@ internal class StickerPanelState(group: String = "", pack: String = "", arrowTin
  * @param height the card's height, or null to let it be as tall as what it holds.
  */
 @Composable
-private fun PickerCard(
+internal fun PickerCard(
     width: Dp,
     height: Dp?,
     onDismiss: () -> Unit,
@@ -213,7 +214,7 @@ private fun PickerCard(
 
 /** A small round button at one end of a card's head. */
 @Composable
-private fun HeadButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun HeadButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier
             .size(32.dp)
@@ -244,6 +245,8 @@ internal fun StickerPanel(
     state: StickerPanelState,
     onSticker: (String, Int) -> Unit,
     onDismiss: () -> Unit,
+    arrowType: LineType? = null,
+    onLine: (LineType) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
@@ -401,6 +404,22 @@ internal fun StickerPanel(
                     }
                 }
                 onArrows -> {
+                    // Lines first: arrows to draw, which stretch and bend and keep their heads the same size.
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "lines") {
+                        Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.templates_lines), style = CardLabel, color = Tone.Ink)
+                            Tiles(
+                                options = LineType.entries,
+                                picked = arrowType,
+                                label = { it?.label().orEmpty() },
+                                glyph = { type, color -> if (type != null) arrowTypeGlyph(type, color) },
+                                tileWidth = 64.dp,
+                            ) { type -> if (type != null) onLine(type) }
+                        }
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "arrow stickers") {
+                        Text(stringResource(R.string.templates_arrow_stickers), style = CardLabel, color = Tone.Ink)
+                    }
                     val tint = state.arrowTint
                     for (owner in arrows) {
                         itemsIndexed(owner.stickers, key = { _, it -> it.key }) { index, sticker ->

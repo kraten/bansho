@@ -20,6 +20,11 @@ class Stamps(
 
     suspend fun next(): Long = clock().tick()
 
+    /** Folds in a stamp that came from elsewhere, so every stamp issued after it is larger. */
+    suspend fun observe(stamp: Long) {
+        clock().observe(stamp)
+    }
+
     /** Wall-clock milliseconds, from the same source the stamps use. */
     fun now(): Long = wallClock()
 

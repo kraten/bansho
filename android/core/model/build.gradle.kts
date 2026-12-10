@@ -20,6 +20,9 @@ kotlin {
 }
 
 dependencies {
+    // The linked-folder format is JSON. Only the tree API is used: no compiler plugin, no reflection.
+    api(libs.kotlinx.serialization.json)
+
     testImplementation(libs.junit)
     testImplementation(libs.truth)
 }

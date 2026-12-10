@@ -15,6 +15,7 @@ import app.bansho.model.Folder
 import app.bansho.model.HlcClock
 import app.bansho.model.ImageCodec
 import app.bansho.model.ImageElement
+import app.bansho.model.Links
 import app.bansho.model.MalformedElementException
 import app.bansho.model.MalformedStickerException
 import app.bansho.model.MalformedStrokeException
@@ -30,8 +31,15 @@ import app.bansho.model.StickerCodec
 import app.bansho.model.StickerElement
 import app.bansho.model.StrokeCodec
 import app.bansho.model.StrokeElement
+import app.bansho.model.TableCodec
+import app.bansho.model.TableElement
 import app.bansho.model.TextCodec
 import app.bansho.model.TextElement
+import app.bansho.model.VectorCodec
+import app.bansho.model.VectorElement
+import app.bansho.model.WebCodec
+import app.bansho.model.WebElement
+import app.bansho.model.withLink
 
 /** A notebook as the library lists it. */
 data class NotebookSummary(
@@ -118,13 +126,33 @@ private fun safePageSize(width: Float, height: Float): PageSize {
 internal fun ElementRow.toModel(): Element? {
     val transform = Affine(ta, tb, tc, td, te, tf)
     if (transform.toFloatArray().any { !it.isFinite() } || transform.inverse() == null) return null
-    return when (kind) {
+    val element = when (kind) {
         ElementKinds.STROKE -> toStroke(transform)
         ElementKinds.STICKER -> toSticker(transform)
         ElementKinds.TEXT -> toText(transform)
         ElementKinds.IMAGE -> toImage(transform)
+        ElementKinds.VECTOR -> toVector(transform)
+        ElementKinds.WEB -> toWeb(transform)
+        ElementKinds.TABLE -> toTable(transform)
         else -> null
-    }
+    } ?: return null
+    // A link that is not a web address or a page is dropped, never followed.
+    val leads = Links.sanitize(link) ?: return element
+    return element.withLink(leads)
+}
+
+private fun ElementRow.toWeb(transform: Affine): WebElement? = try {
+    WebCodec.decode(payload, id, pageId, z, transform, null)
+} catch (damaged: MalformedElementException) {
+    Log.w("BanshoData", "Skipping unreadable web card $id: ${damaged.message}")
+    null
+}
+
+private fun ElementRow.toTable(transform: Affine): TableElement? = try {
+    TableCodec.decode(payload, id, pageId, z, color, transform, null)
+} catch (damaged: MalformedElementException) {
+    Log.w("BanshoData", "Skipping unreadable table $id: ${damaged.message}")
+    null
 }
 
 private fun ElementRow.toText(transform: Affine): TextElement? {
@@ -164,6 +192,13 @@ private fun ElementRow.toImage(transform: Affine): ImageElement? {
         height = stored.height.coerceIn(ImageElement.MIN_SIDE, ImageElement.MAX_SIDE),
         transform = transform,
     )
+}
+
+private fun ElementRow.toVector(transform: Affine): VectorElement? = try {
+    VectorCodec.decode(payload, id, pageId, z, transform)
+} catch (damaged: MalformedElementException) {
+    Log.w("BanshoData", "Skipping unreadable shape $id: ${damaged.message}")
+    null
 }
 
 private fun ElementRow.toStroke(transform: Affine): StrokeElement? {
@@ -223,6 +258,7 @@ internal fun Element.toRow(stamp: Long): ElementRow = when (this) {
         te = transform.e,
         tf = transform.f,
         payload = StrokeCodec.encode(points),
+        link = link,
         stamp = stamp,
     )
     is StickerElement -> ElementRow(
@@ -242,6 +278,7 @@ internal fun Element.toRow(stamp: Long): ElementRow = when (this) {
         te = transform.e,
         tf = transform.f,
         payload = StickerCodec.encode(sticker, width, height),
+        link = link,
         stamp = stamp,
     )
     is TextElement -> ElementRow(
@@ -260,6 +297,7 @@ internal fun Element.toRow(stamp: Long): ElementRow = when (this) {
         te = transform.e,
         tf = transform.f,
         payload = TextCodec.encode(text, width, height, fontSize),
+        link = link,
         stamp = stamp,
     )
     is ImageElement -> ElementRow(
@@ -278,6 +316,64 @@ internal fun Element.toRow(stamp: Long): ElementRow = when (this) {
         te = transform.e,
         tf = transform.f,
         payload = ImageCodec.encode(blob, width, height),
+        link = link,
+        stamp = stamp,
+    )
+    is VectorElement -> ElementRow(
+        id = id,
+        pageId = pageId,
+        kind = ElementKinds.VECTOR,
+        z = z,
+        brushKind = 0,
+        color = style.strokeColor,
+        size = style.strokeWidth,
+        shape = null,
+        ta = transform.a,
+        tb = transform.b,
+        tc = transform.c,
+        td = transform.d,
+        te = transform.e,
+        tf = transform.f,
+        payload = VectorCodec.encode(this),
+        link = link,
+        stamp = stamp,
+    )
+    is WebElement -> ElementRow(
+        id = id,
+        pageId = pageId,
+        kind = ElementKinds.WEB,
+        z = z,
+        brushKind = 0,
+        color = 0,
+        size = 0f,
+        shape = null,
+        ta = transform.a,
+        tb = transform.b,
+        tc = transform.c,
+        td = transform.d,
+        te = transform.e,
+        tf = transform.f,
+        payload = WebCodec.encode(this),
+        link = link,
+        stamp = stamp,
+    )
+    is TableElement -> ElementRow(
+        id = id,
+        pageId = pageId,
+        kind = ElementKinds.TABLE,
+        z = z,
+        brushKind = 0,
+        color = color,
+        size = fontSize,
+        shape = null,
+        ta = transform.a,
+        tb = transform.b,
+        tc = transform.c,
+        td = transform.d,
+        te = transform.e,
+        tf = transform.f,
+        payload = TableCodec.encode(this),
+        link = link,
         stamp = stamp,
     )
 }

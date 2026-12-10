@@ -4,14 +4,15 @@ import android.content.Context
 import android.util.Log
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import app.bansho.data.BanshoData
+import app.bansho.data.linked.LinkedFolder
 import app.bansho.export.CoverStore
 import app.bansho.export.PageRasterizer
 import app.bansho.export.PdfExporter
 import app.bansho.ink.PageItems
 import app.bansho.ink.PdfPageCache
+import app.bansho.pictures.PictureShelf
 import app.bansho.settings.SettingsStore
 import app.bansho.stickers.StickerMarks
-import app.bansho.pictures.PictureShelf
 import app.bansho.stickers.StickerShelf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,9 @@ class AppContainer(context: Context) {
     internal val rasterizer = PageRasterizer(pdfPages)
     internal val covers = CoverStore(appContext, data.documents, rasterizer, items)
     internal val exporter = PdfExporter(appContext, data.documents, pdfPages, items)
+
+    /** The folder the library is copied to, for Claude and other tools to read and add to. */
+    val linkedFolder = LinkedFolder(appContext, data.database, data.folderSync, scope).also { it.start() }
 
     init {
         // The ink engine loads its native code the first time it draws. Do that now and off

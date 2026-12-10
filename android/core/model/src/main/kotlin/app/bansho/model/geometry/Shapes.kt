@@ -60,6 +60,19 @@ object Shapes {
                 path.lineTo(left, bottom)
             }
             ShapeKind.ELLIPSE -> ellipse(path, x0, y0, x1, y1)
+            ShapeKind.DIAMOND -> {
+                val left = min(x0, x1)
+                val right = max(x0, x1)
+                val top = min(y0, y1)
+                val bottom = max(y0, y1)
+                val middleX = (left + right) / 2f
+                val middleY = (top + bottom) / 2f
+                path.moveTo(middleX, top)
+                path.lineTo(right, middleY)
+                path.lineTo(middleX, bottom)
+                path.lineTo(left, middleY)
+                path.lineTo(middleX, top)
+            }
         }
         return path.build()
     }

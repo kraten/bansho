@@ -94,6 +94,82 @@ object ImageCodec {
 
 /** Big-endian 32-bit integers in byte arrays, as every stored format here writes them. */
 internal object Bytes {
+    /** Writes bytes, big-endian, growing as it goes. */
+    class Writer {
+        private var buffer = ByteArray(64)
+        private var length = 0
+
+        private fun room(n: Int) {
+            if (length + n > buffer.size) buffer = buffer.copyOf(maxOf(buffer.size * 2, length + n))
+        }
+
+        fun byte(value: Int) {
+            room(1)
+            buffer[length++] = value.toByte()
+        }
+
+        fun int(value: Int) {
+            room(4)
+            putInt(buffer, length, value)
+            length += 4
+        }
+
+        fun float(value: Float) = int(value.toRawBits())
+
+        /** A 16-bit length, then the UTF-8 bytes; cut to what that length can say. */
+        fun string(value: String) {
+            var bytes = value.toByteArray(Charsets.UTF_8)
+            if (bytes.size > MAX_STRING) bytes = bytes.copyOf(MAX_STRING)
+            room(2 + bytes.size)
+            buffer[length++] = (bytes.size ushr 8).toByte()
+            buffer[length++] = bytes.size.toByte()
+            bytes.copyInto(buffer, length)
+            length += bytes.size
+        }
+
+        fun toByteArray(): ByteArray = buffer.copyOf(length)
+    }
+
+    /** Reads what a [Writer] wrote, refusing to read past the end. */
+    class Reader(private val bytes: ByteArray) {
+        private var at = 0
+
+        private fun need(n: Int) {
+            if (at + n > bytes.size) throw MalformedElementException("truncated")
+        }
+
+        fun byte(): Int {
+            need(1)
+            return bytes[at++].toInt() and 0xFF
+        }
+
+        fun int(): Int {
+            need(4)
+            val value = getInt(bytes, at)
+            at += 4
+            return value
+        }
+
+        fun float(): Float = Float.fromBits(int())
+
+        fun string(): String {
+            need(2)
+            val length = ((bytes[at].toInt() and 0xFF) shl 8) or (bytes[at + 1].toInt() and 0xFF)
+            at += 2
+            need(length)
+            val value = String(bytes, at, length, Charsets.UTF_8)
+            at += length
+            return value
+        }
+
+        /** The bytes must end here. */
+        fun end() {
+            if (at != bytes.size) throw MalformedElementException("${bytes.size - at} bytes left over")
+        }
+    }
+
+    const val MAX_STRING = 0xFFFF
+
     fun putInt(into: ByteArray, at: Int, value: Int) {
         into[at] = (value ushr 24).toByte()
         into[at + 1] = (value ushr 16).toByte()

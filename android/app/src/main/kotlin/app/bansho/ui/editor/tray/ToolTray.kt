@@ -110,10 +110,12 @@ import app.bansho.editor.EraserMode
 import app.bansho.editor.InkPreset
 import app.bansho.editor.Tool
 import app.bansho.editor.ToolState
+import app.bansho.model.LineType
 import app.bansho.model.Paper
 import app.bansho.model.ShapeKind
 import app.bansho.stickers.StickerSource
 import app.bansho.ui.icons.BanshoIcons
+import app.bansho.ui.theme.Tone
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -122,19 +124,22 @@ import kotlinx.coroutines.launch
 
 /** The tray's own colours, light. */
 internal object TrayColors {
-    val Panel = Color(0xFFFBFBFC)
-    val Border = Color(0xFFE3E2E4)
-    val Icon = Color(0xFF77757D)
-    val IconDisabled = Color(0xFFB3B3B3)
-    val IconPrimary = Color(0xFF141414)
-    val Primary = Color(0xFF1E96EB)
-    val Hover = Color(0x0A000000)
-    val Text = Color(0xFF121212)
-    /** Quiet text, dark enough to read as a sentence at this size. */
-    val TextQuiet = Color(0xFF5F5E66)
-    val InsideBorder = Color(0xFFE6E6E6)
-    val DotEdge = Color(0x1A000000)
-    val Shadow = Color(0x24000000)
+    private val dark: Boolean get() = Tone.isDark
+
+    val Panel: Color get() = if (dark) Color(0xFF282725) else Color(0xFFFBFBFC)
+    val Border: Color get() = if (dark) Color(0xFF3B3A37) else Color(0xFFE3E2E4)
+    val Icon: Color get() = if (dark) Color(0xFFABA7A0) else Color(0xFF77757D)
+    val IconDisabled: Color get() = if (dark) Color(0xFF5E5C58) else Color(0xFFB3B3B3)
+    val IconPrimary: Color get() = if (dark) Color(0xFFF1EFEA) else Color(0xFF141414)
+    val Primary: Color get() = if (dark) Color(0xFF5DB2F5) else Color(0xFF1E96EB)
+    val Hover: Color get() = if (dark) Color(0x17FFFFFF) else Color(0x0A000000)
+    val Text: Color get() = if (dark) Color(0xFFF1EFEA) else Color(0xFF121212)
+
+    /** Quiet text, clear enough to read as a sentence at this size. */
+    val TextQuiet: Color get() = if (dark) Color(0xFFB0ACA5) else Color(0xFF5F5E66)
+    val InsideBorder: Color get() = if (dark) Color(0xFF3B3A37) else Color(0xFFE6E6E6)
+    val DotEdge: Color get() = if (dark) Color(0x40FFFFFF) else Color(0x1A000000)
+    val Shadow: Color get() = if (dark) Color(0x80000000) else Color(0x24000000)
 }
 
 private val TrayHeight = 64.dp
@@ -158,7 +163,7 @@ internal val TrayReach = TrayHeight + TrayMargin
 /** How far up it reaches with a menu open above it. */
 internal val TrayReachWithMenu = TrayReach + MenuHeight
 
-private enum class TrayMenu { NONE, TOOL, STICKERS, PAPER }
+private enum class TrayMenu { NONE, TOOL, STICKERS, PAPER, INSERT }
 
 /**
  * The tool tray: a strip floating at the foot of the page that holds every
@@ -187,6 +192,8 @@ internal fun ToolTray(
     onClearPage: () -> Unit,
     modifier: Modifier = Modifier,
     onPicture: () -> Unit = {},
+    onWeb: (url: String, preview: Boolean) -> Unit = { _, _ -> },
+    onTable: (rows: Int, columns: Int) -> Unit = { _, _ -> },
 ) {
     var open by rememberSaveable { mutableStateOf(TrayMenu.NONE) }
     // What the sticker panel was last showing, so that it opens where it was left.
@@ -260,6 +267,8 @@ internal fun ToolTray(
                         panel.group == StickerPanelState.ARROWS -> StickerStand.ARROW
                         else -> StickerStand.FACE
                     },
+                    // While arrows are being drawn, the arrow stands raised, as a tool in hand does.
+                    holding = if (tools.tool == Tool.ARROW) StickerStand.ARROW else -1,
                     arrowTint = panel.arrowTint,
                     stickers = stickers,
                     onOpen = { which ->
@@ -279,6 +288,21 @@ internal fun ToolTray(
                             open = TrayMenu.NONE
                             onSticker(key, tint)
                         },
+                        arrowType = if (tools.tool == Tool.ARROW) tools.arrowType else null,
+                        onLine = { type ->
+                            // A line to draw: the arrow tool is picked up, in the colour chosen for arrows.
+                            val tint = panel.arrowTint
+                            setTools { state ->
+                                val preset = state.arrow
+                                val coloured = when {
+                                    tint == 0 -> preset
+                                    tint in preset.colors -> preset.copy(colorIndex = preset.colors.indexOf(tint))
+                                    else -> preset.withColorAt(preset.colorIndex, tint)
+                                }
+                                state.copy(tool = Tool.ARROW, arrowType = type, arrow = coloured)
+                            }
+                            open = TrayMenu.TOOL
+                        },
                         onDismiss = { open = TrayMenu.NONE },
                     )
                 }
@@ -293,6 +317,29 @@ internal fun ToolTray(
                     },
                     width = PictureSlotWidth,
                 ) { lift -> PictureArt(lift, Modifier.fillMaxSize()) }
+                // Links, videos and tables: a web card leaning the other way from the print.
+                Box(Modifier.fillMaxHeight()) {
+                    SlotTool(
+                        label = stringResource(R.string.tray_insert),
+                        picked = open == TrayMenu.INSERT,
+                        role = Role.Button,
+                        onClick = { open = if (open == TrayMenu.INSERT) TrayMenu.NONE else TrayMenu.INSERT },
+                        width = PictureSlotWidth,
+                    ) { lift -> EmbedArt(lift, Modifier.fillMaxSize()) }
+                    if (open == TrayMenu.INSERT) {
+                        InsertPanel(
+                            onWeb = { url, preview ->
+                                open = TrayMenu.NONE
+                                onWeb(url, preview)
+                            },
+                            onTable = { rows, columns ->
+                                open = TrayMenu.NONE
+                                onTable(rows, columns)
+                            },
+                            onDismiss = { open = TrayMenu.NONE },
+                        )
+                    }
+                }
                 if (paper != null) {
                     Box(Modifier.fillMaxHeight()) {
                         SlotTool(
@@ -661,6 +708,7 @@ internal fun Tool.label(): String = stringResource(
         Tool.LASSO -> R.string.tool_lasso
         Tool.SHAPE -> R.string.tool_shape
         Tool.TEXT -> R.string.tool_text
+        Tool.ARROW -> R.string.tool_arrow
     },
 )
 
@@ -795,10 +843,21 @@ private fun MenuDivider() {
 @Composable
 private fun ToolMenu(tool: Tool, tools: ToolState, setTools: ((ToolState) -> ToolState) -> Unit) {
     when (tool) {
-        Tool.PEN, Tool.BALLPOINT, Tool.HIGHLIGHTER, Tool.SHAPE, Tool.TEXT -> {
+        Tool.PEN, Tool.BALLPOINT, Tool.HIGHLIGHTER, Tool.SHAPE, Tool.TEXT, Tool.ARROW -> {
             val preset = tools.preset(tool) ?: return
             if (tool == Tool.SHAPE) {
                 ShapeKinds(tools.shapeKind) { kind -> setTools { it.copy(shapeKind = kind) } }
+                MenuDivider()
+            }
+            if (tool == Tool.ARROW) {
+                Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    for (type in LineType.entries) {
+                        val chosen = type == tools.arrowType
+                        MenuGlyph(type.label(), chosen, { setTools { it.copy(arrowType = type) } }) {
+                            arrowTypeGlyph(type, if (chosen) TrayColors.IconPrimary else TrayColors.Icon)
+                        }
+                    }
+                }
                 MenuDivider()
             }
             StepSlider(
@@ -1189,6 +1248,16 @@ internal fun DrawScope.shapeGlyph(kind: ShapeKind, color: Color) {
             }
             drawPath(path, color, style = stroke)
         }
+        ShapeKind.DIAMOND -> {
+            val path = Path().apply {
+                moveTo(10f * unit, 2.75f * unit)
+                lineTo(17.25f * unit, 10f * unit)
+                lineTo(10f * unit, 17.25f * unit)
+                lineTo(2.75f * unit, 10f * unit)
+                close()
+            }
+            drawPath(path, color, style = stroke)
+        }
     }
 }
 
@@ -1200,6 +1269,7 @@ internal fun ShapeKind.label(): String = stringResource(
         ShapeKind.RECTANGLE -> R.string.shape_rectangle
         ShapeKind.ELLIPSE -> R.string.shape_ellipse
         ShapeKind.TRIANGLE -> R.string.shape_triangle
+        ShapeKind.DIAMOND -> R.string.shape_diamond
     },
 )
 

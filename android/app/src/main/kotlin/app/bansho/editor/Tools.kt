@@ -2,7 +2,10 @@ package app.bansho.editor
 
 import app.bansho.model.BrushKind
 import app.bansho.model.BrushSpec
+import app.bansho.model.LineHead
+import app.bansho.model.LineType
 import app.bansho.model.ShapeKind
+import app.bansho.model.VectorStyle
 
 enum class Tool(val id: String) {
     PEN("pen"),
@@ -14,10 +17,16 @@ enum class Tool(val id: String) {
 
     /** Typed words: a tap on the page opens a box to type in. */
     TEXT("text"),
+
+    /** Lines and arrows that stretch and bend, picked from the arrows card. */
+    ARROW("arrow"),
     ;
 
     /** True for the tools that put ink on the page and so have a colour and a width. */
-    val hasInk: Boolean get() = this == PEN || this == BALLPOINT || this == HIGHLIGHTER || this == SHAPE
+    val hasInk: Boolean get() = this == PEN || this == BALLPOINT || this == HIGHLIGHTER || this == SHAPE || this == ARROW
+
+    /** True for the tools that draw shapes and lines with a style rather than ink. */
+    val drawsVectors: Boolean get() = this == SHAPE || this == ARROW
 
     companion object {
         fun fromId(id: String?): Tool = entries.firstOrNull { it.id == id } ?: PEN
@@ -76,7 +85,16 @@ data class ToolState(
     val shape: InkPreset = Defaults.SHAPE,
     /** The text tool's colours, and its letter sizes in page points. */
     val text: InkPreset = Defaults.TEXT,
-    val shapeKind: ShapeKind = ShapeKind.LINE,
+    val shapeKind: ShapeKind = ShapeKind.RECTANGLE,
+    /** Arrows and lines from the arrows card: their colours and widths. */
+    val arrow: InkPreset = Defaults.ARROW,
+    /** How new shapes look, beyond their colour and width. */
+    val shapeLook: VectorStyle = Defaults.SHAPE_LOOK,
+    /** How new arrows look, beyond their colour and width. */
+    val arrowLook: VectorStyle = Defaults.ARROW_LOOK,
+    val arrowType: LineType = LineType.STRAIGHT,
+    val arrowStart: LineHead = LineHead.NONE,
+    val arrowEnd: LineHead = LineHead.ARROW,
     val eraserMode: EraserMode = EraserMode.STROKE,
     val eraserSizeIndex: Int = 1,
     val fingerMode: FingerMode = FingerMode.AUTO,
@@ -95,6 +113,7 @@ data class ToolState(
         Tool.HIGHLIGHTER -> highlighter
         Tool.SHAPE -> shape
         Tool.TEXT -> text
+        Tool.ARROW -> arrow
         Tool.ERASER, Tool.LASSO -> null
     }
 
@@ -104,12 +123,25 @@ data class ToolState(
         Tool.HIGHLIGHTER -> copy(highlighter = preset)
         Tool.SHAPE -> copy(shape = preset)
         Tool.TEXT -> copy(text = preset)
+        Tool.ARROW -> copy(arrow = preset)
         Tool.ERASER, Tool.LASSO -> this
+    }
+
+    /** The whole look of what the shape tool or the arrow tool draws next. */
+    fun vectorStyle(tool: Tool): VectorStyle = when (tool) {
+        Tool.ARROW -> arrowLook.copy(strokeColor = arrow.color, strokeWidth = arrow.size).sane()
+        else -> shapeLook.copy(strokeColor = shape.color, strokeWidth = shape.size).sane()
+    }
+
+    /** The look of one of the two vector tools, changed. */
+    fun withLook(tool: Tool, change: (VectorStyle) -> VectorStyle): ToolState = when (tool) {
+        Tool.ARROW -> copy(arrowLook = change(arrowLook))
+        else -> copy(shapeLook = change(shapeLook))
     }
 
     /** The brush the given tool draws with, or null for tools that draw nothing. Text is typed, not drawn. */
     fun brush(tool: Tool = this.tool): BrushSpec? {
-        if (tool == Tool.TEXT) return null
+        if (tool == Tool.TEXT || tool.drawsVectors) return null
         val preset = preset(tool) ?: return null
         val kind = when (tool) {
             Tool.PEN -> BrushKind.PEN
@@ -127,6 +159,9 @@ data class ToolState(
 
 /** Starting colours and widths. Colours are opaque ARGB. */
 object Defaults {
+    /** Thin, bold and extra bold, in page points. */
+    val VECTOR_WIDTHS = listOf(1f, 2f, 4f)
+
     const val INK_BLACK = 0xFF1C2120.toInt()
     const val INK_BLUE = 0xFF27479B.toInt()
     const val INK_RED = 0xFFC2382E.toInt()
@@ -180,11 +215,27 @@ object Defaults {
         sizes = listOf(8f, 12f, 16f, 20f, 26f, 32f),
         sizeIndex = 2,
     )
+    /** Shapes come in three widths, as on a whiteboard: thin, bold and extra bold. */
     val SHAPE = InkPreset(
         colors = INKS,
         colorIndex = BLACK,
-        sizes = listOf(0.6f, 1.0f, 1.8f, 2.6f, 3.6f, 5.0f),
-        sizeIndex = 2,
+        sizes = VECTOR_WIDTHS,
+        sizeIndex = 1,
+    )
+    val ARROW = SHAPE
+
+    /** How new shapes and arrows look at first: sketched by a steady hand, shapes with round corners. */
+    val SHAPE_LOOK = VectorStyle(strokeColor = INK_BLACK, roughness = 1, roundEdges = true)
+    val ARROW_LOOK = VectorStyle(strokeColor = INK_BLACK, roughness = 1)
+
+    /** The backgrounds a shape can have: none, and five light washes. */
+    val BACKGROUNDS: List<Int> = listOf(
+        0,
+        0xFFFFC9C9.toInt(),
+        0xFFB2F2BB.toInt(),
+        0xFFA5D8FF.toInt(),
+        0xFFFFEC99.toInt(),
+        0xFFD0BFFF.toInt(),
     )
 
     /** Letter sizes in page points: from a small note to a heading. */

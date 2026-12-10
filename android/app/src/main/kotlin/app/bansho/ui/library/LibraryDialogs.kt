@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.bansho.R
 import app.bansho.data.NotebookSummary
+import app.bansho.data.linked.LinkedFolder
 import app.bansho.model.Folder
 import app.bansho.model.Paper
 import app.bansho.model.PaperTemplate
@@ -91,6 +92,8 @@ internal sealed interface LibraryDialog {
     data class DeleteFolder(val folder: Folder) : LibraryDialog
 
     data object Licences : LibraryDialog
+
+    data object LinkedFolder : LibraryDialog
 }
 
 @Composable
@@ -472,6 +475,65 @@ private fun FolderMark(tint: FolderTint, modifier: Modifier) {
 }
 
 /**
+ * The folder the library is copied to: what it is for, before one is chosen,
+ * and how it stands once it is.
+ */
+@Composable
+internal fun LinkedFolderDialog(
+    status: LinkedFolder.Status,
+    onChoose: () -> Unit,
+    onUnlink: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (!status.linked) {
+        BanshoDialog(
+            title = stringResource(R.string.linked_folder_title_new),
+            onDismiss = onDismiss,
+            actions = {
+                TextAction(stringResource(R.string.action_not_now), onDismiss)
+                BanshoButton(stringResource(R.string.linked_folder_choose), onChoose, weight = ButtonWeight.PRIMARY)
+            },
+        ) {
+            Text(stringResource(R.string.linked_folder_about), style = BanshoType.Body, color = Tone.Body)
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.linked_folder_hint), style = BanshoType.Note, color = Tone.Quiet)
+        }
+        return
+    }
+    BanshoDialog(
+        title = stringResource(R.string.linked_folder_title),
+        onDismiss = onDismiss,
+        actions = {
+            TextAction(stringResource(R.string.linked_folder_stop), onUnlink, color = Tone.Danger)
+            TextAction(stringResource(R.string.linked_folder_change), onChoose)
+            BanshoButton(stringResource(R.string.action_done), onDismiss, weight = ButtonWeight.PRIMARY)
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(BanshoIcons.FolderLink, contentDescription = null, tint = Tone.Ink, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(status.folderName.orEmpty(), style = BanshoType.Action, fontWeight = FontWeight.SemiBold, color = Tone.Ink)
+                val (line, colour) = when {
+                    status.problem == LinkedFolder.Problem.NO_ACCESS ->
+                        stringResource(R.string.linked_folder_no_access) to Tone.Danger
+                    status.problem == LinkedFolder.Problem.FAILED ->
+                        stringResource(R.string.linked_folder_failed) to Tone.Danger
+                    status.activity == LinkedFolder.Activity.COPYING ->
+                        stringResource(R.string.linked_folder_copying) to Tone.Quiet
+                    status.activity == LinkedFolder.Activity.BRINGING_IN ->
+                        stringResource(R.string.linked_folder_bringing_in) to Tone.Quiet
+                    else -> stringResource(R.string.linked_folder_up_to_date) to Tone.Quiet
+                }
+                Text(line, style = BanshoType.Note, color = colour)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.linked_folder_how), style = BanshoType.Body, color = Tone.Body)
+    }
+}
+
+/**
  * The licences: the app's own, and the notices of the work by others that it
  * includes, read from the copy every APK carries in its assets.
  */
@@ -641,6 +703,18 @@ internal fun LibraryDialogHost(
             onDismiss = onDismiss,
         )
         LibraryDialog.Licences -> LicencesDialog(onDismiss)
+        LibraryDialog.LinkedFolder -> LinkedFolderDialog(
+            status = state.linked,
+            onChoose = {
+                onDismiss()
+                on.chooseLinkedFolder()
+            },
+            onUnlink = {
+                onDismiss()
+                on.unlinkFolder()
+            },
+            onDismiss = onDismiss,
+        )
         is LibraryDialog.DeleteFolder -> ConfirmDialog(
             title = stringResource(R.string.dialog_delete_folder_title),
             body = stringResource(R.string.dialog_delete_folder_body),

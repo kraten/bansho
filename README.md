@@ -20,24 +20,46 @@ What is built on Android:
 - Notebooks with ruled, grid, dotted, Cornell or blank paper, in four paper colours
 - A fountain pen that responds to pressure, a ballpoint, and a highlighter that sits behind your ink
 - Stroke eraser and precise eraser
-- Lasso select: move, resize, recolour, duplicate, delete
-- Lines, arrows, rectangles, ellipses, triangles
+- Lasso select: move, resize, rotate, recolour, arrange (bring to front, send to back), duplicate, delete
+- Rectangles, diamonds, ellipses, triangles, lines and arrows that look like
+  a whiteboard's: hand-drawn or ruled, with backgrounds, dashed or dotted
+  lines, round edges and opacity. Arrows stretch and bend and keep their heads
+  the same size
 - Unlimited undo and redo within a session
 - Import a PDF and write on it
 - Pages panel: add, duplicate, reorder, delete, change paper
 - Folders, favourites, search, and a trash that empties itself after 30 days
 - Share a notebook as a PDF
+- Typed text and pictures on the page, stickers, and a dark theme
+- A linked folder that keeps an open copy of your library, so Claude can read
+  your notes, answer questions about them and draw in them: see
+  [docs/connecting-claude.md](docs/connecting-claude.md)
 - Palm rejection, S Pen button as eraser, pen hover preview, two-finger tap to undo
 
-What does not exist yet: sync, accounts, text boxes, images, audio. See the
+What does not exist yet: sync, accounts, audio. See the
 [roadmap](docs/roadmap.md).
 
 ## Privacy
 
-The Android app asks for no system permissions: not the network, not storage,
-not the camera, not the microphone. It cannot send anything anywhere, because
-it never asks for the right to. Your notes stay in the app's private storage on
-your device. When sync arrives it will be opt-in.
+Your notes stay in the app's private storage on your device. The Android app
+asks for one system permission, the internet, and uses it for two things only,
+both started by you:
+
+- When you add a web address with a preview, Bansho fetches that page once to
+  read its title, description and picture, and keeps them with the note. A
+  link added without a preview is never fetched.
+- When you press play on a YouTube video in a note, it plays in YouTube's
+  privacy-enhanced player.
+
+Those requests carry nothing about you or your notes: no account, no cookies,
+nothing from the notebook but the address you added. Nothing else goes online:
+not storage, not the camera, not the microphone are asked for, and there is no
+analytics. When sync arrives it will be opt-in.
+
+The one way out is one you open yourself: a linked folder. Bansho then keeps a
+copy of your notebooks in a folder you picked, which Android lets it write to
+and nothing more. What happens to that folder next (a sync app, Claude) is up
+to you.
 
 (The packaged app lists one permission, `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
 AndroidX adds it to every app. It is the app's own and only keeps its internal
@@ -74,7 +96,8 @@ when you add `-Proborazzi.test.record=true`.
 | `android/core/model` | The document model in pure Kotlin: stroke format, eraser and lasso geometry, page layout, ordering keys. No Android. |
 | `android/core/data` | Room database, content-addressed file store, PDF import. |
 | `android/app` | The ink canvas, the editor and library screens, export. |
-| `docs/spec` | The stroke format every platform must read and write identically. |
+| `android/mcp` | The connector for Claude: reads and adds to the notebooks in a linked folder. Runs on a computer. |
+| `docs/spec` | The formats every platform must read and write identically: strokes, stickers, text, pictures, the linked folder. |
 
 More in [docs/architecture.md](docs/architecture.md).
 

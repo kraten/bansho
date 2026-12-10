@@ -28,3 +28,4 @@ rootProject.name = "bansho"
 include(":app")
 include(":core:model")
 include(":core:data")
+include(":mcp")
