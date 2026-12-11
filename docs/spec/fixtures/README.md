@@ -6,7 +6,7 @@ one device reads back the same on another. Each file covers one format in
 
 | File | Format | Checked by |
 | --- | --- | --- |
-| `strokes.json` | `stroke-format.md` | `SharedStrokeVectorsTest` on Android, `SharedStrokeVectorsTests` on iPhone and iPad |
+| `strokes.json` | `stroke-format.md` | `SharedStrokeVectorsTest` on Android, `SharedStrokeVectorsTests` on iPhone and iPad, `sharedStrokeVectors.test.ts` on the web |
 
 A file lists **valid** cases, each with its bytes and what they hold, and
 **invalid** cases, each with bytes a reader must refuse without crashing. An

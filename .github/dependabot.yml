@@ -20,6 +20,16 @@ updates:
           - "io.github.takahirom.roborazzi*"
           - "com.google.truth*"
 
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 4
+    groups:
+      build:
+        patterns:
+          - "*"
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

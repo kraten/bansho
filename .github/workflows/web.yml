@@ -1,0 +1,66 @@
+name: Web
+
+# Runs only when the web client, the shared formats or this file change.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "docs/spec/**"
+      - ".github/workflows/web.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - "docs/spec/**"
+      - ".github/workflows/web.yml"
+
+# Least privilege: these jobs only read the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      # Every action is pinned to a full commit hash, so a moved tag cannot
+      # change what runs here.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Exactly the versions in the lockfile, and no install scripts run.
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      # The stroke format, checked against the shared vectors in docs/spec/fixtures.
+      - name: Tests
+        run: npm test
+
+      # Type checks, then the static site in web/dist, as Cloudflare Pages builds it.
+      - name: Build
+        run: npm run build
+
+      - name: Upload the site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+          retention-days: 7
