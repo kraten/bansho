@@ -2,10 +2,12 @@ package app.bansho.settings
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -15,6 +17,7 @@ import app.bansho.editor.FingerMode
 import app.bansho.editor.InkPreset
 import app.bansho.editor.Tool
 import app.bansho.editor.ToolState
+import app.bansho.data.sync.SyncedSettings
 import app.bansho.model.BrushSpec
 import app.bansho.model.FillStyle
 import app.bansho.model.LineHead
@@ -27,6 +30,7 @@ import app.bansho.model.StrokeStyle
 import app.bansho.model.TextFonts
 import app.bansho.model.VectorStyle
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -85,13 +89,18 @@ data class LibraryPrefs(
 )
 
 /**
- * Small preferences, kept on the device only: the pens the user set up, how
- * fingers behave on the page, and library display choices.
+ * Small preferences: the pens the user set up, how fingers behave on the
+ * page, and library display choices.
  *
  * Everything read from disk is validated and falls back to a default, so a
  * damaged or hand-edited file can never crash the app.
+ *
+ * Most of them sync between the person's devices (see
+ * `docs/spec/sync-format.md`): every change to one is told to [synced], and
+ * [applySynced] takes in what changed on another device. Appearance, the tool
+ * in hand and whether a pen has been seen stay on this device.
  */
-class SettingsStore(private val context: Context) {
+class SettingsStore(private val context: Context, private val synced: SyncedSettings? = null) {
 
     val tools: Flow<ToolState> = context.settingsDataStore.data.map(::readTools)
 
@@ -122,48 +131,47 @@ class SettingsStore(private val context: Context) {
         context.settingsDataStore.edit { prefs -> prefs[APPEARANCE] = appearance.id }
     }
 
-    suspend fun savePageFlow(flow: PageFlow) {
-        context.settingsDataStore.edit { prefs -> prefs[PAGE_FLOW] = flow.id }
-    }
+    suspend fun savePageFlow(flow: PageFlow) = edit { prefs -> prefs[PAGE_FLOW] = flow.id }
 
     /** Locks a notebook for reading only, or opens it for writing again. */
-    suspend fun saveLocked(notebookId: String, locked: Boolean) {
+    suspend fun saveLocked(notebookId: String, locked: Boolean) = edit { prefs ->
+        val now = prefs[LOCKED].orEmpty()
+        prefs[LOCKED] = if (locked) now + notebookId else now - notebookId
+    }
+
+    /**
+     * Saves the tools. Given the state they were in before, only what differs
+     * from it is written, so a setting that arrived from another device in the
+     * meantime is never written over with an old value.
+     */
+    suspend fun saveTools(state: ToolState, previous: ToolState? = null) = edit { prefs -> writeTools(prefs, state, previous) }
+
+    suspend fun saveLibrary(library: LibraryPrefs) = edit { prefs -> writeLibrary(prefs, library) }
+
+    /** Takes in settings changed on another device, null meaning back to the default. Nothing is sent back. */
+    suspend fun applySynced(changes: Map<String, String?>) {
+        if (changes.isEmpty()) return
         context.settingsDataStore.edit { prefs ->
-            val now = prefs[LOCKED].orEmpty()
-            prefs[LOCKED] = if (locked) now + notebookId else now - notebookId
+            for ((name, value) in changes) applyOne(prefs, name, value)
         }
     }
 
-    suspend fun saveTools(state: ToolState) {
-        context.settingsDataStore.edit { prefs ->
-            prefs[TOOL] = state.tool.id
-            prefs[PEN] = encode(state.pen)
-            prefs[BALLPOINT] = encode(state.ballpoint)
-            prefs[HIGHLIGHTER] = encode(state.highlighter)
-            prefs[SHAPE] = encode(state.shape)
-            prefs[TEXT] = encode(state.text)
-            prefs[TEXT_FONT] = state.textFont
-            prefs[SHAPE_KIND] = state.shapeKind.id
-            prefs[ARROW] = encode(state.arrow)
-            prefs[SHAPE_LOOK] = encodeLook(state.shapeLook)
-            prefs[ARROW_LOOK] = encodeLook(state.arrowLook)
-            prefs[ARROW_KIND] = listOf(state.arrowType.id, state.arrowStart.id, state.arrowEnd.id).joinToString(",")
-            prefs[ERASER_MODE] = state.eraserMode.id
-            prefs[ERASER_SIZE] = state.eraserSizeIndex
-            prefs[FINGER_MODE] = state.fingerMode.id
-            prefs[STYLUS_SEEN] = state.stylusSeen
-        }
+    /** The settings this device chose before it synced: the ones that differ from the defaults. */
+    suspend fun seedValues(): Map<String, String> {
+        val prefs = context.settingsDataStore.data.first()
+        return syncedValues(prefs).filter { (name, value) -> DEFAULTS[name] != value }
     }
 
-    suspend fun saveLibrary(library: LibraryPrefs) {
+    /** Changes the settings, and tells [synced] which of those that sync changed. */
+    private suspend fun edit(change: (MutablePreferences) -> Unit) {
+        var changed: Map<String, String?> = emptyMap()
         context.settingsDataStore.edit { prefs ->
-            prefs[SORT] = library.sort.id
-            prefs[PAPER_TEMPLATE] = library.paper.template.id
-            prefs[PAPER_TONE] = library.paper.tone.id
-            prefs[LANDSCAPE] = library.landscape
-            prefs[LETTER] = library.letterSize
-            prefs[COVER] = library.cover
+            val before = syncedValues(prefs)
+            change(prefs)
+            val after = syncedValues(prefs)
+            changed = (before.keys + after.keys).filter { before[it] != after[it] }.associateWith { after[it] }
         }
+        synced?.record(changed)
     }
 
     private fun readTools(prefs: Preferences): ToolState {
@@ -219,6 +227,115 @@ class SettingsStore(private val context: Context) {
         private val APPEARANCE = stringPreferencesKey("appearance")
         private val LOCKED = stringSetPreferencesKey("locked_notebooks")
         private const val MAX_ID_LENGTH = 64
+
+        /* The settings that sync, by their name in a sync store. */
+        private const val LOCKED_PREFIX = "notebooks.locked."
+        private val SYNCED_TEXT = mapOf(
+            "tools.pen" to PEN,
+            "tools.ballpoint" to BALLPOINT,
+            "tools.highlighter" to HIGHLIGHTER,
+            "tools.shape" to SHAPE,
+            "tools.arrow" to ARROW,
+            "tools.text" to TEXT,
+            "tools.textFont" to TEXT_FONT,
+            "tools.shapeLook" to SHAPE_LOOK,
+            "tools.arrowLook" to ARROW_LOOK,
+            "tools.arrowKind" to ARROW_KIND,
+            "tools.eraserMode" to ERASER_MODE,
+            "tools.fingers" to FINGER_MODE,
+            "notebooks.pageFlow" to PAGE_FLOW,
+            "library.sort" to SORT,
+            "library.newPaper" to PAPER_TEMPLATE,
+            "library.newTone" to PAPER_TONE,
+        )
+        private val SYNCED_NUMBERS = mapOf(
+            "tools.shapeKind" to SHAPE_KIND,
+            "tools.eraserSize" to ERASER_SIZE,
+            "library.newCover" to COVER,
+        )
+        private val SYNCED_FLAGS = mapOf(
+            "library.newLandscape" to LANDSCAPE,
+            "library.newLetter" to LETTER,
+        )
+
+        /** The value of every setting that syncs and has been set on this device. */
+        fun syncedValues(prefs: Preferences): Map<String, String> {
+            val out = HashMap<String, String>()
+            for ((name, key) in SYNCED_TEXT) prefs[key]?.let { out[name] = it }
+            for ((name, key) in SYNCED_NUMBERS) prefs[key]?.let { out[name] = it.toString() }
+            for ((name, key) in SYNCED_FLAGS) prefs[key]?.let { out[name] = it.toString() }
+            for (id in prefs[LOCKED].orEmpty()) {
+                if (id.length in 1..MAX_ID_LENGTH) out[LOCKED_PREFIX + id] = "true"
+            }
+            return out
+        }
+
+        /** One setting from another device. A value that cannot be read is dropped; reading falls back as ever. */
+        private fun applyOne(prefs: MutablePreferences, name: String, value: String?) {
+            if (name.startsWith(LOCKED_PREFIX)) {
+                val id = name.removePrefix(LOCKED_PREFIX)
+                if (id.length !in 1..MAX_ID_LENGTH) return
+                val now = prefs[LOCKED].orEmpty()
+                prefs[LOCKED] = if (value == "true") now + id else now - id
+                return
+            }
+            SYNCED_TEXT[name]?.let { key ->
+                if (value == null) prefs.remove(key) else prefs[key] = value
+                return
+            }
+            SYNCED_NUMBERS[name]?.let { key ->
+                val number = value?.toIntOrNull()
+                if (value == null) prefs.remove(key) else if (number != null) prefs[key] = number
+                return
+            }
+            SYNCED_FLAGS[name]?.let { key ->
+                val flag = value?.toBooleanStrictOrNull()
+                if (value == null) prefs.remove(key) else if (flag != null) prefs[key] = flag
+            }
+        }
+
+        private fun writeTools(prefs: MutablePreferences, state: ToolState, previous: ToolState?) {
+            fun <T> put(key: Preferences.Key<T>, now: T, before: () -> T) {
+                if (previous == null || now != before()) prefs[key] = now
+            }
+            val was = previous ?: state
+            put(TOOL, state.tool.id) { was.tool.id }
+            put(PEN, encode(state.pen)) { encode(was.pen) }
+            put(BALLPOINT, encode(state.ballpoint)) { encode(was.ballpoint) }
+            put(HIGHLIGHTER, encode(state.highlighter)) { encode(was.highlighter) }
+            put(SHAPE, encode(state.shape)) { encode(was.shape) }
+            put(TEXT, encode(state.text)) { encode(was.text) }
+            put(TEXT_FONT, state.textFont) { was.textFont }
+            put(SHAPE_KIND, state.shapeKind.id) { was.shapeKind.id }
+            put(ARROW, encode(state.arrow)) { encode(was.arrow) }
+            put(SHAPE_LOOK, encodeLook(state.shapeLook)) { encodeLook(was.shapeLook) }
+            put(ARROW_LOOK, encodeLook(state.arrowLook)) { encodeLook(was.arrowLook) }
+            put(ARROW_KIND, arrowKind(state)) { arrowKind(was) }
+            put(ERASER_MODE, state.eraserMode.id) { was.eraserMode.id }
+            put(ERASER_SIZE, state.eraserSizeIndex) { was.eraserSizeIndex }
+            put(FINGER_MODE, state.fingerMode.id) { was.fingerMode.id }
+            put(STYLUS_SEEN, state.stylusSeen) { was.stylusSeen }
+        }
+
+        private fun arrowKind(state: ToolState) = listOf(state.arrowType.id, state.arrowStart.id, state.arrowEnd.id).joinToString(",")
+
+        private fun writeLibrary(prefs: MutablePreferences, library: LibraryPrefs) {
+            prefs[SORT] = library.sort.id
+            prefs[PAPER_TEMPLATE] = library.paper.template.id
+            prefs[PAPER_TONE] = library.paper.tone.id
+            prefs[LANDSCAPE] = library.landscape
+            prefs[LETTER] = library.letterSize
+            prefs[COVER] = library.cover
+        }
+
+        /** What every setting that syncs reads as when it was never set: such a value is never seeded. */
+        private val DEFAULTS: Map<String, String> by lazy {
+            val prefs = mutablePreferencesOf()
+            writeTools(prefs, ToolState(), null)
+            writeLibrary(prefs, LibraryPrefs())
+            prefs[PAGE_FLOW] = PageFlow.VERTICAL.id
+            syncedValues(prefs)
+        }
 
         /** "fill|fill style|stroke style|roughness|round|opacity", the fill as hex. Colour and width live in the preset. */
         fun encodeLook(look: VectorStyle): String = listOf(

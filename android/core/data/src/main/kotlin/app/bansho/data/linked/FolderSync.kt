@@ -21,21 +21,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * What arrived from a linked folder: which notebooks and pages it touched, so
- * the copy in the folder can be brought up to date and an open notebook can
- * show it.
+ * What arrived from elsewhere, a linked folder or another device: which
+ * notebooks and pages it touched, so the copy in a linked folder can be
+ * brought up to date and an open notebook can show it.
  *
  * @property pageLists notebooks whose list of pages changed.
+ * @property settings the names of settings that changed, from another device.
  */
 data class Incoming(
     val notebooks: Set<String> = emptySet(),
     val pages: Set<String> = emptySet(),
     val pageLists: Set<String> = emptySet(),
+    val settings: Set<String> = emptySet(),
 ) {
-    val isEmpty: Boolean get() = notebooks.isEmpty() && pages.isEmpty() && pageLists.isEmpty()
+    val isEmpty: Boolean get() = notebooks.isEmpty() && pages.isEmpty() && pageLists.isEmpty() && settings.isEmpty()
 
     operator fun plus(other: Incoming) =
-        Incoming(notebooks + other.notebooks, pages + other.pages, pageLists + other.pageLists)
+        Incoming(notebooks + other.notebooks, pages + other.pages, pageLists + other.pageLists, settings + other.settings)
 }
 
 /**

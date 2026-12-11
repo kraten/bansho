@@ -16,6 +16,12 @@ sealed interface Record {
     val id: String
     val stamp: Long
     val deleted: Boolean
+
+    /**
+     * The id of the device that made this version, or empty when it is not
+     * known. It only matters when two versions carry the same stamp: see [newer].
+     */
+    val origin: String
 }
 
 data class FolderRecord(
@@ -27,6 +33,7 @@ data class FolderRecord(
     val createdAt: Long,
     override val stamp: Long,
     override val deleted: Boolean = false,
+    override val origin: String = "",
 ) : Record
 
 /**
@@ -48,12 +55,14 @@ data class NotebookRecord(
     val trashedAt: Long?,
     override val stamp: Long,
     override val deleted: Boolean = false,
+    override val origin: String = "",
 ) : Record
 
 data class PageRecord(
     val page: Page,
     override val stamp: Long,
     override val deleted: Boolean = false,
+    override val origin: String = "",
 ) : Record {
     override val id: String get() = page.id
 }
@@ -68,16 +77,40 @@ data class ElementRecord(
     val pageId: String,
     override val stamp: Long,
     val element: Element?,
+    override val origin: String = "",
 ) : Record {
     override val deleted: Boolean get() = element == null
 }
 
 /**
- * The newer of two copies of a row: [incoming] wins only with a larger stamp,
- * so a copy that comes round again changes nothing.
+ * One setting the person wants the same on every device, keyed by name. See
+ * `docs/spec/sync-format.md` for the keys.
+ *
+ * @property value the setting as text, or null when it went back to its default.
  */
+data class SettingRecord(
+    val key: String,
+    val value: String?,
+    override val stamp: Long,
+    override val origin: String = "",
+) : Record {
+    override val id: String get() = key
+    override val deleted: Boolean get() = value == null
+}
+
+/**
+ * Whether a version stamped [stamp] by [origin] replaces one stamped
+ * [currentStamp] by [currentOrigin]: the larger stamp wins, and of two equal
+ * stamps, made by two devices in the same millisecond, the larger origin as
+ * text. Every device that sees both versions keeps the same one, whichever
+ * arrives first; a version that comes round again changes nothing.
+ */
+fun wins(stamp: Long, origin: String, currentStamp: Long, currentOrigin: String): Boolean =
+    stamp > currentStamp || (stamp == currentStamp && origin > currentOrigin)
+
+/** The newer of two copies of a row, by [wins]. */
 fun <T : Record> newer(existing: T?, incoming: T): T =
-    if (existing == null || incoming.stamp > existing.stamp) incoming else existing
+    if (existing == null || wins(incoming.stamp, incoming.origin, existing.stamp, existing.origin)) incoming else existing
 
 /** Folds copies of rows into one map, keeping the newest copy of each. */
 fun <T : Record> MutableMap<String, T>.fold(records: Iterable<T>) {

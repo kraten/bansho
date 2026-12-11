@@ -18,6 +18,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import app.bansho.data.linked.LinkedFolder
+import app.bansho.data.sync.CloudSync
+import app.bansho.data.sync.Progress
+import app.bansho.data.sync.drive.DriveSpace
+import app.bansho.sync.GoogleDrive
 import app.bansho.model.Folder
 import app.bansho.model.Paper
 import app.bansho.model.PaperTemplate
@@ -81,6 +85,10 @@ class LibraryScreenTest {
         setAppearance = { log += "appearance:$it" },
         chooseLinkedFolder = { log += "chooseLinkedFolder" },
         unlinkFolder = { log += "unlinkFolder" },
+        connectDrive = { log += "connectDrive" },
+        syncNow = { log += "syncNow" },
+        disconnectDrive = { log += "disconnectDrive" },
+        dismissConnectFailure = { log += "dismissConnectFailure" },
         dismissImportFailure = { log += "dismissImport" },
     )
 
@@ -472,6 +480,75 @@ class LibraryScreenTest {
         captureScreen("library-linked-folder-problem-dark")
         compose.onNodeWithText("Change folder").performClick()
         assertThat(log).containsExactly("chooseLinkedFolder")
+    }
+
+    @Test
+    fun syncIsExplainedBeforeAnAccountIsConnected() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Sync").performClick()
+        compose.onNodeWithText("Sync with Google Drive").assertIsDisplayed()
+        captureScreen("library-sync-new")
+        compose.onNodeWithText("Connect Google Drive").performClick()
+        assertThat(log).containsExactly("connectDrive")
+    }
+
+    @Test
+    fun aConnectionGoogleTurnedDownSaysWhy() {
+        show(Fixtures.populated.copy(connectFailure = GoogleDrive.Failure.NOT_REGISTERED))
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Sync").performClick()
+        compose.onNodeWithText("Google does not know this copy of Bansho yet, so it cannot connect.").assertIsDisplayed()
+        captureScreen("library-sync-refused")
+    }
+
+    @Test
+    fun aConnectedAccountShowsHowSyncStands() {
+        val status = CloudSync.Status(
+            account = "student@gmail.com",
+            lastSync = System.currentTimeMillis() - 5 * 60_000L,
+            waitingFiles = 2,
+            space = DriveSpace(used = 3_400_000_000L, limit = 16_106_127_360L),
+        )
+        show(Fixtures.populated.copy(cloud = status))
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Sync").performClick()
+        compose.onNodeWithText("student@gmail.com").assertIsDisplayed()
+        compose.onNodeWithText("Up to date, synced", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("2 pictures and PDFs wait for Wi-Fi").assertIsDisplayed()
+        captureScreen("library-sync")
+        compose.onNodeWithText("Sync now").performClick()
+        compose.onNodeWithText("Disconnect").performClick()
+        compose.onNodeWithText("Stop syncing?").assertIsDisplayed()
+        captureScreen("library-sync-stop")
+        compose.onNodeWithText("Disconnect").performClick()
+        assertThat(log).containsExactly("syncNow", "disconnectDrive").inOrder()
+    }
+
+    @Test
+    fun aSyncUnderWayCountsWhatItSends() {
+        val status = CloudSync.Status(
+            account = "student@gmail.com",
+            syncing = true,
+            progress = Progress(Progress.Phase.SENDING, done = 120, total = 840),
+        )
+        show(Fixtures.populated.copy(cloud = status), dark = true)
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Sync").performClick()
+        compose.onNodeWithText("Sending changes, 121 of 840").assertIsDisplayed()
+        captureScreen("library-sync-sending-dark")
+    }
+
+    @Test
+    fun aSyncThatNeedsSigningInAgainOffersIt() {
+        val status = CloudSync.Status(account = "student@gmail.com", problem = CloudSync.Problem.SIGN_IN)
+        show(Fixtures.populated.copy(cloud = status), dark = true)
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Sync").performClick()
+        compose.onNodeWithText("Google needs you to sign in again.").assertIsDisplayed()
+        captureScreen("library-sync-sign-in-dark")
+        compose.onNodeWithText("Sign in again").performClick()
+        assertThat(log).containsExactly("connectDrive")
     }
 
     @Test

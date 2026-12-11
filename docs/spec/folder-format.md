@@ -69,10 +69,12 @@ Every record is one row of the library and carries:
 | `id` | a lower case UUID, version 7 for anything new |
 | `stamp` | the hybrid logical clock stamp of its last change, **as a decimal string**, since stamps are larger than a JavaScript number holds |
 | `deleted` | `true` when the row was deleted; absent otherwise |
+| `by` | the id of the device that made this version, when known; absent otherwise. Written by [sync](sync-format.md) |
 
 **The newest stamp wins.** Wherever two copies of a row meet (the app's copy
 and a set of changes, or two sets), the one with the larger stamp is the row;
-the other is ignored. A deletion is a record like any other, so an older copy
+the other is ignored. Of two equal stamps the larger `by` wins, compared as
+text, an absent one counting as empty. A deletion is a record like any other, so an older copy
 cannot bring a deleted row back. A writer must stamp its changes above every
 stamp it has read: 48 bits of Unix milliseconds shifted left 16, plus a
 counter, as `HlcClock` does, and never below the largest stamp in the folder.

@@ -12,8 +12,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.bansho.sync.SyncWorker
 import app.bansho.ui.BanshoRoot
 import kotlinx.coroutines.launch
 
@@ -34,6 +36,18 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { container.linkedFolder.watch() }
         }
+        // Other devices' changes are looked for every minute while the app is on screen. What is
+        // still unsent when it is left goes from the background, as soon as there is a network.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { container.cloudSync.watch() }
+        }
+        lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) {
+                    container.scope.launch { if (container.cloudSync.hasUnsent()) SyncWorker.soon(applicationContext) }
+                }
+            },
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) holdSplashUntilWritten()
     }
 

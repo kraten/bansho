@@ -18,6 +18,10 @@ import androidx.room.PrimaryKey
  *   dirty    the row has changes the server has not confirmed.
  *   synced   the server has seen this row at least once. A tombstone that was
  *            never synced is known to nobody else and can simply be removed.
+ *            Once set it stays set: a trigger puts it back if a write clears it.
+ *   origin   the device that made this version, for the rare tie of two equal
+ *            stamps; empty for a change made on this device. A trigger empties
+ *            it whenever this device changes the row. Added in version 4.
  *
  * There are no foreign key constraints on purpose: rows from another device
  * can arrive child-first, and a constraint would reject them.
@@ -35,6 +39,7 @@ data class FolderRow(
     val deleted: Boolean = false,
     val dirty: Boolean = true,
     val synced: Boolean = false,
+    @ColumnInfo(defaultValue = "") val origin: String = "",
 )
 
 @Entity(tableName = "notebooks", indices = [Index("folder_id")])
@@ -58,6 +63,7 @@ data class NotebookRow(
     val deleted: Boolean = false,
     val dirty: Boolean = true,
     val synced: Boolean = false,
+    @ColumnInfo(defaultValue = "") val origin: String = "",
 )
 
 @Entity(
@@ -78,6 +84,7 @@ data class PageRow(
     val deleted: Boolean = false,
     val dirty: Boolean = true,
     val synced: Boolean = false,
+    @ColumnInfo(defaultValue = "") val origin: String = "",
 )
 
 @Entity(tableName = "elements", indices = [Index("page_id")])
@@ -105,6 +112,7 @@ data class ElementRow(
     val deleted: Boolean = false,
     val dirty: Boolean = true,
     val synced: Boolean = false,
+    @ColumnInfo(defaultValue = "") val origin: String = "",
 ) {
     // Arrays compare by reference in a data class; rows are compared by id and stamp.
     override fun equals(other: Any?): Boolean =
@@ -135,6 +143,24 @@ object ElementKinds {
     /** A table of typed words. Its payload is in TableCodec format; `color` holds the colour of its words and rules. */
     const val TABLE = 7
 }
+
+/**
+ * One setting that syncs between devices, as the sync engine keeps it. The
+ * app's own settings store holds the value the app reads; this keeps the
+ * value's stamp, so the newest change wins here as everywhere. Added in version 4.
+ *
+ * @property value the setting as text, or null when it went back to its default.
+ */
+@Entity(tableName = "settings")
+data class SettingRow(
+    @PrimaryKey val name: String,
+    val value: String?,
+    val stamp: Long,
+    val deleted: Boolean = false,
+    val dirty: Boolean = true,
+    val synced: Boolean = false,
+    @ColumnInfo(defaultValue = "") val origin: String = "",
+)
 
 /** A file in the blob store: an imported PDF or image, addressed by content hash. */
 @Entity(tableName = "blobs")

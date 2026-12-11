@@ -50,7 +50,10 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** A file in a linked folder that cannot be read as what it claims to be. */
-class MalformedFolderFileException(message: String) : IllegalArgumentException(message)
+open class MalformedFolderFileException(message: String) : IllegalArgumentException(message)
+
+/** A file written by a newer Bansho, in a version of the format this one does not know. */
+class NewerFormatException(val version: Int) : MalformedFolderFileException("written by a newer Bansho (version $version)")
 
 /**
  * The files of a linked folder, as JSON. See `docs/spec/folder-format.md`.
@@ -77,6 +80,9 @@ object FolderFormat {
 
     private val json = Json { prettyPrint = true }
 
+    /** Without the spaces: for files only programs read, such as a sync store's. */
+    private val compactJson = Json { prettyPrint = false }
+
     /** A notebook's file: its own row and the rows of its pages, deleted ones included. */
     class NotebookFile(val notebook: NotebookRecord, val pages: List<PageRecord>)
 
@@ -88,7 +94,11 @@ object FolderFormat {
      * to bring in. Each set is a file of its own that is never changed after
      * it is written, so two writers never touch the same file.
      *
+     * The same kind of file carries a device's changes in a sync store, with
+     * [device] and [settings] filled in: see `docs/spec/sync-format.md`.
+     *
      * @property author who made the changes, in words, for anyone looking at the folder.
+     * @property device in a sync store, the id of the device that wrote the set; empty elsewhere.
      */
     class Changes(
         val author: String,
@@ -96,12 +106,18 @@ object FolderFormat {
         val notebooks: List<NotebookRecord> = emptyList(),
         val pages: List<PageRecord> = emptyList(),
         val elements: List<ElementRecord> = emptyList(),
+        val settings: List<SettingRecord> = emptyList(),
+        val device: String = "",
     ) {
-        val isEmpty: Boolean get() = folders.isEmpty() && notebooks.isEmpty() && pages.isEmpty() && elements.isEmpty()
+        val isEmpty: Boolean
+            get() = folders.isEmpty() && notebooks.isEmpty() && pages.isEmpty() && elements.isEmpty() && settings.isEmpty()
+
+        /** How many records the set holds. */
+        val size: Int get() = folders.size + notebooks.size + pages.size + elements.size + settings.size
 
         /** The largest stamp in the set, or 0 when it is empty. */
         val latestStamp: Long
-            get() = (folders + notebooks + pages + elements).maxOfOrNull { it.stamp } ?: 0L
+            get() = (folders + notebooks + pages + elements + settings).maxOfOrNull { it.stamp } ?: 0L
     }
 
     // ---- Files ----------------------------------------------------------------------
@@ -140,12 +156,15 @@ object FolderFormat {
         return PageFile(pageId, elements)
     }
 
-    fun encodeChanges(changes: Changes): ByteArray = document(KIND_CHANGES) {
+    /** A set of changes. [compact] leaves out the spaces that make it easy to read by eye. */
+    fun encodeChanges(changes: Changes, compact: Boolean = false): ByteArray = document(KIND_CHANGES, compact) {
         put("author", changes.author)
+        if (changes.device.isNotEmpty()) put("device", changes.device)
         put("folders", JsonArray(changes.folders.map(::folderJson)))
         put("notebooks", JsonArray(changes.notebooks.map(::notebookJson)))
         put("pages", JsonArray(changes.pages.map(::pageJson)))
         put("elements", JsonArray(changes.elements.map(::elementJson)))
+        if (changes.settings.isNotEmpty()) put("settings", JsonArray(changes.settings.map(::settingJson)))
     }
 
     fun decodeChanges(bytes: ByteArray): Changes {
@@ -156,20 +175,25 @@ object FolderFormat {
             notebooks = root.array("notebooks").mapNotNull(::readNotebook),
             pages = root.array("pages").mapNotNull(::readPage),
             elements = root.array("elements").mapNotNull { readElement(it, defaultPage = null) },
+            settings = root.array("settings").mapNotNull(::readSetting),
+            device = root.string("device")?.takeIf(Ids::isValid).orEmpty(),
         )
     }
 
-    private fun document(kind: String, body: JsonObjectBuilder.() -> Unit): ByteArray {
+    /** A Bansho file of [kind]: the three fields every file opens with, then [body]. */
+    internal fun document(kind: String, compact: Boolean = false, body: JsonObjectBuilder.() -> Unit): ByteArray {
         val root = buildJsonObject {
             put("format", FORMAT)
             put("kind", kind)
             put("version", VERSION)
             body()
         }
-        return (json.encodeToString(JsonElement.serializer(), root) + "\n").toByteArray(Charsets.UTF_8)
+        val text = (if (compact) compactJson else json).encodeToString(JsonElement.serializer(), root)
+        return (text + "\n").toByteArray(Charsets.UTF_8)
     }
 
-    private fun open(bytes: ByteArray, kind: String): JsonObject {
+    /** Opens a Bansho file, refusing one that is not of [kind] or is of a newer version. */
+    internal fun open(bytes: ByteArray, kind: String): JsonObject {
         val root = try {
             Json.parseToJsonElement(bytes.toString(Charsets.UTF_8))
         } catch (broken: SerializationException) {
@@ -181,7 +205,7 @@ object FolderFormat {
         val found = root.string("kind")
         if (found != kind) throw MalformedFolderFileException("expected a $kind file, found ${found ?: "nothing"}")
         val version = root.int("version") ?: throw MalformedFolderFileException("no version")
-        if (version > VERSION) throw MalformedFolderFileException("written by a newer Bansho (version $version)")
+        if (version > VERSION) throw NewerFormatException(version)
         return root
     }
 
@@ -192,6 +216,23 @@ object FolderFormat {
         // As text: stamps are larger than a JavaScript number holds exactly.
         put("stamp", record.stamp.toString())
         if (record.deleted) put("deleted", true)
+        if (record.origin.isNotEmpty()) put("by", record.origin)
+    }
+
+    private fun settingJson(record: SettingRecord): JsonObject = buildJsonObject {
+        put("key", record.key)
+        put("stamp", record.stamp.toString())
+        if (record.origin.isNotEmpty()) put("by", record.origin)
+        val value = record.value
+        if (value == null) put("deleted", true) else put("value", value)
+    }
+
+    private fun readSetting(element: JsonElement): SettingRecord? {
+        val obj = element as? JsonObject ?: return null
+        val key = obj.string("key")?.takeIf { it.isNotEmpty() && it.length <= MAX_SETTING_KEY } ?: return null
+        val stamp = stampOf(obj["stamp"]) ?: return null
+        val value = if (obj.boolean("deleted") == true) null else obj.string("value")?.take(MAX_SETTING_VALUE) ?: return null
+        return SettingRecord(key, value, stamp, obj.origin())
     }
 
     private fun folderJson(record: FolderRecord): JsonObject = buildJsonObject {
@@ -204,7 +245,7 @@ object FolderFormat {
 
     private fun readFolder(element: JsonElement): FolderRecord? {
         val obj = element as? JsonObject ?: return null
-        val (id, stamp, deleted) = obj.stamped() ?: return null
+        val (id, stamp, deleted, origin) = obj.stamped() ?: return null
         return FolderRecord(
             id = id,
             name = obj.string("name")?.take(MAX_NAME) ?: return null,
@@ -213,6 +254,7 @@ object FolderFormat {
             createdAt = obj.long("created") ?: 0L,
             stamp = stamp,
             deleted = deleted,
+            origin = origin,
         )
     }
 
@@ -233,7 +275,7 @@ object FolderFormat {
 
     private fun readNotebook(element: JsonElement): NotebookRecord? {
         val obj = element as? JsonObject ?: return null
-        val (id, stamp, deleted) = obj.stamped() ?: return null
+        val (id, stamp, deleted, origin) = obj.stamped() ?: return null
         return NotebookRecord(
             id = id,
             title = obj.string("title")?.take(MAX_NAME) ?: return null,
@@ -247,6 +289,7 @@ object FolderFormat {
             trashedAt = obj.long("trashed"),
             stamp = stamp,
             deleted = deleted,
+            origin = origin,
         )
     }
 
@@ -273,7 +316,7 @@ object FolderFormat {
 
     private fun readPage(element: JsonElement): PageRecord? {
         val obj = element as? JsonObject ?: return null
-        val (id, stamp, deleted) = obj.stamped() ?: return null
+        val (id, stamp, deleted, origin) = obj.stamped() ?: return null
         val notebook = obj.string("notebook")?.takeIf(Ids::isValid) ?: return null
         val order = obj.string("order")?.takeIf { it.isNotEmpty() && it.length <= MAX_ORDER_KEY } ?: return null
         val pdf = (obj["pdf"] as? JsonObject)?.let { ref ->
@@ -282,7 +325,7 @@ object FolderFormat {
             if (hash != null && index != null) PdfRef(hash, index) else null
         }
         val page = Page(id, notebook, order, obj.pageSize() ?: return null, obj.paper(), pdf)
-        return PageRecord(page, stamp, deleted)
+        return PageRecord(page, stamp, deleted, origin)
     }
 
     private fun elementJson(record: ElementRecord): JsonObject = buildJsonObject {
@@ -393,9 +436,9 @@ object FolderFormat {
 
     private fun readElement(element: JsonElement, defaultPage: String?): ElementRecord? {
         val obj = element as? JsonObject ?: return null
-        val (id, stamp, deleted) = obj.stamped() ?: return null
+        val (id, stamp, deleted, origin) = obj.stamped() ?: return null
         val pageId = obj.string("page")?.takeIf(Ids::isValid) ?: defaultPage ?: return null
-        if (deleted) return ElementRecord(id, pageId, stamp, null)
+        if (deleted) return ElementRecord(id, pageId, stamp, null, origin)
         val z = obj.long("z") ?: 0L
         val transform = obj.transform() ?: return null
         val model: Element = when (obj.string("type")) {
@@ -469,7 +512,7 @@ object FolderFormat {
             // A kind this version does not know.
             else -> return null
         }.let { built -> Links.sanitize(obj.string("link"))?.let { built.withLink(it) } ?: built }
-        return ElementRecord(id, pageId, stamp, model)
+        return ElementRecord(id, pageId, stamp, model, origin)
     }
 
     private fun readShape(obj: JsonObject, id: String, pageId: String, z: Long, transform: Affine): VectorElement? {
@@ -583,14 +626,20 @@ object FolderFormat {
         return if (digits.length == 6) value or OPAQUE_BLACK else value
     }
 
-    private data class Stamped(val id: String, val stamp: Long, val deleted: Boolean)
+    private data class Stamped(val id: String, val stamp: Long, val deleted: Boolean, val origin: String)
 
     private fun JsonObject.stamped(): Stamped? {
         val id = string("id")?.takeIf(Ids::isValid) ?: return null
-        val stamp = (this["stamp"] as? JsonPrimitive)?.let { it.longOrNull ?: it.content.toLongOrNull() }
-            ?.takeIf { it > 0L } ?: return null
-        return Stamped(id, stamp, boolean("deleted") ?: false)
+        val stamp = stampOf(this["stamp"]) ?: return null
+        return Stamped(id, stamp, boolean("deleted") ?: false, origin())
     }
+
+    /** A stamp, written as text or as a number; null unless it is positive. */
+    private fun stampOf(value: JsonElement?): Long? =
+        (value as? JsonPrimitive)?.let { it.longOrNull ?: it.content.toLongOrNull() }?.takeIf { it > 0L }
+
+    /** The device that made a version: a well-formed id, or empty. */
+    private fun JsonObject.origin(): String = string("by")?.takeIf(Ids::isValid).orEmpty()
 
     private fun JsonObject.string(key: String): String? =
         (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -654,4 +703,6 @@ object FolderFormat {
     /** Longest title or folder name kept. */
     private const val MAX_NAME = 200
     private const val MAX_ORDER_KEY = 64
+    private const val MAX_SETTING_KEY = 120
+    private const val MAX_SETTING_VALUE = 4_000
 }

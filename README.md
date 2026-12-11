@@ -34,38 +34,56 @@ What is built on Android:
 - A linked folder that keeps an open copy of your library, so Claude can read
   your notes, answer questions about them and draw in them: see
   [docs/connecting-claude.md](docs/connecting-claude.md)
+- Sync between your devices through your own Google Drive, free and without
+  conflicts: notebooks, pictures, PDFs, pens and notebook settings. See
+  [docs/spec/sync-format.md](docs/spec/sync-format.md)
 - Palm rejection, S Pen button as eraser, pen hover preview, two-finger tap to undo
 
-What does not exist yet: sync, accounts, audio. See the
+What does not exist yet: the iPad and web apps, audio. See the
 [roadmap](docs/roadmap.md).
 
 ## Privacy
 
 Your notes stay in the app's private storage on your device. The Android app
-asks for one system permission, the internet, and uses it for one thing only,
-started by you:
+needs no account, and goes online only for things you start:
 
 - When you add a web address with a preview, Bansho fetches that page once to
   read its title, description and picture, and keeps them with the note. A
-  link added without a preview is never fetched.
+  link added without a preview is never fetched. That request carries nothing
+  about you or your notes: no account, no cookies, nothing from the notebook
+  but the address you added.
+- When you press play on a YouTube video in a note, Bansho hands it to the
+  YouTube app, or to your browser where the app is not installed; it does not
+  play it itself.
+- **Sync, only if you turn it on.** Connecting Google Drive (library menu,
+  Sync) signs in through Google Play services and asks for one thing: a
+  hidden folder in your own Drive that only Bansho can see. Your notebooks,
+  pages, ink, pictures, PDFs, and the pens and notebook settings you chose
+  are kept there, so your other devices can read them. They are not
+  encrypted by Bansho: they are as private as your Google Drive. Nothing goes
+  to anyone else, and Bansho has no server. Disconnecting stops syncing and
+  gives back Bansho's access; what is in Drive stays there until you delete
+  it (Google Drive settings, Manage apps).
 
-That request carries nothing about you or your notes: no account, no cookies,
-nothing from the notebook but the address you added. Nothing else goes online:
-not storage, not the camera, not the microphone are asked for, and there is no
-analytics. When sync arrives it will be opt-in.
+Nothing else goes online: not storage, not the camera, not the microphone
+are asked for, and there is no analytics.
 
-When you press play on a YouTube video in a note, Bansho hands it to the
-YouTube app, or to your browser where the app is not installed; it does not
-play it itself.
+The other way out is one you open yourself: a linked folder. Bansho then
+keeps a copy of your notebooks in a folder you picked, which Android lets it
+write to and nothing more. What happens to that folder next (a sync app,
+Claude) is up to you.
 
-The one way out is one you open yourself: a linked folder. Bansho then keeps a
-copy of your notebooks in a folder you picked, which Android lets it write to
-and nothing more. What happens to that folder next (a sync app, Claude) is up
-to you.
+The packaged app lists these permissions, all granted without asking:
 
-(The packaged app lists one permission, `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
-AndroidX adds it to every app. It is the app's own and only keeps its internal
-messages private.)
+- `INTERNET`, for the three things above
+- `ACCESS_NETWORK_STATE`, to tell Wi-Fi from mobile data, so pictures and
+  PDFs wait for Wi-Fi
+- `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` and `FOREGROUND_SERVICE`, which
+  Android's background scheduler (WorkManager) needs to finish a sync after
+  the app is closed and to keep it scheduled after a restart; they are used
+  only while an account is connected
+- `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which AndroidX adds to every
+  app. It is the app's own and only keeps its internal messages private
 
 ## Building
 

@@ -1,10 +1,13 @@
 package app.bansho
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.util.Log
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import app.bansho.data.BanshoData
 import app.bansho.data.linked.LinkedFolder
+import app.bansho.data.sync.CloudSync
+import app.bansho.data.sync.drive.DriveStore
 import app.bansho.export.CoverStore
 import app.bansho.export.PageRasterizer
 import app.bansho.export.PdfExporter
@@ -14,9 +17,13 @@ import app.bansho.pictures.PictureShelf
 import app.bansho.settings.SettingsStore
 import app.bansho.stickers.StickerMarks
 import app.bansho.stickers.StickerShelf
+import app.bansho.sync.GoogleDrive
+import app.bansho.sync.SyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -32,7 +39,7 @@ class AppContainer(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val data = BanshoData(appContext)
-    val settings = SettingsStore(appContext)
+    val settings = SettingsStore(appContext, data.syncedSettings)
 
     /** The stickers that come with the app. */
     val stickers = StickerShelf(appContext.assets)
@@ -48,7 +55,38 @@ class AppContainer(context: Context) {
     /** The folder the library is copied to, for Claude and other tools to read and add to. */
     val linkedFolder = LinkedFolder(appContext, data.database, data.folderSync, scope).also { it.start() }
 
+    /** The person's own Google Drive, once they connect it. */
+    val drive = GoogleDrive(appContext)
+
+    /** Sync with the connected account. Started before housekeeping, which asks it what it may remove. */
+    val cloudSync: CloudSync = data.cloudSync(
+        scope = scope,
+        open = { account -> DriveStore(drive.tokens(account)) },
+        seed = { settings.seedValues() },
+        metered = {
+            val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
+            connectivity?.isActiveNetworkMetered ?: true
+        },
+    ).also { it.start() }
+
     init {
+        // What another device sent: its settings are taken in, and the linked folder copies it.
+        scope.launch {
+            cloudSync.incoming.collect { incoming ->
+                if (incoming.settings.isNotEmpty()) {
+                    settings.applySynced(data.syncedSettings.values(incoming.settings))
+                }
+                linkedFolder.include(incoming)
+            }
+        }
+        // Background syncs run only while an account is connected.
+        scope.launch {
+            var wasConnected = false
+            cloudSync.status.map { it.connected }.distinctUntilChanged().collect { connected ->
+                if (connected) SyncWorker.schedule(appContext) else if (wasConnected) SyncWorker.cancel(appContext)
+                wasConnected = connected
+            }
+        }
         // The ink engine loads its native code the first time it draws. Do that now and off
         // the main thread, so the first notebook does not wait on the disk to open.
         scope.launch(Dispatchers.IO) {

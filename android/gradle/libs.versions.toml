@@ -19,6 +19,10 @@ ink = "1.0.0"
 lifecycle = "2.11.1"
 motionPrediction = "1.0.1"
 room = "2.8.5"
+work = "2.12.0"
+
+# Google Play services: signing in to Google Drive for sync
+playServicesAuth = "22.0.0"
 
 # Kotlin libraries
 coroutines = "1.11.0"
@@ -56,6 +60,9 @@ androidx-ink-brush = { module = "androidx.ink:ink-brush", version.ref = "ink" }
 androidx-ink-geometry = { module = "androidx.ink:ink-geometry", version.ref = "ink" }
 androidx-ink-rendering = { module = "androidx.ink:ink-rendering", version.ref = "ink" }
 androidx-ink-strokes = { module = "androidx.ink:ink-strokes", version.ref = "ink" }
+
+androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }

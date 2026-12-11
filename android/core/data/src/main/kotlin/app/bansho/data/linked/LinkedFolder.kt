@@ -161,6 +161,19 @@ class LinkedFolder(
     /** Brings the folder up to date now. */
     suspend fun syncNow() = cycle()
 
+    /** What came from another device and has yet to reach the copy. */
+    private var pending = Incoming()
+
+    /**
+     * Copies what another device sent at once. Its rows can carry stamps older
+     * than any this copy has seen, so they are named, not found by their stamps.
+     */
+    fun include(incoming: Incoming) {
+        if (incoming.isEmpty) return
+        synchronized(this) { pending += incoming }
+        scope.launch(Dispatchers.IO) { if (link != null) cycle() }
+    }
+
     private suspend fun inboxHasChanges(): Boolean = withContext(Dispatchers.IO) {
         if (mutex.isLocked) return@withContext false
         mutex.withLock {
@@ -187,7 +200,13 @@ class LinkedFolder(
                 val folder = treeFor(current)
                 val (incoming, applied) = if (restore) sync.restore(folder) else sync.bringIn(folder)
                 if (!incoming.isEmpty && !first) _status.update { it.copy(activity = Activity.BRINGING_IN) }
-                val state = sync.push(folder, current.state, incoming)
+                val also = synchronized(this@LinkedFolder) { pending.also { pending = Incoming() } }
+                val state = try {
+                    sync.push(folder, current.state, incoming + also)
+                } catch (failure: Exception) {
+                    synchronized(this@LinkedFolder) { pending += also }
+                    throw failure
+                }
                 sync.clearInbox(folder, applied)
                 link = Link(current.uri, current.name, state)
                 writeState()

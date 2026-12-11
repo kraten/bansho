@@ -40,5 +40,6 @@ class Stamps(
         db.notebooks().maxStamp(),
         db.pages().maxStamp(),
         db.elements().maxStamp(),
+        db.sync().maxSettingStamp(),
     ).maxOrNull() ?: 0L
 }

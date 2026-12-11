@@ -143,6 +143,10 @@ class LibraryCallbacks(
     val setAppearance: (Appearance) -> Unit = {},
     val chooseLinkedFolder: () -> Unit = {},
     val unlinkFolder: () -> Unit = {},
+    val connectDrive: () -> Unit = {},
+    val syncNow: () -> Unit = {},
+    val disconnectDrive: () -> Unit = {},
+    val dismissConnectFailure: () -> Unit = {},
     val dismissImportFailure: () -> Unit,
 )
 
@@ -156,6 +160,10 @@ fun LibraryRoute(viewModel: LibraryViewModel, covers: CoverSource, onOpenNoteboo
     }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) viewModel.linkFolder(uri)
+    }
+    // Google's own screen, when it needs to ask the person before Drive is connected.
+    val driveConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        viewModel.finishDrive(result)
     }
     LaunchedEffect(viewModel) { viewModel.openNotebook.collect(onOpenNotebook) }
     BackHandler(enabled = state.searching || state.section != LibrarySection.NOTEBOOKS || state.currentFolder != null) {
@@ -187,6 +195,10 @@ fun LibraryRoute(viewModel: LibraryViewModel, covers: CoverSource, onOpenNoteboo
             setAppearance = viewModel::setAppearance,
             chooseLinkedFolder = { folderPicker.launch(null) },
             unlinkFolder = viewModel::unlinkFolder,
+            connectDrive = { viewModel.connectDrive { driveConsent.launch(it) } },
+            syncNow = viewModel::syncNow,
+            disconnectDrive = viewModel::disconnectDrive,
+            dismissConnectFailure = viewModel::dismissConnectFailure,
             dismissImportFailure = viewModel::dismissImportFailure,
         )
     }
@@ -290,7 +302,7 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
         if (state.importing) ImportingNotice()
     }
 
-    LibraryDialogHost(dialog, state, on) { dialog = null }
+    LibraryDialogHost(dialog, state, on, show = { dialog = it }) { dialog = null }
     state.importFailure?.let { ImportFailureDialog(it, on.dismissImportFailure) }
 }
 
@@ -712,6 +724,10 @@ private fun OptionsMenu(state: LibraryUiState, on: LibraryCallbacks, show: (Libr
                 )
             }
             Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Tone.Line))
+            BanshoMenuItem(stringResource(R.string.sync_menu), icon = BanshoIcons.Sync, onClick = {
+                open = false
+                show(LibraryDialog.Sync)
+            })
             BanshoMenuItem(stringResource(R.string.linked_folder_menu), icon = BanshoIcons.FolderLink, onClick = {
                 open = false
                 show(LibraryDialog.LinkedFolder)

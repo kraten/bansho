@@ -4,25 +4,27 @@ import androidx.room.withTransaction
 import app.bansho.data.db.BanshoDatabase
 import app.bansho.data.db.FolderRow
 import app.bansho.data.db.NotebookRow
-import app.bansho.model.Affine
 import app.bansho.model.Folder
 import app.bansho.model.Ids
-import app.bansho.model.ImageCodec
-import app.bansho.model.MalformedElementException
 import app.bansho.model.Notebook
 import app.bansho.model.OrderKey
 import app.bansho.model.Page
 import app.bansho.model.PageSize
 import app.bansho.model.Paper
-import app.bansho.model.WebCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** Everything the library screen does: notebooks, folders, trash. */
+/**
+ * Everything the library screen does: notebooks, folders, trash.
+ *
+ * @param shared whether the library syncs, or has: then a deletion is kept,
+ *   sent or not, since another device may hold the row it deletes.
+ */
 class LibraryRepository(
     private val db: BanshoDatabase,
     private val stamps: Stamps,
     private val blobs: BlobStore,
+    private val shared: suspend () -> Boolean = { false },
 ) {
     /** Every live notebook, trashed ones included. Callers filter and sort. */
     fun observeNotebooks(): Flow<List<NotebookSummary>> =
@@ -94,6 +96,7 @@ class LibraryRepository(
             val row = db.notebooks().find(id) ?: return@withTransaction
             db.notebooks().upsert(row.copy(deleted = true, dirty = true, stamp = stamps.next()))
             db.pages().markAllDeleted(id, stamps.next())
+            db.elements().markNotebookDeleted(id, stamps.next())
         }
         purge()
     }
@@ -104,6 +107,7 @@ class LibraryRepository(
             for (row in trashed) {
                 db.notebooks().upsert(row.copy(deleted = true, dirty = true, stamp = stamps.next()))
                 db.pages().markAllDeleted(row.id, stamps.next())
+                db.elements().markNotebookDeleted(row.id, stamps.next())
             }
         }
         purge()
@@ -118,6 +122,7 @@ class LibraryRepository(
             for (row in expired) {
                 db.notebooks().upsert(row.copy(deleted = true, dirty = true, stamp = stamps.next()))
                 db.pages().markAllDeleted(row.id, stamps.next())
+                db.elements().markNotebookDeleted(row.id, stamps.next())
             }
         }
         purge()
@@ -249,31 +254,19 @@ class LibraryRepository(
      * pages and ink they leave behind, and imported files no page uses any more.
      */
     suspend fun purge() {
-        db.withTransaction {
-            db.notebooks().purgeTombstones()
-            db.folders().purgeTombstones()
-            db.pages().purgeTombstones()
-            db.pages().purgeOrphans()
-            db.elements().purgeTombstones()
-            db.elements().purgeOrphans()
-        }
-        // A file stays while a page uses it: as its PDF background, or as a picture placed on it.
-        val pictures = db.elements().picturePayloads().mapNotNull { payload ->
-            try {
-                ImageCodec.decode(payload).blob
-            } catch (damaged: MalformedElementException) {
-                null
+        if (!shared()) {
+            db.withTransaction {
+                db.notebooks().purgeTombstones()
+                db.folders().purgeTombstones()
+                db.pages().purgeTombstones()
+                db.pages().purgeOrphans()
+                db.elements().purgeTombstones()
+                db.elements().purgeOrphans()
             }
         }
-        // And while a web card shows it as its preview's picture.
-        val previews = db.elements().webPayloads().mapNotNull { payload ->
-            try {
-                WebCodec.decode(payload, "x", "x", 0L, Affine.IDENTITY, null).image
-            } catch (damaged: MalformedElementException) {
-                null
-            }
-        }
-        val referenced = db.pages().referencedBlobs().toSet() + pictures + previews
+        // A file stays while a page uses it: as its PDF background, as a picture placed on it,
+        // or as the picture of a web card's preview.
+        val referenced = db.pages().referencedBlobs().toSet() + db.filesOnPages()
         for (hash in db.blobs().allHashes()) {
             if (hash !in referenced) {
                 blobs.delete(hash)

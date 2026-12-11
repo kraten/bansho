@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -110,6 +111,9 @@ internal class EditorViewModel(
         private set
 
     private var saveTools: Job? = null
+
+    /** The tools as last read or saved, which a save compares against. */
+    private var savedTools: ToolState? = null
     private val thumbnails = object : LruCache<String, Bitmap>(THUMBNAIL_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
@@ -117,6 +121,7 @@ internal class EditorViewModel(
     init {
         viewModelScope.launch {
             tools = container.settings.tools.first()
+            savedTools = tools
             // Read with the pens, so the page opens locked or turned the right way from its first frame.
             val editor = container.settings.editor.first()
             locked = notebookId in editor.locked
@@ -126,9 +131,11 @@ internal class EditorViewModel(
             title = session.notebook?.title.orEmpty()
             container.data.library.markOpened(notebookId)
         }
-        // What arrives through a linked folder (Claude's drawing, say) shows on the open page.
+        // What arrives through a linked folder (Claude's drawing, say) or from another device
+        // shows on the open page.
         viewModelScope.launch {
-            container.linkedFolder.incoming.collect { incoming ->
+            merge(container.linkedFolder.incoming, container.cloudSync.incoming).collect { incoming ->
+                if (incoming.settings.isNotEmpty()) takeInSettings()
                 if (notebookId !in incoming.notebooks) return@collect
                 session.bringIn(incoming.pages, pageListChanged = notebookId in incoming.pageLists) {
                     typing || selection != null
@@ -208,8 +215,28 @@ internal class EditorViewModel(
         saveTools?.cancel()
         saveTools = container.scope.launch {
             delay(SAVE_TOOLS_DELAY_MILLIS)
-            container.settings.saveTools(updated)
+            // Only what changed here is written: a pen changed on another device meanwhile stays.
+            container.settings.saveTools(updated, previous = savedTools)
+            savedTools = updated
         }
+    }
+
+    /**
+     * Settings changed on another device: the pens, the page flow and the lock
+     * follow, once any change made here has been saved. The tool in hand stays.
+     */
+    private suspend fun takeInSettings() {
+        saveTools?.join()
+        val stored = container.settings.tools.first()
+        tools = stored.copy(tool = tools.tool, stylusSeen = tools.stylusSeen || stored.stylusSeen)
+        savedTools = tools
+        val editor = container.settings.editor.first()
+        val nowLocked = session.notebookId in editor.locked
+        if (nowLocked != locked) {
+            locked = nowLocked
+            if (nowLocked) selection = null
+        }
+        pageFlow = editor.flow
     }
 
     fun rename(newTitle: String) {

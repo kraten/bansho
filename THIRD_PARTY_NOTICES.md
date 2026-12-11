@@ -187,10 +187,11 @@ These are downloaded at build time and are not stored in this repository.
 
 | Library | Licence |
 | --- | --- |
-| AndroidX (Activity, Core, Lifecycle, DataStore, Room, Input) | Apache 2.0 |
+| AndroidX (Activity, Core, Lifecycle, DataStore, Room, Input, WorkManager) | Apache 2.0 |
 | Jetpack Compose and Material 3 | Apache 2.0 |
 | Jetpack Ink (`androidx.ink`) | Apache 2.0 |
 | Kotlin standard library, kotlinx.coroutines and kotlinx.serialization | Apache 2.0 |
+| Google Play services Auth (`com.google.android.gms:play-services-auth`), for signing in to Google Drive sync | Android Software Development Kit License; not open source |
 
 ## Libraries the connector for Claude links against
 

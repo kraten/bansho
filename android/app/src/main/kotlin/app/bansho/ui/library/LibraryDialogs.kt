@@ -50,11 +50,14 @@ import androidx.compose.ui.unit.dp
 import app.bansho.R
 import app.bansho.data.NotebookSummary
 import app.bansho.data.linked.LinkedFolder
+import app.bansho.data.sync.CloudSync
+import app.bansho.data.sync.Progress
 import app.bansho.model.Folder
 import app.bansho.model.Paper
 import app.bansho.model.PaperTemplate
 import app.bansho.model.PaperTone
 import app.bansho.settings.LibraryPrefs
+import app.bansho.sync.GoogleDrive
 import app.bansho.ui.components.BanshoButton
 import app.bansho.ui.components.BanshoDialog
 import app.bansho.ui.components.BanshoField
@@ -68,6 +71,8 @@ import app.bansho.ui.theme.BanshoType
 import app.bansho.ui.theme.Corners
 import app.bansho.ui.theme.CoverColors
 import app.bansho.ui.theme.Tone
+import android.text.format.DateUtils
+import android.text.format.Formatter
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,6 +99,10 @@ internal sealed interface LibraryDialog {
     data object Licences : LibraryDialog
 
     data object LinkedFolder : LibraryDialog
+
+    data object Sync : LibraryDialog
+
+    data object StopSync : LibraryDialog
 }
 
 @Composable
@@ -534,6 +543,148 @@ internal fun LinkedFolderDialog(
 }
 
 /**
+ * Sync with the person's Google Drive: what it does, before an account is
+ * connected, and how it stands once one is.
+ */
+@Composable
+internal fun SyncDialog(
+    status: CloudSync.Status,
+    connecting: Boolean,
+    failure: GoogleDrive.Failure?,
+    onConnect: () -> Unit,
+    onSyncNow: () -> Unit,
+    onDisconnect: () -> Unit,
+    onDismiss: () -> Unit,
+    now: Long = System.currentTimeMillis(),
+) {
+    val account = status.account
+    if (account == null) {
+        BanshoDialog(
+            title = stringResource(R.string.sync_title_new),
+            onDismiss = onDismiss,
+            actions = {
+                TextAction(stringResource(R.string.action_not_now), onDismiss)
+                BanshoButton(
+                    stringResource(if (connecting) R.string.sync_connecting else R.string.sync_connect),
+                    onConnect,
+                    weight = ButtonWeight.PRIMARY,
+                    enabled = !connecting,
+                )
+            },
+        ) {
+            Text(stringResource(R.string.sync_about), style = BanshoType.Body, color = Tone.Body)
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.sync_hint), style = BanshoType.Note, color = Tone.Quiet)
+            if (failure != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(failureText(failure)), style = BanshoType.Note, color = Tone.Danger)
+            }
+        }
+        return
+    }
+    val signIn = status.problem == CloudSync.Problem.SIGN_IN
+    BanshoDialog(
+        title = stringResource(R.string.sync_title),
+        onDismiss = onDismiss,
+        actions = {
+            TextAction(stringResource(R.string.sync_disconnect), onDisconnect, color = Tone.Danger)
+            if (signIn) {
+                TextAction(stringResource(R.string.sync_sign_in), onConnect, enabled = !connecting)
+            } else {
+                TextAction(stringResource(R.string.sync_now), onSyncNow, enabled = !status.syncing)
+            }
+            BanshoButton(stringResource(R.string.action_done), onDismiss, weight = ButtonWeight.PRIMARY)
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(BanshoIcons.Sync, contentDescription = null, tint = Tone.Ink, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(
+                    account,
+                    style = BanshoType.Action,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Tone.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val (line, colour) = syncLine(status, now)
+                Text(line, style = BanshoType.Note, color = colour)
+                if (status.waitingFiles > 0 && status.problem == null && !status.syncing) {
+                    Text(
+                        pluralStringResource(R.plurals.sync_waiting_files, status.waitingFiles, status.waitingFiles),
+                        style = BanshoType.Note,
+                        color = Tone.Quiet,
+                    )
+                }
+            }
+        }
+        val space = status.space
+        val limit = space?.limit
+        if (space != null && limit != null) {
+            val context = LocalContext.current
+            Spacer(Modifier.height(14.dp))
+            Text(
+                stringResource(
+                    R.string.sync_space,
+                    Formatter.formatShortFileSize(context, space.used),
+                    Formatter.formatShortFileSize(context, limit),
+                ),
+                style = BanshoType.Note,
+                color = Tone.Quiet,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.sync_when), style = BanshoType.Body, color = Tone.Body)
+    }
+}
+
+/** How sync stands, in one line, and the colour to say it in. */
+@Composable
+private fun syncLine(status: CloudSync.Status, now: Long): Pair<String, Color> {
+    val problem = status.problem
+    if (problem != null) {
+        val text = when (problem) {
+            CloudSync.Problem.SIGN_IN -> R.string.sync_problem_sign_in
+            CloudSync.Problem.OFFLINE -> R.string.sync_problem_offline
+            CloudSync.Problem.FULL -> R.string.sync_problem_full
+            CloudSync.Problem.UPDATE -> R.string.sync_problem_update
+            CloudSync.Problem.FAILED -> R.string.sync_problem_failed
+        }
+        return stringResource(text) to Tone.Danger
+    }
+    if (status.syncing) {
+        val progress = status.progress
+        val counted = progress != null && progress.total > 0
+        val text = when {
+            progress == null -> stringResource(R.string.sync_working)
+            progress.phase == Progress.Phase.LOOKING -> stringResource(R.string.sync_looking)
+            !counted -> stringResource(R.string.sync_working)
+            progress.phase == Progress.Phase.BRINGING_IN -> stringResource(R.string.sync_bringing_in, progress.done + 1, progress.total)
+            progress.phase == Progress.Phase.FETCHING_FILES -> stringResource(R.string.sync_fetching_files, progress.done + 1, progress.total)
+            progress.phase == Progress.Phase.SENDING_FILES -> stringResource(R.string.sync_sending_files, progress.done + 1, progress.total)
+            progress.phase == Progress.Phase.SENDING -> stringResource(R.string.sync_sending, minOf(progress.done + 1, progress.total), progress.total)
+            else -> stringResource(R.string.sync_working)
+        }
+        return text to Tone.Quiet
+    }
+    val last = status.lastSync ?: return stringResource(R.string.sync_not_yet) to Tone.Quiet
+    val ago = if (now - last < DateUtils.MINUTE_IN_MILLIS) {
+        stringResource(R.string.sync_just_now)
+    } else {
+        DateUtils.getRelativeTimeSpanString(last, now, DateUtils.MINUTE_IN_MILLIS, 0).toString()
+    }
+    return stringResource(R.string.sync_up_to_date, ago) to Tone.Quiet
+}
+
+private fun failureText(failure: GoogleDrive.Failure): Int = when (failure) {
+    GoogleDrive.Failure.NO_PLAY_SERVICES -> R.string.sync_failure_no_play
+    GoogleDrive.Failure.NOT_REGISTERED -> R.string.sync_failure_not_registered
+    GoogleDrive.Failure.OFFLINE -> R.string.sync_failure_offline
+    GoogleDrive.Failure.CANCELLED, GoogleDrive.Failure.REFUSED -> R.string.sync_failure_refused
+}
+
+/**
  * The licences: the app's own, and the notices of the work by others that it
  * includes, read from the copy every APK carries in its assets.
  */
@@ -615,6 +766,7 @@ internal fun LibraryDialogHost(
     dialog: LibraryDialog?,
     state: LibraryUiState,
     on: LibraryCallbacks,
+    show: (LibraryDialog) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     when (dialog) {
@@ -703,6 +855,28 @@ internal fun LibraryDialogHost(
             onDismiss = onDismiss,
         )
         LibraryDialog.Licences -> LicencesDialog(onDismiss)
+        LibraryDialog.Sync -> SyncDialog(
+            status = state.cloud,
+            connecting = state.connecting,
+            failure = state.connectFailure,
+            onConnect = on.connectDrive,
+            onSyncNow = on.syncNow,
+            onDisconnect = { show(LibraryDialog.StopSync) },
+            onDismiss = {
+                onDismiss()
+                on.dismissConnectFailure()
+            },
+        )
+        LibraryDialog.StopSync -> ConfirmDialog(
+            title = stringResource(R.string.sync_stop_title),
+            body = stringResource(R.string.sync_stop_body),
+            confirm = stringResource(R.string.sync_disconnect),
+            onConfirm = {
+                onDismiss()
+                on.disconnectDrive()
+            },
+            onDismiss = { show(LibraryDialog.Sync) },
+        )
         LibraryDialog.LinkedFolder -> LinkedFolderDialog(
             status = state.linked,
             onChoose = {
