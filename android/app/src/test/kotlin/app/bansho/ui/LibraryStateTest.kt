@@ -2,7 +2,9 @@ package app.bansho.ui
 
 import app.bansho.model.Folder
 import app.bansho.settings.LibraryPrefs
+import app.bansho.data.sync.CloudSync
 import app.bansho.ui.library.LibrarySection
+import app.bansho.ui.library.LibraryUiState
 import app.bansho.ui.library.buildLibraryState
 import app.bansho.ui.library.folderAndInside
 import app.bansho.ui.library.folderTree
@@ -18,6 +20,28 @@ class LibraryStateTest {
     private val lectures = folder("c", "Lectures", "b")
     private val exams = folder("d", "Exam prep")
     private val algebra = folder("e", "Algebra", "a")
+
+    @Test
+    fun `syncing is suggested once there are a few notebooks and nothing connected, until put away`() {
+        val shelf = LibraryUiState(loading = false, liveNotebooks = 3)
+        assertThat(shelf.suggestsSync).isTrue()
+        assertThat(shelf.copy(liveNotebooks = 2).suggestsSync).isFalse()
+        assertThat(shelf.copy(syncSuggestionDismissed = true).suggestsSync).isFalse()
+        assertThat(shelf.copy(cloud = CloudSync.Status(account = "a@gmail.com")).suggestsSync).isFalse()
+        // Only at the top of the library, where the welcome line stands.
+        assertThat(shelf.copy(path = listOf(semester)).suggestsSync).isFalse()
+        assertThat(shelf.copy(query = "alg").suggestsSync).isFalse()
+        assertThat(shelf.copy(section = LibrarySection.TRASH).suggestsSync).isFalse()
+    }
+
+    @Test
+    fun `an empty library offers to bring notebooks from Google Drive until an account is connected`() {
+        val empty = LibraryUiState(loading = false, libraryEmpty = true)
+        assertThat(empty.offersDrive).isTrue()
+        assertThat(empty.copy(cloud = CloudSync.Status(account = "a@gmail.com")).offersDrive).isFalse()
+        assertThat(empty.copy(libraryEmpty = false).offersDrive).isFalse()
+        assertThat(empty.copy(driveOfferDismissed = true).offersDrive).isFalse()
+    }
 
     @Test
     fun `the tree lists each folder under the one it lives in, by name`() {

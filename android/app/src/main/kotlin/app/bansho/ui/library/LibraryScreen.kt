@@ -149,6 +149,7 @@ class LibraryCallbacks(
     val syncNow: () -> Unit = {},
     val disconnectDrive: () -> Unit = {},
     val dismissConnectFailure: () -> Unit = {},
+    val dismissSyncOffer: (SyncOfferKind) -> Unit = {},
     val dismissImportFailure: () -> Unit,
 )
 
@@ -201,6 +202,7 @@ fun LibraryRoute(viewModel: LibraryViewModel, covers: CoverSource, onOpenNoteboo
             syncNow = viewModel::syncNow,
             disconnectDrive = viewModel::disconnectDrive,
             dismissConnectFailure = viewModel::dismissConnectFailure,
+            dismissSyncOffer = viewModel::dismissSyncOffer,
             dismissImportFailure = viewModel::dismissImportFailure,
         )
     }
@@ -267,6 +269,8 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
             val compact = maxWidth < 640.dp
             val gutter = if (compact) 16.dp else 24.dp
             val searchWidth = min(maxWidth - gutter * 2, 380.dp)
+            // On a phone the offer spans the width between the margins; on a tablet it keeps to its corner.
+            val offerWidth = if (compact) maxWidth - gutter * 2 else 360.dp
             Shelf(
                 state = state,
                 covers = covers,
@@ -305,6 +309,20 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
                 CreateButton(on, Modifier.align(Alignment.BottomEnd).padding(end = gutter, bottom = 20.dp)) {
                     dialog = it
                 }
+            }
+            // The offer to sync rises at the foot, standing clear above the create button.
+            state.syncOffer?.let { offer ->
+                SyncOfferCard(
+                    kind = offer,
+                    connecting = state.connecting,
+                    failure = state.connectFailure,
+                    onConnect = on.connectDrive,
+                    onDismiss = { on.dismissSyncOffer(offer) },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = gutter, bottom = 20.dp + 56.dp + 16.dp)
+                        .width(offerWidth),
+                )
             }
             notice?.let { shown ->
                 MoveNoticePill(

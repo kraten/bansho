@@ -28,6 +28,11 @@
     <string name="library_import_pdf">Import a PDF</string>
     <string name="library_new_folder">New folder</string>
     <string name="library_empty_first">No notebooks yet. Start one, or bring in a PDF to write on.</string>
+    <string name="sync_continue_with_google">Continue with Google</string>
+    <string name="sync_offer_bring_title">Already use Bansho?</string>
+    <string name="sync_offer_bring_body">Connect Google Drive and your notebooks come over to this device.</string>
+    <string name="sync_offer_keep_title">Your notebooks, everywhere</string>
+    <string name="sync_offer_keep_body">Kept in your own Google Drive, where only you can read them.</string>
     <string name="library_empty_favourites">No favourites yet. Mark a notebook from its menu.</string>
     <string name="library_empty_trash">The trash is empty.</string>
     <string name="library_empty_search">No notebook is called that.</string>

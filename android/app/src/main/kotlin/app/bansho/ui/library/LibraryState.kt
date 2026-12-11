@@ -52,6 +52,12 @@ data class LibraryUiState(
     val trashCount: Int = 0,
     /** True when the whole library holds no notebook and no folder at all. */
     val libraryEmpty: Boolean = false,
+    /** How many notebooks the library holds, outside the trash, wherever they stand. */
+    val liveNotebooks: Int = 0,
+    /** True once the person has put away the suggestion to sync, on this device. */
+    val syncSuggestionDismissed: Boolean = false,
+    /** True once the person has put away the empty library's offer to bring notebooks over, on this device. */
+    val driveOfferDismissed: Boolean = false,
     val importing: Boolean = false,
     val importFailure: PdfImporter.Failure? = null,
 ) {
@@ -60,7 +66,33 @@ data class LibraryUiState(
 
     /** True when "new notebook" and "import" make sense here. */
     val canCreate: Boolean get() = section == LibrarySection.NOTEBOOKS && !searching
+
+    /**
+     * True when an empty library offers to bring notebooks over from Google
+     * Drive, for someone who already uses Bansho on another device.
+     */
+    val offersDrive: Boolean
+        get() = libraryEmpty && canCreate && path.isEmpty() && !cloud.connected && !driveOfferDismissed
+
+    /**
+     * True when the top of the library suggests syncing, once: a few
+     * notebooks written, nothing connected, and not put away.
+     */
+    val suggestsSync: Boolean
+        get() = !cloud.connected && !syncSuggestionDismissed && liveNotebooks >= SUGGEST_SYNC_AFTER &&
+            canCreate && path.isEmpty()
+
+    /** Which offer to sync the library shows at its foot, if any. */
+    val syncOffer: SyncOfferKind?
+        get() = when {
+            offersDrive -> SyncOfferKind.BRING_OVER
+            suggestsSync -> SyncOfferKind.KEEP_EVERYWHERE
+            else -> null
+        }
 }
+
+/** How many notebooks someone has before the library suggests keeping them on every device. */
+internal const val SUGGEST_SYNC_AFTER = 3
 
 /**
  * Works out what the library shows from everything stored and the user's
@@ -133,6 +165,7 @@ internal fun buildLibraryState(
         prefs = prefs,
         trashCount = trashed.size,
         libraryEmpty = live.isEmpty() && folders.isEmpty(),
+        liveNotebooks = live.size,
     )
 }
 

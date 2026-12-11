@@ -618,7 +618,7 @@ internal fun SyncDialog(
     }
 }
 
-private fun failureText(failure: GoogleDrive.Failure): Int = when (failure) {
+internal fun failureText(failure: GoogleDrive.Failure): Int = when (failure) {
     GoogleDrive.Failure.NO_PLAY_SERVICES -> R.string.sync_failure_no_play
     GoogleDrive.Failure.NOT_REGISTERED -> R.string.sync_failure_not_registered
     GoogleDrive.Failure.OFFLINE -> R.string.sync_failure_offline

@@ -89,6 +89,7 @@ class LibraryScreenTest {
         syncNow = { log += "syncNow" },
         disconnectDrive = { log += "disconnectDrive" },
         dismissConnectFailure = { log += "dismissConnectFailure" },
+        dismissSyncOffer = { log += "dismissSyncOffer:$it" },
         dismissImportFailure = { log += "dismissImport" },
     )
 
@@ -490,6 +491,47 @@ class LibraryScreenTest {
         captureScreen("library-linked-folder-problem-dark")
         compose.onNodeWithText("Change folder").performClick()
         assertThat(log).containsExactly("chooseLinkedFolder")
+    }
+
+    @Test
+    fun anEmptyLibraryOffersToBringNotebooksOverFromGoogleDrive() {
+        show(Fixtures.firstRun)
+        compose.onNodeWithText("Already use Bansho?").assertIsDisplayed()
+        capture("library-first-run")
+        compose.onNodeWithText("Continue with Google").performClick()
+        compose.onNodeWithText("Not now").performClick()
+        assertThat(log).containsExactly("connectDrive", "dismissSyncOffer:BRING_OVER").inOrder()
+    }
+
+    @Test
+    fun noOfferOnceAnAccountIsConnected() {
+        show(Fixtures.firstRun.copy(cloud = CloudSync.Status(account = "student@gmail.com")))
+        compose.onNodeWithText("Already use Bansho?").assertDoesNotExist()
+        compose.onNodeWithText("Continue with Google").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFewNotebooksBringOneOfferToSync() {
+        show(Fixtures.populated.copy(liveNotebooks = 8))
+        compose.onNodeWithText("Your notebooks, everywhere").assertIsDisplayed()
+        capture("library-sync-offer")
+        compose.onNodeWithText("Not now").performClick()
+        assertThat(log).containsExactly("dismissSyncOffer:KEEP_EVERYWHERE")
+    }
+
+    @Test
+    fun theOfferSaysWhyAConnectionFailed() {
+        show(Fixtures.populated.copy(liveNotebooks = 8, connectFailure = GoogleDrive.Failure.OFFLINE), dark = true)
+        compose.onNodeWithText("Bansho could not reach Google. Check your connection and try again.").assertIsDisplayed()
+        capture("library-sync-offer-failed-dark")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theOfferFitsAPhone() {
+        show(Fixtures.populated.copy(liveNotebooks = 8))
+        compose.onNodeWithText("Continue with Google").assertIsDisplayed()
+        capture("library-phone-sync-offer")
     }
 
     @Test

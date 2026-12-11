@@ -66,6 +66,7 @@ class LibraryViewModel(
             settings.appearance,
             linkedFolder?.status ?: flowOf(LinkedFolder.Status()),
             cloud?.status ?: flowOf(CloudSync.Status()),
+            combine(settings.driveOfferDismissed, settings.syncSuggestionDismissed, ::PutAway),
             ::Outside,
         ),
         view,
@@ -76,6 +77,8 @@ class LibraryViewModel(
             appearance = outside.appearance,
             linked = outside.linked,
             cloud = outside.cloud,
+            driveOfferDismissed = outside.putAway.driveOffer,
+            syncSuggestionDismissed = outside.putAway.syncSuggestion,
             connecting = view.connecting,
             connectFailure = view.connectFailure,
         )
@@ -168,6 +171,14 @@ class LibraryViewModel(
 
     fun dismissConnectFailure() = view.update { it.copy(connectFailure = null) }
 
+    /** Puts an offer to sync away for good, on this device. */
+    fun dismissSyncOffer(kind: SyncOfferKind) = launch {
+        when (kind) {
+            SyncOfferKind.BRING_OVER -> settings.saveDriveOfferDismissed()
+            SyncOfferKind.KEEP_EVERYWHERE -> settings.saveSyncSuggestionDismissed()
+        }
+    }
+
     fun createNotebook(title: String, paper: Paper, landscape: Boolean, letterSize: Boolean, cover: Int) = launch {
         val base = if (letterSize) PageSize.LETTER else PageSize.A4
         val size = if (landscape) base.rotated() else base
@@ -241,7 +252,11 @@ class LibraryViewModel(
         val appearance: Appearance,
         val linked: LinkedFolder.Status,
         val cloud: CloudSync.Status,
+        val putAway: PutAway,
     )
+
+    /** Which offers to sync the person has put away on this device. */
+    private data class PutAway(val driveOffer: Boolean, val syncSuggestion: Boolean)
 
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch { block() }

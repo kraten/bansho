@@ -1,8 +1,7 @@
 package app.bansho.ui.library
 
 import android.text.format.DateUtils
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -28,15 +27,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -150,65 +150,80 @@ internal fun SyncPill(status: CloudSync.Status, onClick: () -> Unit, modifier: M
 private val PillHeight = 48.dp
 
 /**
- * The cloud and what is inside it, drawn on the same 24-unit grid and 2-unit
- * round stroke as the rest of Bansho's icons.
+ * The orbit: a ring on the same 24-unit grid and 2-unit round stroke as the
+ * rest of Bansho's icons. It closes with a tick when everything is up, an arc
+ * runs round a faint ring while a sync runs, the ring breaks into dashes when
+ * offline, and holds a mark when something needs the person.
  */
 @Composable
 internal fun SyncGlyph(look: SyncLook, colour: Color, size: Dp, modifier: Modifier = Modifier) {
-    // The arrows keep passing each other while a sync runs; they are always drawn, only their place moves.
-    val passing = if (look == SyncLook.SYNCING) {
-        val transition = rememberInfiniteTransition(label = "sync arrows")
-        val shift by transition.animateFloat(
-            initialValue = -ARROW_TRAVEL,
-            targetValue = ARROW_TRAVEL,
-            animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "sync arrow shift",
+    // The arc is always drawn; while a sync runs it only turns.
+    val turn = if (look == SyncLook.SYNCING) {
+        val transition = rememberInfiniteTransition(label = "sync orbit")
+        val angle by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+            label = "sync orbit angle",
         )
-        shift
+        angle
     } else {
         0f
     }
     Canvas(modifier.size(size)) {
         scale(this.size.width / GRID, this.size.height / GRID, pivot = Offset.Zero) {
-            // The cloud's weight sits in its flat base, a unit below the grid's middle: lift it to sit centred.
-            translate(top = -1f) { drawCloud(look, colour, passing) }
+            drawOrbit(look, colour, turn)
         }
     }
 }
 
-private fun DrawScope.drawCloud(look: SyncLook, colour: Color, passing: Float) {
-    val stroke = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    drawPath(cloud, colour, style = stroke)
+private fun DrawScope.drawOrbit(look: SyncLook, colour: Color, turn: Float) {
+    val centre = Offset(12f, 12f)
+    val line = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
     when (look) {
-        SyncLook.SYNCED -> drawPath(tick, colour, style = stroke)
-        SyncLook.WAITING, SyncLook.SYNCING -> arrows(colour, stroke, passing)
-        SyncLook.OFFLINE -> drawLine(colour, Offset(4.5f, 5f), Offset(19.5f, 20f), 2f, StrokeCap.Round)
+        SyncLook.SYNCED -> {
+            drawCircle(colour, RING, centre, style = line)
+            drawPath(tick, colour, style = line)
+        }
+        SyncLook.WAITING, SyncLook.SYNCING -> {
+            drawCircle(colour.copy(alpha = TRACK_ALPHA), RING, centre, style = line)
+            rotate(turn, centre) {
+                drawArc(
+                    colour,
+                    startAngle = -90f,
+                    sweepAngle = 100f,
+                    useCenter = false,
+                    topLeft = Offset(12f - RING, 12f - RING),
+                    size = Size(RING * 2, RING * 2),
+                    style = line,
+                )
+            }
+        }
+        SyncLook.OFFLINE -> drawCircle(
+            colour,
+            RING,
+            centre,
+            style = Stroke(width = 2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.2f, 3.4f))),
+        )
         SyncLook.TROUBLE -> {
-            drawLine(colour, Offset(12f, 11.2f), Offset(12f, 14.4f), 2f, StrokeCap.Round)
-            drawCircle(colour, radius = 1.15f, center = Offset(12f, 17f))
+            drawCircle(colour, RING, centre, style = line)
+            drawLine(colour, Offset(12f, 8.2f), Offset(12f, 12.6f), 2f, StrokeCap.Round)
+            drawCircle(colour, radius = 1.15f, center = Offset(12f, 15.8f))
         }
     }
-}
-
-private fun DrawScope.arrows(colour: Color, stroke: Stroke, passing: Float) {
-    translate(top = -passing) { drawPath(upArrow, colour, style = stroke) }
-    translate(top = passing) { drawPath(downArrow, colour, style = stroke) }
 }
 
 private const val GRID = 24f
 
-/** How far each arrow travels either way while a sync runs, in grid units: kept clear of the cloud's edge. */
-private const val ARROW_TRAVEL = 0.7f
+/** The ring's radius in grid units: the ring stands 8 from its centre, as in the menu's icon. */
+private const val RING = 8f
 
-/** The cloud of [app.bansho.ui.icons.BanshoIcons.Sync], so the mark and the menu speak the same shape. */
-private val cloud = svg("M7 19 A3.6 3.6 0 0 1 6.6 11.9 A5.5 5.5 0 0 1 17.2 10.6 A4.2 4.2 0 0 1 17 19 Z")
+/** How strongly the ring's track shows under the arc that runs round it. */
+private const val TRACK_ALPHA = 0.25f
 
-/** A tick on the middle of the cloud's inside. */
-private val tick = svg("M9.2 14.4 L11.2 16.3 L14.9 12.4")
-
-// Set in from the cloud's sides so that, at either end of their travel, the arrows never touch its edge.
-private val upArrow = svg("M10 16 V11.6 M8.7 12.9 L10 11.6 L11.3 12.9")
-
-private val downArrow = svg("M14 11.6 V16 M12.7 14.7 L14 16 L15.3 14.7")
-
-private fun svg(data: String): Path = PathParser().parsePathString(data).toPath()
+/** The tick that closes the ring, the same as the menu's icon. */
+private val tick = Path().apply {
+    moveTo(8.6f, 12.2f)
+    lineTo(10.9f, 14.5f)
+    lineTo(15.4f, 9.9f)
+}

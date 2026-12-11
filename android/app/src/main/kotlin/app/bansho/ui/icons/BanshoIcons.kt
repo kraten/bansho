@@ -806,28 +806,18 @@ object BanshoIcons {
         }
     }
 
-    /** A cloud with one arrow going up into it and one coming down: notebooks kept in step through the cloud. */
+    /** A ring closed with a tick: notebooks kept in step, the same mark sync shows at the top of the library. */
     val Sync = icon("Sync") {
         line {
-            moveTo(7f, 19f)
-            arcTo(3.6f, 3.6f, 0f, false, true, 6.6f, 11.9f)
-            arcTo(5.5f, 5.5f, 0f, false, true, 17.2f, 10.6f)
-            arcTo(4.2f, 4.2f, 0f, false, true, 17f, 19f)
+            moveTo(4f, 12f)
+            arcTo(8f, 8f, 0f, false, true, 20f, 12f)
+            arcTo(8f, 8f, 0f, false, true, 4f, 12f)
             close()
         }
         line {
-            moveTo(9f, 16.6f)
-            verticalLineTo(11.8f)
-            moveTo(7.5f, 13.3f)
-            lineTo(9f, 11.8f)
-            lineTo(10.5f, 13.3f)
-        }
-        line {
-            moveTo(15f, 11.8f)
-            verticalLineTo(16.6f)
-            moveTo(13.5f, 15.1f)
-            lineTo(15f, 16.6f)
-            lineTo(16.5f, 15.1f)
+            moveTo(8.6f, 12.2f)
+            lineTo(10.9f, 14.5f)
+            lineTo(15.4f, 9.9f)
         }
     }
 
