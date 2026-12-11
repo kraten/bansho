@@ -19,8 +19,8 @@ one platform without a test failing.
 
 A stroke is stored as the raw samples the pen produced plus a brush
 description. The visible outline is regenerated from those on every device.
-Three constants pin that regeneration down so it cannot drift between devices
-or zoom levels:
+Three constants pin that regeneration down so it cannot drift between zoom
+levels, or between devices on the same platform:
 
 - the page unit is one point, 1/72 inch
 - the ink engine is told one unit is 1/72 inch long, whatever the screen
@@ -28,8 +28,18 @@ or zoom levels:
   what is on screen was generated from the same numbers that are on disk
 
 On Android the outline is generated and drawn by Jetpack Ink
-(`androidx.ink`). Its geometry core is open source C++, which is the planned
-route for iOS and web to match it exactly.
+(`androidx.ink`).
+
+On iPhone and iPad it is drawn by PencilKit, Apple's own pen library, by the
+owner's choice: it gives the Apple Pencil its best feel and the least lag for
+far less code. The file is the same on both. The saved samples are turned
+into PencilKit strokes to be drawn, and a PencilKit stroke is turned back into
+samples to be saved, so a note moves freely between the apps. What can differ
+is the drawn line itself: its taper, smoothing and how pressure sets its width
+are each engine's own, so the same stroke looks a little different on Android
+and on an iPad. PencilKit draws only ink; shapes, text, pictures, stickers and
+tables are drawn by the app in its own layer. The web is still open; Jetpack
+Ink's open source C++ core is one route there.
 
 ## Local first, then synced
 

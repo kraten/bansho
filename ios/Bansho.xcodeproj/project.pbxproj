@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		B0A000000000000000000001 /* BanshoModel in Frameworks */ = {isa = PBXBuildFile; productRef = B0A000000000000000000002 /* BanshoModel */; };
+		B0A000000000000000000013 /* BanshoPencil in Frameworks */ = {isa = PBXBuildFile; productRef = B0A000000000000000000014 /* BanshoPencil */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +29,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B0A000000000000000000001 /* BanshoModel in Frameworks */,
+				B0A000000000000000000013 /* BanshoPencil in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -71,6 +73,7 @@
 			name = Bansho;
 			packageProductDependencies = (
 				B0A000000000000000000002 /* BanshoModel */,
+				B0A000000000000000000014 /* BanshoPencil */,
 			);
 			productName = Bansho;
 			productReference = B0A000000000000000000003 /* Bansho.app */;
@@ -152,7 +155,7 @@
 					"DEBUG=1",
 					"$(inherited)",
 				);
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
@@ -175,7 +178,7 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
@@ -278,6 +281,10 @@
 		B0A000000000000000000002 /* BanshoModel */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = BanshoModel;
+		};
+		B0A000000000000000000014 /* BanshoPencil */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BanshoPencil;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
