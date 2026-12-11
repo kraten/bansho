@@ -67,21 +67,15 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -105,6 +99,7 @@ import app.bansho.data.NotebookSummary
 import app.bansho.data.PdfImporter
 import app.bansho.model.Folder
 import app.bansho.model.Paper
+import app.bansho.settings.Appearance
 import app.bansho.settings.LibrarySort
 import app.bansho.ui.components.BanshoDialog
 import app.bansho.ui.components.BanshoMenu
@@ -121,9 +116,6 @@ import app.bansho.ui.theme.Corners
 import app.bansho.ui.theme.CoverColors
 import app.bansho.ui.theme.Tone
 import java.util.Calendar
-import kotlin.math.ceil
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -150,6 +142,13 @@ class LibraryCallbacks(
     val deleteFolder: (String) -> Unit,
     val moveFolder: (String, String?) -> Unit,
     val setFolderColour: (String, Int) -> Unit,
+    val setAppearance: (Appearance) -> Unit = {},
+    val chooseLinkedFolder: () -> Unit = {},
+    val unlinkFolder: () -> Unit = {},
+    val connectDrive: () -> Unit = {},
+    val syncNow: () -> Unit = {},
+    val disconnectDrive: () -> Unit = {},
+    val dismissConnectFailure: () -> Unit = {},
     val dismissImportFailure: () -> Unit,
 )
 
@@ -160,6 +159,13 @@ fun LibraryRoute(viewModel: LibraryViewModel, covers: CoverSource, onOpenNoteboo
     val fallbackTitle = stringResource(R.string.untitled)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.importPdf(uri, fallbackTitle)
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.linkFolder(uri)
+    }
+    // Google's own screen, when it needs to ask the person before Drive is connected.
+    val driveConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        viewModel.finishDrive(result)
     }
     LaunchedEffect(viewModel) { viewModel.openNotebook.collect(onOpenNotebook) }
     BackHandler(enabled = state.searching || state.section != LibrarySection.NOTEBOOKS || state.currentFolder != null) {
@@ -188,6 +194,13 @@ fun LibraryRoute(viewModel: LibraryViewModel, covers: CoverSource, onOpenNoteboo
             deleteFolder = viewModel::deleteFolder,
             moveFolder = viewModel::moveFolder,
             setFolderColour = viewModel::setFolderColour,
+            setAppearance = viewModel::setAppearance,
+            chooseLinkedFolder = { folderPicker.launch(null) },
+            unlinkFolder = viewModel::unlinkFolder,
+            connectDrive = { viewModel.connectDrive { driveConsent.launch(it) } },
+            syncNow = viewModel::syncNow,
+            disconnectDrive = viewModel::disconnectDrive,
+            dismissConnectFailure = viewModel::dismissConnectFailure,
             dismissImportFailure = viewModel::dismissImportFailure,
         )
     }
@@ -238,11 +251,14 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
     BackHandler(enabled = searchOpen && !state.searching) { searchOpen = false }
 
     val shelf = rememberLazyGridState()
+    val density = LocalDensity.current
+    var buttonsWidth by remember { mutableStateOf(PillHeight) }
     val shelfArea = remember { arrayOfNulls<Rect>(1) }
     ShelfAutoScroll(drag, shelf, shelfArea)
     Box(Modifier.fillMaxSize().background(Tone.Surface).onGloballyPositioned { drag.screen = it }) {
-        // Read where it is drawn, so scrolling moves the light without recomposing the screen.
-        HeadLight(
+        // Read where it is drawn, so scrolling moves the art without recomposing the screen.
+        HeadArtLayer(
+            colours = remember(state.notebooks, state.folders) { headColoursOf(state) },
             scrolledBy = {
                 if (shelf.firstVisibleItemIndex == 0) shelf.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE
             },
@@ -250,26 +266,41 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             val compact = maxWidth < 640.dp
             val gutter = if (compact) 16.dp else 24.dp
+            val searchWidth = min(maxWidth - gutter * 2, 380.dp)
             Shelf(
                 state = state,
                 covers = covers,
                 grid = shelf,
                 gutter = gutter,
+                headRoom = buttonsWidth,
                 on = on,
                 drag = drag.takeIf { carrying },
                 modifier = Modifier.onGloballyPositioned { shelfArea[0] = drag.visibleBounds(it) },
             ) { dialog = it }
-            SearchPill(
-                query = query,
-                open = searchOpen,
-                openWidth = min(maxWidth - gutter * 2, 380.dp),
-                onOpen = { searchOpen = true },
-                onClose = {
-                    query.clearText()
-                    searchOpen = false
-                },
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = HeadTop, end = gutter),
-            )
+            Row(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = HeadTop, end = gutter)
+                    // The greeting shares this line and stays clear of it. An open search may run over it for a moment.
+                    .onSizeChanged { if (!searchOpen) buttonsWidth = with(density) { it.width.toDp() } },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // How sync stands, always in view once an account is connected; it steps aside while searching.
+                if (state.cloud.connected && !searchOpen) {
+                    SyncPill(state.cloud, onClick = { dialog = LibraryDialog.Sync })
+                    Spacer(Modifier.width(10.dp))
+                }
+                SearchPill(
+                    query = query,
+                    open = searchOpen,
+                    openWidth = searchWidth,
+                    onOpen = { searchOpen = true },
+                    onClose = {
+                        query.clearText()
+                        searchOpen = false
+                    },
+                )
+            }
             if (state.canCreate) {
                 CreateButton(on, Modifier.align(Alignment.BottomEnd).padding(end = gutter, bottom = 20.dp)) {
                     dialog = it
@@ -290,137 +321,40 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
         if (state.importing) ImportingNotice()
     }
 
-    LibraryDialogHost(dialog, state, on) { dialog = null }
+    LibraryDialogHost(dialog, state, on, show = { dialog = it }) { dialog = null }
     state.importFailure?.let { ImportFailureDialog(it, on.dismissImportFailure) }
-}
-
-// ---- The light at the head of the library -----------------------------------------------
-
-/** How far down the page the light reaches, measured from the very top of the screen. */
-private val HeadLightHeight = 300.dp
-
-private val Sky = Color(0xFF4C8DF6)
-private val Shallows = Color(0xFF3FCFC6)
-private val PaperDot = Color(0xFF9DB5E6)
-
-/** How many strengths a dot can be drawn at. Each is one stroke of the brush for all its dots. */
-private const val DOT_STEPS = 6
-
-/** One pool of light: an ellipse, strongest at its centre and gone at its rim. */
-private class Pool(val center: Offset, val radiusX: Float, val radiusY: Float) {
-    /** One at the centre, falling to nothing at the rim and beyond. */
-    fun at(x: Float, y: Float): Float {
-        val dx = (x - center.x) / radiusX
-        val dy = (y - center.y) / radiusY
-        return (1f - sqrt(dx * dx + dy * dy)).coerceIn(0f, 1f)
-    }
-
-    fun brush(color: Color, strength: Float): Brush = Brush.radialGradient(
-        0f to color.copy(alpha = strength),
-        0.30f to color.copy(alpha = strength * 0.80f),
-        0.55f to color.copy(alpha = strength * 0.44f),
-        0.78f to color.copy(alpha = strength * 0.14f),
-        1f to color.copy(alpha = 0f),
-        center = center,
-        radius = radiusX,
-    )
-}
-
-private fun DrawScope.drawPool(pool: Pool, brush: Brush) {
-    scale(1f, pool.radiusY / pool.radiusX, pivot = pool.center) {
-        drawCircle(brush, pool.radiusX, pool.center)
-    }
-}
-
-/** Eases from nothing at [from] to one at [to]. */
-private fun ease(from: Float, to: Float, value: Float): Float {
-    val t = ((value - from) / (to - from)).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
-
-/**
- * The light at the head of the library: blue falling from the upper edge
- * across a sheet of dotted paper. The dots are white where the light is strong
- * and pale blue where the paper is bare, and both thin out to nothing well
- * before the sheet ends. It belongs to the page, so it slides away with the
- * shelf, at half the shelf's pace.
- */
-@Composable
-private fun HeadLight(scrolledBy: () -> Float) {
-    Spacer(
-        Modifier
-            .fillMaxWidth()
-            .height(HeadLightHeight)
-            .graphicsLayer {
-                val gone = (scrolledBy() / size.height).coerceIn(0f, 1f)
-                translationY = -gone * size.height * 0.5f
-                alpha = 1f - gone
-            }
-            .drawWithCache {
-                val w = size.width
-                val h = size.height
-                val sky = Pool(Offset(w * 0.54f, -h * 0.08f), w * 0.46f, h * 0.92f)
-                val shallows = Pool(Offset(w * 0.90f, -h * 0.12f), w * 0.34f, h * 0.70f)
-                val paper = Pool(Offset(w * 0.62f, -h * 0.05f), w * 0.62f, h * 0.90f)
-                val skyBrush = sky.brush(Sky, 0.52f)
-                val shallowsBrush = shallows.brush(Shallows, 0.40f)
-
-                val pitch = 13.dp.toPx()
-                val dot = 2.4.dp.toPx()
-                val columns = ceil(w / pitch).toInt() + 1
-                val rows = ceil(h / pitch).toInt()
-                val left = (w - (columns - 1) * pitch) / 2f
-                val white = List(DOT_STEPS) { ArrayList<Offset>() }
-                val pale = List(DOT_STEPS) { ArrayList<Offset>() }
-                for (row in 0 until rows) {
-                    val y = pitch * 0.5f + row * pitch
-                    for (column in 0 until columns) {
-                        val x = left + column * pitch
-                        val lit = ease(0.04f, 0.42f, maxOf(sky.at(x, y), shallows.at(x, y)))
-                        val bare = ease(0f, 0.55f, paper.at(x, y)) * (1f - lit)
-                        val whiteStep = (lit * DOT_STEPS).roundToInt()
-                        val paleStep = (bare * DOT_STEPS).roundToInt()
-                        if (whiteStep > 0) white[whiteStep - 1] += Offset(x, y)
-                        if (paleStep > 0) pale[paleStep - 1] += Offset(x, y)
-                    }
-                }
-                onDrawBehind {
-                    drawPool(sky, skyBrush)
-                    drawPool(shallows, shallowsBrush)
-                    for (step in 0 until DOT_STEPS) {
-                        val share = (step + 1f) / DOT_STEPS
-                        val paleInk = PaperDot.copy(alpha = 0.5f * share)
-                        val whiteInk = Color.White.copy(alpha = 0.9f * share)
-                        drawPoints(pale[step], PointMode.Points, paleInk, dot, StrokeCap.Round)
-                        drawPoints(white[step], PointMode.Points, whiteInk, dot, StrokeCap.Round)
-                    }
-                }
-            },
-    )
 }
 
 // ---- Header -----------------------------------------------------------------------------
 
-/** The gap above the search pill, and the pill's own height: the head keeps this line clear for it. */
+/** The gap above the search pill, and the pill's own height: the greeting sits level with it. */
 private val HeadTop = 8.dp
 private val PillHeight = 48.dp
 
 /**
- * The head of the library, which scrolls away with the shelf: a line left
- * clear for the search pill, a greeting in large type, a line about what is on
- * show, then the chips that choose it (or the way back out of a folder).
+ * The head of the library, which scrolls away with the shelf: a greeting in
+ * large type, level with the buttons floating at the top and kept clear of
+ * them ([headRoom] is how wide they are), a line about what is on show, then
+ * the chips that choose it (or the way back out of a folder).
  */
 @Composable
-private fun Header(state: LibraryUiState, on: LibraryCallbacks, drag: LibraryDrag?, show: (LibraryDialog) -> Unit) {
+private fun Header(
+    state: LibraryUiState,
+    on: LibraryCallbacks,
+    drag: LibraryDrag?,
+    headRoom: Dp,
+    show: (LibraryDialog) -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
-        Spacer(Modifier.height(HeadTop + PillHeight + 10.dp))
-        Text(
-            greeting(),
-            style = BanshoType.Display,
-            color = Tone.Ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        GreetingLine(headRoom) {
+            Text(
+                greeting(),
+                style = BanshoType.Display,
+                color = Tone.Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Text(
             subline(state),
             style = BanshoType.Lead,
@@ -445,6 +379,23 @@ private fun Header(state: LibraryUiState, on: LibraryCallbacks, drag: LibraryDra
             }
             OptionsMenu(state, on, show)
         }
+    }
+}
+
+/**
+ * Places the greeting level with the buttons floating at the top when it fits
+ * beside them, [headRoom] being how wide they are. Where it would not, on a
+ * narrow phone, it drops below them whole rather than being cut short.
+ */
+@Composable
+private fun GreetingLine(headRoom: Dp, greeting: @Composable () -> Unit) {
+    Layout(content = greeting) { measurables, constraints ->
+        val text = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val top = HeadTop.roundToPx()
+        val pill = PillHeight.roundToPx()
+        val beside = constraints.maxWidth - (headRoom + 12.dp).roundToPx()
+        val y = if (text.width <= beside) top + ((pill - text.height) / 2).coerceAtLeast(0) else top + pill + 10.dp.roundToPx()
+        layout(constraints.maxWidth, maxOf(y + text.height, top + pill)) { text.place(0, y) }
     }
 }
 
@@ -796,7 +747,35 @@ private fun OptionsMenu(state: LibraryUiState, on: LibraryCallbacks, show: (Libr
                     checked = state.prefs.sort == sort,
                 )
             }
+            SectionLabel(
+                stringResource(R.string.appearance_title),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+            )
+            val looks = listOf(
+                Triple(Appearance.SYSTEM, R.string.appearance_system, BanshoIcons.ThemeSystem),
+                Triple(Appearance.LIGHT, R.string.appearance_light, BanshoIcons.ThemeLight),
+                Triple(Appearance.DARK, R.string.appearance_dark, BanshoIcons.ThemeDark),
+            )
+            for ((look, label, icon) in looks) {
+                BanshoMenuItem(
+                    stringResource(label),
+                    icon = icon,
+                    checked = state.appearance == look,
+                    onClick = {
+                        open = false
+                        on.setAppearance(look)
+                    },
+                )
+            }
             Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Tone.Line))
+            BanshoMenuItem(stringResource(R.string.sync_menu), icon = BanshoIcons.Sync, onClick = {
+                open = false
+                show(LibraryDialog.Sync)
+            })
+            BanshoMenuItem(stringResource(R.string.linked_folder_menu), icon = BanshoIcons.FolderLink, onClick = {
+                open = false
+                show(LibraryDialog.LinkedFolder)
+            })
             BanshoMenuItem(stringResource(R.string.library_licences), icon = BanshoIcons.Licence, onClick = {
                 open = false
                 show(LibraryDialog.Licences)
@@ -813,6 +792,7 @@ private fun Shelf(
     covers: CoverSource,
     grid: LazyGridState,
     gutter: Dp,
+    headRoom: Dp,
     on: LibraryCallbacks,
     drag: LibraryDrag?,
     modifier: Modifier = Modifier,
@@ -830,7 +810,7 @@ private fun Shelf(
         verticalArrangement = Arrangement.spacedBy(CardMetrics.Gap),
     ) {
         item(key = "head", span = { GridItemSpan(maxLineSpan) }, contentType = "head") {
-            Header(state, on, drag, show)
+            Header(state, on, drag, headRoom, show)
         }
         items(state.folders, key = { "f-${it.folder.id}" }, contentType = { "folder" }) { item ->
             val carried = Carried.Folder(item)

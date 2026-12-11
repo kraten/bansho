@@ -7,12 +7,15 @@ import app.bansho.model.BrushKind
 import app.bansho.model.BrushSpec
 import app.bansho.model.Element
 import app.bansho.model.ImageElement
-import app.bansho.model.TextElement
-import app.bansho.pictures.PictureSource
 import app.bansho.model.Page
 import app.bansho.model.StickerElement
 import app.bansho.model.StrokeCodec
 import app.bansho.model.StrokeElement
+import app.bansho.model.TableElement
+import app.bansho.model.TextElement
+import app.bansho.model.VectorElement
+import app.bansho.model.WebElement
+import app.bansho.pictures.PictureSource
 import app.bansho.stickers.StickerArt
 import app.bansho.stickers.StickerShelf
 
@@ -28,7 +31,7 @@ internal sealed class PageItem {
     /** The element's own transform as a platform matrix, or null when it has none. */
     abstract val matrix: Matrix?
 
-    /** Highlighter ink is painted beneath everything else on a page. */
+    /** Highlighter ink is multiplied into what is beneath it, not painted over it. */
     open val isHighlighter: Boolean get() = false
 
     /** The same thing moved or scaled. */
@@ -55,6 +58,9 @@ internal class PageItems(
         is StickerElement -> stickers.art(model.sticker, model.tint)?.let { StickerItem(model, it) }
         is TextElement -> TextItem(model)
         is ImageElement -> ImageItem(model, pictures.bitmap(model.blob))
+        is VectorElement -> VectorItem(model)
+        is WebElement -> WebItem(model, model.image?.let(pictures::bitmap))
+        is TableElement -> TableItem(model)
     }
 }
 
@@ -82,24 +88,26 @@ internal class InkElement private constructor(
 
     override val matrix: Matrix? = model.transform.toMatrixOrNull()
 
-    private var lightPaper: Stroke? = null
-    private var darkPaper: Stroke? = null
+    private var dry: Stroke? = null
 
-    /** The stroke in the colour it is painted with on the given kind of paper. */
+    /**
+     * The stroke in the colour it is painted with once finished: a
+     * highlighter in its see-through colour, on any paper; anything else as it
+     * was drawn.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun stroke(onDarkPaper: Boolean): Stroke {
         if (!isHighlighter) return base
-        val cached = if (onDarkPaper) darkPaper else lightPaper
-        if (cached != null) return cached
-        val recoloured = base.copy(
-            InkBrushes.brush(model.brush, InkBrushes.dryColor(model.brush, onDarkPaper)),
-        )
-        if (onDarkPaper) darkPaper = recoloured else lightPaper = recoloured
-        return recoloured
+        dry?.let { return it }
+        return base.copy(InkBrushes.brush(model.brush, InkBrushes.dryColor(model.brush))).also { dry = it }
     }
 
     /** The same ink moved or scaled. The mesh is reused. */
     override fun withTransform(transform: Affine): InkElement =
         InkElement(model.copy(transform = transform), base)
+
+    /** The same ink leading somewhere else. The mesh is reused. */
+    fun relinked(link: String?): InkElement = InkElement(model.copy(link = link), base)
 
     /** The same ink in another colour. The mesh is reused. */
     fun withColor(colorArgb: Int): InkElement {

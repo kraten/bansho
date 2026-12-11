@@ -16,15 +16,17 @@ Ordered by what a student misses most. Nothing here is a promise of a date.
 5. **Backup file.** Export and import a notebook as a single file, so moving
    devices does not depend on anything else.
 6. **Drag to reorder pages**, straight-line snapping, hold-to-shape.
-7. **Rotate a selection.**
 
 ## Sync
 
-The data model is ready for it; the service is not chosen. Requirements:
+Built on Android: each person's own Google Drive, in its hidden app data
+folder, free and without conflicts ([sync-format.md](spec/sync-format.md),
+[google-drive-setup.md](google-drive-setup.md)). Next:
 
-- open source and self-hostable, so nobody is locked in
-- opt-in, with the app fully usable without an account
-- a free tier that is honest about what storage costs
+- end-to-end encryption, with a key only the person's devices hold
+- removing pictures and PDFs from Drive once no notebook uses them
+- other stores through the same engine, such as iCloud for people with only
+  Apple devices
 
 Realtime collaboration comes after plain sync is solid.
 
@@ -33,16 +35,18 @@ Realtime collaboration comes after plain sync is solid.
 - **iPad and iPhone**, native, on the same document format. The ink geometry
   must match Android's exactly; the plan is to share the open source C++ core
   that Jetpack Ink is built on.
-- **Web**, with login, once sync exists.
+- **Web**, reading the same Google Drive folder, once sync is tried on Android.
 
 ## Later
 
 - Audio recording tied to the timeline of a page
 - Handwriting search
-- AI features, opt-in and clearly separated
+- AI features, opt-in and clearly separated. The first is in: a linked
+  folder and a connector that let Claude read and draw in notebooks
+  ([claude.md](connecting-claude.md))
 
 ## How it stays free
 
-No ads and no selling of data, ever. Running sync costs money, mostly for
-storing imported PDFs. The plan is donations plus purely cosmetic extras, such
-as alternative app icons. Nothing that helps you study goes behind a payment.
+No ads and no selling of data, ever. Sync runs on each person's own Google
+Drive, so it costs Bansho nothing to run. The plan is donations plus purely
+cosmetic extras, such as alternative app icons. Nothing that helps you study goes behind a payment.

@@ -42,9 +42,11 @@ jobs:
         run: |
           "${RUNNER_TEMP}/gitleaks/gitleaks" detect --source . --redact --no-banner --exit-code 1
 
+  # Dependency review and CodeQL need GitHub's paid Code Security on a private
+  # repository, so they run only once the repository is public.
   dependency-review:
     name: Review new dependencies
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -90,6 +92,7 @@ jobs:
 
   codeql:
     name: CodeQL
+    if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

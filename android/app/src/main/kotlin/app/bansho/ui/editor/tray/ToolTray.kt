@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +59,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +70,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -93,6 +98,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -110,10 +116,12 @@ import app.bansho.editor.EraserMode
 import app.bansho.editor.InkPreset
 import app.bansho.editor.Tool
 import app.bansho.editor.ToolState
-import app.bansho.model.Paper
+import app.bansho.model.LineType
 import app.bansho.model.ShapeKind
+import app.bansho.model.VectorStyle
 import app.bansho.stickers.StickerSource
 import app.bansho.ui.icons.BanshoIcons
+import app.bansho.ui.theme.Tone
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -122,19 +130,28 @@ import kotlinx.coroutines.launch
 
 /** The tray's own colours, light. */
 internal object TrayColors {
-    val Panel = Color(0xFFFBFBFC)
-    val Border = Color(0xFFE3E2E4)
-    val Icon = Color(0xFF77757D)
-    val IconDisabled = Color(0xFFB3B3B3)
-    val IconPrimary = Color(0xFF141414)
-    val Primary = Color(0xFF1E96EB)
-    val Hover = Color(0x0A000000)
-    val Text = Color(0xFF121212)
-    /** Quiet text, dark enough to read as a sentence at this size. */
-    val TextQuiet = Color(0xFF5F5E66)
-    val InsideBorder = Color(0xFFE6E6E6)
-    val DotEdge = Color(0x1A000000)
-    val Shadow = Color(0x24000000)
+    private val dark: Boolean get() = Tone.isDark
+
+    val Panel: Color get() = if (dark) Color(0xFF282725) else Color(0xFFFBFBFC)
+    val Border: Color get() = if (dark) Color(0xFF3B3A37) else Color(0xFFE3E2E4)
+    val Icon: Color get() = if (dark) Color(0xFFABA7A0) else Color(0xFF77757D)
+    val IconDisabled: Color get() = if (dark) Color(0xFF5E5C58) else Color(0xFFB3B3B3)
+    val IconPrimary: Color get() = if (dark) Color(0xFFF1EFEA) else Color(0xFF141414)
+    val Primary: Color get() = if (dark) Color(0xFF5DB2F5) else Color(0xFF1E96EB)
+    val Hover: Color get() = if (dark) Color(0x17FFFFFF) else Color(0x0A000000)
+
+    /** The shade that pools in the slot of the tool in hand, at its deepest by the tray's foot. */
+    val Pool: Color get() = if (dark) Color(0x24FFFFFF) else Color(0x14000000)
+
+    /** The shade along the tray's foot, where the tools go down into it. */
+    val Sink: Color get() = if (dark) Color(0x52000000) else Color(0x12000000)
+    val Text: Color get() = if (dark) Color(0xFFF1EFEA) else Color(0xFF121212)
+
+    /** Quiet text, clear enough to read as a sentence at this size. */
+    val TextQuiet: Color get() = if (dark) Color(0xFFB0ACA5) else Color(0xFF5F5E66)
+    val InsideBorder: Color get() = if (dark) Color(0xFF3B3A37) else Color(0xFFE6E6E6)
+    val DotEdge: Color get() = if (dark) Color(0x40FFFFFF) else Color(0x1A000000)
+    val Shadow: Color get() = if (dark) Color(0x80000000) else Color(0x24000000)
 }
 
 private val TrayHeight = 64.dp
@@ -145,48 +162,57 @@ private val MenuInset = 20.dp
 internal val SeniorWidth = 96.dp
 
 /**
- * The slots of the text key and the picture print. Each is set so the gaps
+ * The slots of the text key, the picture print and the web card. Each is set so the gaps
  * between drawings along the tray stay even: about ten points.
  */
-private val TextSlotWidth = 52.dp
+private val TextSlotWidth = 48.dp
 private val PictureSlotWidth = 61.dp
+private val WebSlotWidth = 58.dp
+private val TableSlotWidth = 66.dp
 private val TrayEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 
+/**
+ * How much larger than AFFiNE's 64-point toolbar the tray and its tools are
+ * drawn: a tablet held in the hand is further from the eye than a desktop
+ * screen, and the drawn tools want the room to read.
+ */
+private const val TrayScale = 1.125f
+
+/** The density outside the tray, for the cards that open from it: they are drawn at the app's own size. */
+internal val LocalTrayOuterDensity = staticCompositionLocalOf<Density?> { null }
+
 /** How far up from the bottom of the canvas the tray reaches when its menu is shut. */
-internal val TrayReach = TrayHeight + TrayMargin
+internal val TrayReach = TrayHeight * TrayScale + TrayMargin
 
 /** How far up it reaches with a menu open above it. */
 internal val TrayReachWithMenu = TrayReach + MenuHeight
 
-private enum class TrayMenu { NONE, TOOL, STICKERS, PAPER }
+private enum class TrayMenu { NONE, TOOL, STICKERS, ARROWS, INSERT, TABLE }
 
 /**
  * The tool tray: a strip floating at the foot of the page that holds every
  * tool, with the options of the one in hand sliding out from behind it.
  *
- * To the left of the rule sit the small tools: the lasso, undo and redo. To
- * its right the tools stand in the tray with only their working ends showing,
+ * The tools stand in the tray with only their working ends showing,
  * and the one in hand stands a little taller. Tapping the tool in hand opens
  * or shuts its menu; tapping another picks it up and shows what it offers.
- * The last two are not tools to hold. The sticker and the arrow open a panel
- * of stickers and arrows to put on the page; the cards at the far end open
- * the papers for the page itself.
+ * The last ones are not tools to hold but things to add, each with a card of
+ * its own. The print opens the system's picture picker, the link card the card
+ * for links and videos, the table card the card for a table, and the sticker
+ * and the arrow the cards of stickers and of arrows to put on the page. The page's own paper is chosen from the bar at the top: everything
+ * in the tray is for what goes on the page.
  */
 @Composable
 internal fun ToolTray(
     tools: ToolState,
-    canUndo: Boolean,
-    canRedo: Boolean,
-    paper: Paper?,
     stickers: StickerSource,
     setTools: ((ToolState) -> ToolState) -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
-    onPaper: (Paper) -> Unit,
     onSticker: (String, Int) -> Unit,
     onClearPage: () -> Unit,
     modifier: Modifier = Modifier,
     onPicture: () -> Unit = {},
+    onWeb: (url: String, preview: Boolean) -> Unit = { _, _ -> },
+    onTable: (rows: Int, columns: Int) -> Unit = { _, _ -> },
 ) {
     var open by rememberSaveable { mutableStateOf(TrayMenu.NONE) }
     // What the sticker panel was last showing, so that it opens where it was left.
@@ -202,6 +228,8 @@ internal fun ToolTray(
     // What slides out from behind the tray: the options of the tool in hand, or nothing at all.
     val shown: Tool? = if (open == TrayMenu.TOOL) tools.tool else null
     val overshoot = with(LocalDensity.current) { 10.dp.roundToPx() }
+    val outer = LocalDensity.current
+    val inTray = remember(outer) { Density(outer.density * TrayScale, outer.fontScale) }
 
     Layout(
         modifier = modifier.padding(start = TrayMargin, end = TrayMargin, bottom = TrayMargin),
@@ -235,74 +263,111 @@ internal fun ToolTray(
                     }
                 }
             }
-            TrayBody(
-                tools = tools,
-                canUndo = canUndo,
-                canRedo = canRedo,
-                pick = pick,
-                pickShape = { shape ->
-                    if (shape == null || (tools.tool == Tool.SHAPE && tools.shapeKind == shape)) {
-                        // The slot itself, or the shape already in use: as for any other tool.
-                        pick(Tool.SHAPE)
-                    } else {
-                        // A shape picked straight from the tray is ready to draw with. Picking the tool
-                        // up shows its options, as for any tool; changing shape leaves them as they are.
-                        if (tools.tool != Tool.SHAPE) open = TrayMenu.TOOL
-                        setTools { it.copy(tool = Tool.SHAPE, shapeKind = shape) }
-                    }
-                },
-                onUndo = onUndo,
-                onRedo = onRedo,
-            ) {
-                StickersTool(
-                    shown = when {
-                        open != TrayMenu.STICKERS -> -1
-                        panel.group == StickerPanelState.ARROWS -> StickerStand.ARROW
-                        else -> StickerStand.FACE
-                    },
-                    arrowTint = panel.arrowTint,
-                    stickers = stickers,
-                    onOpen = { which ->
-                        // The sticker and the arrow each open their own part; the room round them, the last one seen.
-                        when (which) {
-                            StickerStand.FACE -> panel.group = StickerPanelState.STICKERS
-                            StickerStand.ARROW -> panel.group = StickerPanelState.ARROWS
+            // The tray and everything standing in it are drawn a size up; the menus and cards keep the app's own.
+            CompositionLocalProvider(LocalDensity provides inTray, LocalTrayOuterDensity provides outer) {
+                TrayBody(
+                    tools = tools,
+                    pick = pick,
+                    pickShape = { shape ->
+                        if (shape == null || (tools.tool == Tool.SHAPE && tools.shapeKind == shape)) {
+                            // The slot itself, or the shape already in use: as for any other tool.
+                            pick(Tool.SHAPE)
+                        } else {
+                            // A shape picked straight from the tray is ready to draw with. Picking the tool
+                            // up shows its options, as for any tool; changing shape leaves them as they are.
+                            if (tools.tool != Tool.SHAPE) open = TrayMenu.TOOL
+                            setTools { it.copy(tool = Tool.SHAPE, shapeKind = shape) }
                         }
-                        open = TrayMenu.STICKERS
                     },
                 ) {
-                    StickerPanel(
-                        stickers = stickers,
-                        state = panel,
-                        onSticker = { key, tint ->
-                            // The sticker lands selected on the page; the panel steps out of its way.
+                    // A picture is not held but brought in: the print opens the system's picker.
+                    SlotTool(
+                        label = stringResource(R.string.tray_picture),
+                        picked = false,
+                        role = Role.Button,
+                        onClick = {
                             open = TrayMenu.NONE
-                            onSticker(key, tint)
+                            onPicture()
                         },
-                        onDismiss = { open = TrayMenu.NONE },
-                    )
-                }
-                // A picture is not held but brought in: the print opens the system's picker.
-                SlotTool(
-                    label = stringResource(R.string.tray_picture),
-                    picked = false,
-                    role = Role.Button,
-                    onClick = {
-                        open = TrayMenu.NONE
-                        onPicture()
-                    },
-                    width = PictureSlotWidth,
-                ) { lift -> PictureArt(lift, Modifier.fillMaxSize()) }
-                if (paper != null) {
+                        width = PictureSlotWidth,
+                    ) { lift -> PictureArt(lift, Modifier.fillMaxSize()) }
+                    // Links and videos: a link card leaning the other way from the print.
                     Box(Modifier.fillMaxHeight()) {
                         SlotTool(
-                            label = stringResource(R.string.tray_paper),
-                            picked = open == TrayMenu.PAPER,
+                            label = stringResource(R.string.tray_insert),
+                            picked = open == TrayMenu.INSERT,
                             role = Role.Button,
-                            onClick = { open = if (open == TrayMenu.PAPER) TrayMenu.NONE else TrayMenu.PAPER },
-                        ) { lift -> PaperCardsArt(lift, Modifier.fillMaxSize()) }
-                        // The panel is a child of the tool it belongs to, so it opens standing over that tool.
-                        if (open == TrayMenu.PAPER) PaperPanel(paper, onPaper) { open = TrayMenu.NONE }
+                            onClick = { open = if (open == TrayMenu.INSERT) TrayMenu.NONE else TrayMenu.INSERT },
+                            width = WebSlotWidth,
+                        ) { lift -> LinkArt(lift, Modifier.fillMaxSize()) }
+                        if (open == TrayMenu.INSERT) {
+                            InsertPanel(
+                                onWeb = { url, preview ->
+                                    open = TrayMenu.NONE
+                                    onWeb(url, preview)
+                                },
+                                onDismiss = { open = TrayMenu.NONE },
+                            )
+                        }
+                    }
+                    // A table: a small ruled card, leaning back the way the print does.
+                    Box(Modifier.fillMaxHeight()) {
+                        SlotTool(
+                            label = stringResource(R.string.tray_table),
+                            picked = open == TrayMenu.TABLE,
+                            role = Role.Button,
+                            onClick = { open = if (open == TrayMenu.TABLE) TrayMenu.NONE else TrayMenu.TABLE },
+                            width = TableSlotWidth,
+                        ) { lift -> TableArt(lift, Modifier.fillMaxSize()) }
+                        if (open == TrayMenu.TABLE) {
+                            TablePanel(
+                                onTable = { rows, columns ->
+                                    open = TrayMenu.NONE
+                                    onTable(rows, columns)
+                                },
+                                onDismiss = { open = TrayMenu.NONE },
+                            )
+                        }
+                    }
+                    // The sticker and the arrow, each with a card of its own.
+                    for (which in listOf(StickerStand.FACE, StickerStand.ARROW)) {
+                        val menu = if (which == StickerStand.FACE) TrayMenu.STICKERS else TrayMenu.ARROWS
+                        StickersTool(
+                            which = which,
+                            open = open == menu,
+                            // While arrows are being drawn, the arrow stands raised, as a tool in hand does.
+                            holding = which == StickerStand.ARROW && tools.tool == Tool.ARROW,
+                            arrowTint = panel.arrowTint,
+                            stickers = stickers,
+                            onOpen = { open = if (open == menu) TrayMenu.NONE else menu },
+                        ) {
+                            StickerPanel(
+                                stickers = stickers,
+                                state = panel,
+                                group = if (which == StickerStand.FACE) StickerPanelState.STICKERS else StickerPanelState.ARROWS,
+                                onSticker = { key, tint ->
+                                    // The sticker lands selected on the page; the card steps out of its way.
+                                    open = TrayMenu.NONE
+                                    onSticker(key, tint)
+                                },
+                                arrowType = if (tools.tool == Tool.ARROW) tools.arrowType else null,
+                                onLine = { type ->
+                                    // A line to draw: the arrow tool is picked up, in the colour chosen for arrows.
+                                    val tint = panel.arrowTint
+                                    setTools { state ->
+                                        val preset = state.arrow
+                                        val coloured = when {
+                                            tint == 0 -> preset
+                                            tint in preset.colors -> preset.copy(colorIndex = preset.colors.indexOf(tint))
+                                            else -> preset.withColorAt(preset.colorIndex, tint)
+                                        }
+                                        state.copy(tool = Tool.ARROW, arrowType = type, arrow = coloured)
+                                    }
+                                    open = TrayMenu.TOOL
+                                },
+                                onDismiss = { open = TrayMenu.NONE },
+                            )
+                        }
                     }
                 }
             }
@@ -323,12 +388,8 @@ internal fun ToolTray(
 @Composable
 private fun TrayBody(
     tools: ToolState,
-    canUndo: Boolean,
-    canRedo: Boolean,
     pick: (Tool) -> Unit,
     pickShape: (ShapeKind?) -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
     panelTools: @Composable () -> Unit,
 ) {
     val label = stringResource(R.string.tools_label)
@@ -339,6 +400,13 @@ private fun TrayBody(
             .background(TrayColors.Panel)
             .drawWithContent {
                 drawContent()
+                // A shade along the foot: the tools go down into the tray rather than being cut off at its edge.
+                val sink = 14.dp.toPx()
+                drawRect(
+                    Brush.verticalGradient(listOf(Color.Transparent, TrayColors.Sink), startY = size.height - sink, endY = size.height),
+                    topLeft = Offset(0f, size.height - sink),
+                    size = Size(size.width, sink),
+                )
                 // The edge is drawn last so the tools standing in the tray are cut cleanly by it.
                 val line = 1.dp.toPx()
                 drawRoundRect(
@@ -358,20 +426,6 @@ private fun TrayBody(
             .semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            QuickTool(
-                icon = TrayIcons.Lasso,
-                label = stringResource(R.string.tool_lasso),
-                onClick = { pick(Tool.LASSO) },
-                picked = tools.tool == Tool.LASSO,
-                role = Role.RadioButton,
-            )
-            QuickTool(TrayIcons.Undo, stringResource(R.string.editor_undo), onUndo, enabled = canUndo)
-            QuickTool(TrayIcons.Redo, stringResource(R.string.editor_redo), onRedo, enabled = canRedo)
-        }
-        Box(Modifier.padding(horizontal = 8.dp).width(8.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            Box(Modifier.width(1.dp).fillMaxHeight().background(TrayColors.Border))
-        }
         Row(Modifier.fillMaxHeight().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (tool in listOf(Tool.PEN, Tool.BALLPOINT, Tool.HIGHLIGHTER)) {
                 val ink = Color(tools.preset(tool)?.color ?: Defaults.INK_BLACK)
@@ -387,63 +441,13 @@ private fun TrayBody(
                 EraserArt()
             }
         }
-        ShapesTool(picked = tools.tool == Tool.SHAPE, kind = tools.shapeKind, onPick = pickShape)
+        ShapesTool(picked = tools.tool == Tool.SHAPE, kind = tools.shapeKind, fill = trayShapeFill(tools.shapeLook), onPick = pickShape)
         StandingTool(Tool.TEXT.label(), tools.tool == Tool.TEXT, { pick(Tool.TEXT) }, width = TextSlotWidth) {
-            // Set a little left of the middle: the slot keeps the gap to the sticker beyond it.
-            TextKeyArt(Color(tools.text.color), Modifier.offset(x = (-7).dp))
+            // Set a little left of the middle: the slot keeps the gap to the print beyond it.
+            TextKeyArt(Color(tools.text.color), Modifier.offset(x = (-5).dp))
         }
-        // The tools that open a panel instead of being picked up: stickers, then paper.
+        // The things to add, which open a panel or a picker instead of being picked up.
         panelTools()
-    }
-}
-
-/** One of the small tools left of the rule: a bare icon that turns blue while it is in hand. */
-@Composable
-private fun QuickTool(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    picked: Boolean = false,
-    role: Role = Role.Button,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val hovered by interaction.collectIsHoveredAsState()
-    val tint by animateColorAsState(
-        targetValue = when {
-            !enabled -> TrayColors.IconDisabled
-            picked -> TrayColors.Primary
-            hovered -> TrayColors.IconPrimary
-            else -> TrayColors.Icon
-        },
-        animationSpec = tween(150),
-        label = "quick tool tint",
-    )
-    val patch by animateColorAsState(
-        targetValue = if (enabled && (pressed || hovered)) TrayColors.Hover else Color.Transparent,
-        animationSpec = tween(150),
-        label = "quick tool patch",
-    )
-    Box(
-        Modifier
-            .size(36.dp)
-            .background(patch, RoundedCornerShape(4.dp))
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                role = role,
-                onClickLabel = label,
-                onClick = onClick,
-            )
-            .semantics {
-                contentDescription = label
-                if (role == Role.RadioButton) selected = picked
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
     }
 }
 
@@ -468,16 +472,12 @@ private fun StandingTool(
         animationSpec = tween(300, easing = EaseInOut),
         label = "tool stand",
     )
-    val patch by animateColorAsState(
-        targetValue = if (picked) TrayColors.Hover else Color.Transparent,
-        animationSpec = tween(200),
-        label = "tool patch",
-    )
+    val patch by animateFloatAsState(if (picked) 1f else 0f, tween(200), label = "tool patch")
     Box(
         Modifier
             .width(width)
             .fillMaxHeight()
-            .background(patch)
+            .slotShade { patch }
             .clickable(interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = onClick)
             .semantics {
                 contentDescription = label
@@ -512,16 +512,12 @@ private fun SlotTool(
         animationSpec = tween(300, easing = EaseInOut),
         label = "slot lift",
     )
-    val patch by animateColorAsState(
-        targetValue = if (picked) TrayColors.Hover else Color.Transparent,
-        animationSpec = tween(200),
-        label = "slot patch",
-    )
+    val patch by animateFloatAsState(if (picked) 1f else 0f, tween(200), label = "slot patch")
     Box(
         Modifier
             .width(width)
             .fillMaxHeight()
-            .background(patch)
+            .slotShade { patch }
             .clickable(interactionSource = interaction, indication = null, role = role, onClick = onClick)
             .semantics {
                 contentDescription = label
@@ -530,6 +526,28 @@ private fun SlotTool(
     ) {
         art(lift)
     }
+}
+
+/**
+ * The shade that pools in a slot while its tool is in hand: deepest at the
+ * tray's foot and fading out on the way up, its upper corners rounded, so the
+ * slot reads as lit from above rather than boxed in. [amount] runs from 0 to 1.
+ */
+internal fun Modifier.slotShade(amount: () -> Float): Modifier = drawBehind {
+    val share = amount()
+    if (share <= 0f) return@drawBehind
+    val corner = 12.dp.toPx()
+    val pool = TrayColors.Pool
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            listOf(pool.copy(alpha = 0f), pool.copy(alpha = pool.alpha * share)),
+            startY = 0f,
+            endY = size.height,
+        ),
+        // Reaching below the foot, so only the upper corners show round.
+        size = Size(size.width, size.height + corner),
+        cornerRadius = CornerRadius(corner),
+    )
 }
 
 /** How far a drawing in a slot rises when a pen is only pointed at it. */
@@ -545,7 +563,7 @@ private const val HOVER_LIFT = 0.55f
  *   was touched between the shapes.
  */
 @Composable
-private fun ShapesTool(picked: Boolean, kind: ShapeKind, onPick: (ShapeKind?) -> Unit) {
+private fun ShapesTool(picked: Boolean, kind: ShapeKind, fill: Color, onPick: (ShapeKind?) -> Unit) {
     val density = LocalDensity.current.density
     var hovered by remember { mutableIntStateOf(-1) }
     var pressed by remember { mutableIntStateOf(-1) }
@@ -564,11 +582,7 @@ private fun ShapesTool(picked: Boolean, kind: ShapeKind, onPick: (ShapeKind?) ->
     }
     val currentFront by rememberUpdatedState(front)
     val currentOnPick by rememberUpdatedState(onPick)
-    val patch by animateColorAsState(
-        targetValue = if (picked) TrayColors.Hover else Color.Transparent,
-        animationSpec = tween(200),
-        label = "shapes patch",
-    )
+    val patch by animateFloatAsState(if (picked) 1f else 0f, tween(200), label = "shapes patch")
     val label = stringResource(R.string.tool_shape)
 
     // Which shape lies under a point of the slot, as it stands at this moment.
@@ -583,7 +597,7 @@ private fun ShapesTool(picked: Boolean, kind: ShapeKind, onPick: (ShapeKind?) ->
         Modifier
             .width(SeniorWidth)
             .fillMaxHeight()
-            .background(patch)
+            .slotShade { patch }
             .pointerInput(Unit) {
                 // A pen held over the slot: the shape under its point rises to meet it.
                 awaitPointerEventScope {
@@ -619,11 +633,11 @@ private fun ShapesTool(picked: Boolean, kind: ShapeKind, onPick: (ShapeKind?) ->
                 }
             },
     ) {
-        ShapesArt(lifts[0].value, lifts[1].value, lifts[2].value, front, Modifier.fillMaxSize())
+        ShapesArt(lifts[0].value, lifts[1].value, lifts[2].value, front, Modifier.fillMaxSize(), fill)
         // Each shape is named for a screen reader at a spot where it shows whichever of the
         // three is raised in front. Touches fall through to the slot.
         val marks = listOf(
-            Triple(8f, -12f, ShapeKind.RECTANGLE),
+            Triple(0f, -9f, ShapeKind.RECTANGLE),
             Triple(-28f, 24f, ShapeKind.ELLIPSE),
             Triple(18f, 15f, ShapeKind.TRIANGLE),
         )
@@ -661,6 +675,7 @@ internal fun Tool.label(): String = stringResource(
         Tool.LASSO -> R.string.tool_lasso
         Tool.SHAPE -> R.string.tool_shape
         Tool.TEXT -> R.string.tool_text
+        Tool.ARROW -> R.string.tool_arrow
     },
 )
 
@@ -795,10 +810,25 @@ private fun MenuDivider() {
 @Composable
 private fun ToolMenu(tool: Tool, tools: ToolState, setTools: ((ToolState) -> ToolState) -> Unit) {
     when (tool) {
-        Tool.PEN, Tool.BALLPOINT, Tool.HIGHLIGHTER, Tool.SHAPE, Tool.TEXT -> {
+        Tool.PEN, Tool.BALLPOINT, Tool.HIGHLIGHTER, Tool.SHAPE, Tool.TEXT, Tool.ARROW -> {
             val preset = tools.preset(tool) ?: return
             if (tool == Tool.SHAPE) {
-                ShapeKinds(tools.shapeKind) { kind -> setTools { it.copy(shapeKind = kind) } }
+                ShapeKinds(tools.shapeKind, tools.shapeLook.backgroundOrNull()) { kind -> setTools { it.copy(shapeKind = kind) } }
+                MenuDivider()
+            }
+            if (tool == Tool.ARROW) {
+                Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    for (type in LineType.entries) {
+                        val chosen = type == tools.arrowType
+                        MenuGlyph(type.label(), chosen, { setTools { it.copy(arrowType = type) } }) {
+                            arrowTypeGlyph(type, if (chosen) TrayColors.IconPrimary else TrayColors.Icon)
+                        }
+                    }
+                }
+                MenuDivider()
+            }
+            if (tool == Tool.TEXT) {
+                FontButton(tools.textFont, { id -> setTools { it.copy(textFont = id) } }, quiet = true, width = 150.dp)
                 MenuDivider()
             }
             StepSlider(
@@ -1061,6 +1091,8 @@ private fun PalettePopup(colors: List<Int>, current: Int, onChoose: (Int) -> Uni
         Box(Modifier.padding(PopupMargin)) {
             Column(
                 Modifier
+                    // As wide as the palette's rows, so the colour picker under them matches.
+                    .width(IntrinsicSize.Max)
                     .castTrayShadow(8.dp, onlyBelowTop = false)
                     .background(TrayColors.Panel, RoundedCornerShape(8.dp))
                     .drawWithContent {
@@ -1095,6 +1127,7 @@ private fun PalettePopup(colors: List<Int>, current: Int, onChoose: (Int) -> Uni
                         }
                     }
                 }
+                AnyColour(current = current, offered = current in colors, onPick = onChoose, dot = 22.dp)
             }
         }
     }
@@ -1144,23 +1177,55 @@ private fun MenuGlyph(label: String, picked: Boolean, onClick: () -> Unit, draw:
 }
 
 @Composable
-private fun ShapeKinds(picked: ShapeKind, onPick: (ShapeKind) -> Unit) {
+private fun ShapeKinds(picked: ShapeKind, fill: Color?, onPick: (ShapeKind) -> Unit) {
     Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         for (kind in ShapeKind.entries) {
             val chosen = kind == picked
             MenuGlyph(kind.label(), chosen, { onPick(kind) }) {
-                shapeGlyph(kind, if (chosen) TrayColors.IconPrimary else TrayColors.Icon)
+                shapeGlyph(kind, if (chosen) TrayColors.IconPrimary else TrayColors.Icon, fill)
             }
         }
     }
 }
 
-/** Each shape as a line drawing on a 20 unit square. */
-internal fun DrawScope.shapeGlyph(kind: ShapeKind, color: Color) {
+/** The background new or chosen shapes are filled with, or null for none. */
+internal fun VectorStyle.backgroundOrNull(): Color? = if (hasFill) Color(fillColor).copy(alpha = 1f) else null
+
+/**
+ * Each shape as a line drawing on a 20 unit square. With a [fill], the closed
+ * shapes are filled with it, as the shapes they stand for will be.
+ */
+internal fun DrawScope.shapeGlyph(kind: ShapeKind, color: Color, fill: Color? = null) {
     val unit = size.width / 20f
     val weight = 1.5f * unit
     val stroke = Stroke(weight, cap = StrokeCap.Round, join = StrokeJoin.Round)
     fun at(x: Float, y: Float) = Offset(x * unit, y * unit)
+    if (fill != null) {
+        when (kind) {
+            ShapeKind.RECTANGLE -> drawRoundRect(fill, at(2.75f, 4.75f), Size(14.5f * unit, 10.5f * unit), CornerRadius(1.5f * unit))
+            ShapeKind.ELLIPSE -> drawOval(fill, at(2.5f, 4.25f), Size(15f * unit, 11.5f * unit))
+            ShapeKind.TRIANGLE -> drawPath(
+                Path().apply {
+                    moveTo(10f * unit, 3.5f * unit)
+                    lineTo(17.25f * unit, 16f * unit)
+                    lineTo(2.75f * unit, 16f * unit)
+                    close()
+                },
+                fill,
+            )
+            ShapeKind.DIAMOND -> drawPath(
+                Path().apply {
+                    moveTo(10f * unit, 2.75f * unit)
+                    lineTo(17.25f * unit, 10f * unit)
+                    lineTo(10f * unit, 17.25f * unit)
+                    lineTo(2.75f * unit, 10f * unit)
+                    close()
+                },
+                fill,
+            )
+            ShapeKind.LINE, ShapeKind.ARROW -> Unit
+        }
+    }
     when (kind) {
         ShapeKind.LINE -> drawLine(color, at(3.5f, 16.5f), at(16.5f, 3.5f), weight, StrokeCap.Round)
         ShapeKind.ARROW -> {
@@ -1189,6 +1254,16 @@ internal fun DrawScope.shapeGlyph(kind: ShapeKind, color: Color) {
             }
             drawPath(path, color, style = stroke)
         }
+        ShapeKind.DIAMOND -> {
+            val path = Path().apply {
+                moveTo(10f * unit, 2.75f * unit)
+                lineTo(17.25f * unit, 10f * unit)
+                lineTo(10f * unit, 17.25f * unit)
+                lineTo(2.75f * unit, 10f * unit)
+                close()
+            }
+            drawPath(path, color, style = stroke)
+        }
     }
 }
 
@@ -1200,107 +1275,11 @@ internal fun ShapeKind.label(): String = stringResource(
         ShapeKind.RECTANGLE -> R.string.shape_rectangle
         ShapeKind.ELLIPSE -> R.string.shape_ellipse
         ShapeKind.TRIANGLE -> R.string.shape_triangle
+        ShapeKind.DIAMOND -> R.string.shape_diamond
     },
 )
 
 // ---- Icons ----------------------------------------------------------------------------
 
 /** The tray's small icons: thin even lines on a 24 unit grid. */
-private object TrayIcons {
-    val Undo = icon("TrayUndo") {
-        line {
-            moveTo(8.5f, 5.5f)
-            lineTo(4.5f, 9.5f)
-            lineTo(8.5f, 13.5f)
-        }
-        line {
-            moveTo(4.75f, 9.5f)
-            horizontalLineTo(14.25f)
-            arcTo(4.75f, 4.75f, 0f, false, true, 14.25f, 19f)
-            horizontalLineTo(10f)
-        }
-    }
 
-    val Redo = icon("TrayRedo") {
-        line {
-            moveTo(15.5f, 5.5f)
-            lineTo(19.5f, 9.5f)
-            lineTo(15.5f, 13.5f)
-        }
-        line {
-            moveTo(19.25f, 9.5f)
-            horizontalLineTo(9.75f)
-            arcTo(4.75f, 4.75f, 0f, false, false, 9.75f, 19f)
-            horizontalLineTo(14f)
-        }
-    }
-
-    /** A loop of rope with its tail hanging: draw round a thing to pick it up. */
-    /**
-     * The lasso: a loop drawn in dashes, the way a selection is marked on the
-     * page, with the rope's end hanging from it and a knot at its tip.
-     */
-    val Lasso = icon("TrayLasso") {
-        line {
-            // Nine dashes round a slightly tilted loop, leaving a gap where the rope leaves it.
-            val dashes = 9
-            for (dash in 0 until dashes) {
-                val from = LASSO_GAP_ANGLE + (2.0 * PI - LASSO_GAP) * dash / dashes
-                val to = from + (2.0 * PI - LASSO_GAP) / dashes * 0.58
-                for (step in 0..5) {
-                    val angle = from + (to - from) * step / 5
-                    val x = (LASSO_X + LASSO_RX * cos(angle) * LASSO_COS - LASSO_RY * sin(angle) * LASSO_SIN).toFloat()
-                    val y = (LASSO_Y + LASSO_RX * cos(angle) * LASSO_SIN + LASSO_RY * sin(angle) * LASSO_COS).toFloat()
-                    if (step == 0) moveTo(x, y) else lineTo(x, y)
-                }
-            }
-        }
-        line {
-            // The rope, from the gap in the loop down to the knot.
-            moveTo(7.9f, 14.1f)
-            curveTo(6.2f, 15.6f, 6.1f, 18.1f, 8.3f, 19.1f)
-        }
-        solid { dot(9.9f, 19.4f, 1.55f) }
-    }
-
-    private const val LASSO_X = 13.3
-    private const val LASSO_Y = 9.2
-    private const val LASSO_RX = 7.4
-    private const val LASSO_RY = 5.1
-    // The loop's tilt, a little anticlockwise: cos and sin of -0.18 radians. Constants, because the icon
-    // is built before any plain value below it in this object is set.
-    private const val LASSO_COS = 0.98384
-    private const val LASSO_SIN = -0.17903
-    private const val LASSO_GAP = 0.55
-    private const val LASSO_GAP_ANGLE = 2.35 + LASSO_GAP / 2
-
-    private fun icon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =
-        ImageVector.Builder(
-            name = name,
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply(block).build()
-
-    private fun ImageVector.Builder.line(block: PathBuilder.() -> Unit) {
-        path(
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 1.6f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-            pathBuilder = block,
-        )
-    }
-
-    private fun ImageVector.Builder.solid(block: PathBuilder.() -> Unit) {
-        path(fill = SolidColor(Color.Black), pathBuilder = block)
-    }
-
-    private fun PathBuilder.dot(cx: Float, cy: Float, r: Float) {
-        moveTo(cx - r, cy)
-        arcToRelative(r, r, 0f, true, true, 2 * r, 0f)
-        arcToRelative(r, r, 0f, true, true, -2 * r, 0f)
-        close()
-    }
-}

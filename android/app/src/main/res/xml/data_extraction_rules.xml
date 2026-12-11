@@ -5,7 +5,8 @@
     Cloud backup has a 25 MB ceiling, so it carries the note database (all
     handwriting) and settings, but not the "blobs" folder of imported PDFs
     and images: only what is listed here is included. A direct
-    device-to-device transfer has no ceiling and moves everything.
+    device-to-device transfer has no ceiling and moves everything but this
+    device's sync id (cloud-sync.json, also named in CloudSync).
 -->
 <data-extraction-rules>
     <cloud-backup>
@@ -29,5 +30,9 @@
         <include
             domain="file"
             path="." />
+        <!-- This device's sync id: a second device under the same id would write over its files. -->
+        <exclude
+            domain="file"
+            path="cloud-sync.json" />
     </device-transfer>
 </data-extraction-rules>

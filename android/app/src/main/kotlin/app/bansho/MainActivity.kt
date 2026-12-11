@@ -11,20 +11,43 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.bansho.sync.SyncWorker
 import app.bansho.ui.BanshoRoot
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // The window opened on the splash screen's theme; the app itself wears the plain one.
         setTheme(R.style.Theme_Bansho)
-        // The app draws under the system bars; its surfaces are light, so their icons are dark.
+        // The app draws under the system bars. Until it knows the appearance chosen in it, their
+        // icons follow the system's; the app then sets them to read on its own palette.
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
         val container = (application as BanshoApp).container
         setContent { BanshoRoot(container) }
+        // Changes waiting in a linked folder are looked for only while the app is on screen.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { container.linkedFolder.watch() }
+        }
+        // Other devices' changes are looked for every minute while the app is on screen. What is
+        // still unsent when it is left goes from the background, as soon as there is a network.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { container.cloudSync.watch() }
+        }
+        lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) {
+                    container.scope.launch { if (container.cloudSync.hasUnsent()) SyncWorker.soon(applicationContext) }
+                }
+            },
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) holdSplashUntilWritten()
     }
 

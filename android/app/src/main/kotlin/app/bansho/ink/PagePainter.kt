@@ -21,6 +21,7 @@ import app.bansho.model.Ruling
  */
 internal class PagePainter {
     private val strokes: CanvasStrokeRenderer = CanvasStrokeRenderer.create()
+    private val vectors = VectorPainter()
 
     private val paper = Paint()
     private val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -28,9 +29,17 @@ internal class PagePainter {
     private val image = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val multiply = Paint().apply { blendMode = BlendMode.MULTIPLY }
     private val missing = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        blendMode = BlendMode.CLEAR
+    }
 
     private val scratch = Matrix()
     private val rect = RectF()
+    private val layerStrokes = ArrayList<PageItem>()
+    private val layerArea = RectF()
 
     /**
      * Paper colour, then the PDF page if there is one, then the ruling.
@@ -79,8 +88,13 @@ internal class PagePainter {
     }
 
     /**
-     * Ink and stickers in stacking order, with every highlighter stroke
-     * beneath everything else so that highlighting never dulls handwriting.
+     * Everything on the page in stacking order, the newest on top, a
+     * highlighter included: a stroke of it laid over a shape tints it.
+     *
+     * A highlighter is see-through, so where it crosses itself or another
+     * pass the colour deepens, as a real one does. On light paper each run of
+     * highlighter strokes is multiplied into what is beneath it, so words
+     * under it stay fully dark.
      *
      * @param pageToScreen the complete transform from page points to device
      *   pixels (ignoring translation). The stroke renderer uses it to size its
@@ -95,31 +109,55 @@ internal class PagePainter {
         toIndex: Int,
         pageToScreen: Matrix,
         hidden: Set<String> = emptySet(),
-        includeHighlighters: Boolean = true,
     ) {
         val dark = page.paper.tone.dark
-        if (includeHighlighters && hasHighlighter(elements, fromIndex, toIndex, hidden)) {
-            // On light paper the whole highlighter layer is multiplied into
-            // what is underneath it.
-            val layered = !dark
-            if (layered) {
-                rect.set(0f, 0f, page.size.width, page.size.height)
-                canvas.saveLayer(rect, multiply)
-            }
-            for (i in fromIndex until toIndex) {
-                val element = elements[i]
-                if (element.isHighlighter && element.id !in hidden) {
+        var i = fromIndex
+        while (i < toIndex) {
+            val element = elements[i]
+            when {
+                element.id in hidden -> i++
+                element.isHighlighter && !dark -> i = drawHighlights(canvas, elements, i, toIndex, pageToScreen, hidden)
+                else -> {
                     drawElement(canvas, element, dark, pageToScreen)
+                    i++
                 }
             }
-            if (layered) canvas.restore()
         }
-        for (i in fromIndex until toIndex) {
+    }
+
+    /**
+     * The highlighter strokes that come one after another from [start], drawn
+     * together and multiplied into the page beneath. Returns where the run ended.
+     */
+    private fun drawHighlights(
+        canvas: Canvas,
+        elements: List<PageItem>,
+        start: Int,
+        end: Int,
+        pageToScreen: Matrix,
+        hidden: Set<String>,
+    ): Int {
+        layerStrokes.clear()
+        layerArea.setEmpty()
+        var i = start
+        while (i < end) {
             val element = elements[i]
-            if (!element.isHighlighter && element.id !in hidden) {
-                drawElement(canvas, element, dark, pageToScreen)
+            if (element.id in hidden) {
+                i++
+                continue
             }
+            if (!element.isHighlighter) break
+            val bounds = element.model.bounds
+            layerArea.union(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            layerStrokes += element
+            i++
         }
+        if (layerStrokes.isNotEmpty()) {
+            canvas.saveLayer(layerArea, multiply)
+            for (stroke in layerStrokes) drawElement(canvas, stroke, false, pageToScreen)
+            canvas.restore()
+        }
+        return i
     }
 
     /** One element, on top of whatever is already on the canvas. */
@@ -155,15 +193,50 @@ internal class PagePainter {
             } else {
                 canvas.withMatrix(own) { drawPicture(this, element) }
             }
+            is VectorItem -> if (own == null) {
+                vectors.draw(canvas, element)
+            } else {
+                canvas.withMatrix(own) { vectors.draw(this, element) }
+            }
+            is WebItem -> if (own == null) {
+                WebCards.draw(canvas, element, onDarkPaper)
+            } else {
+                canvas.withMatrix(own) { WebCards.draw(this, element, onDarkPaper) }
+            }
+            is TableItem -> if (own == null) {
+                Tables.draw(canvas, element, onDarkPaper)
+            } else {
+                canvas.withMatrix(own) { Tables.draw(this, element, onDarkPaper) }
+            }
+        }
+        // Anything that leads somewhere wears a small chain at its top right. A web card is a link already.
+        if (element.model.link != null && element !is WebItem) {
+            val badge = WebCards.badge(element.model.bounds)
+            WebCards.drawChain(canvas, badge.centerX(), badge.centerY(), WebCards.BADGE * 0.9f, if (onDarkPaper) LINK_DARK else LINK_LIGHT, halo = true, darkPaper = onDarkPaper)
         }
     }
 
-    /** A picture filling its box, or, when its file is missing, the empty frame it would fill. */
+    /**
+     * A picture filling its box, cleared where the eraser has been, or, when
+     * its file is missing, the empty frame it would fill.
+     */
     private fun drawPicture(canvas: Canvas, element: ImageItem) {
         rect.set(0f, 0f, element.model.width, element.model.height)
         val bitmap = element.bitmap
         if (bitmap != null && !bitmap.isRecycled) {
-            canvas.drawBitmap(bitmap, null, rect, image)
+            val erasures = element.erasures
+            if (erasures.isEmpty()) {
+                canvas.drawBitmap(bitmap, null, rect, image)
+            } else {
+                // The picture on a layer of its own, the eraser's paths cleared out of it, so what is beneath shows.
+                canvas.saveLayer(rect, null)
+                canvas.drawBitmap(bitmap, null, rect, image)
+                for ((path, radius) in erasures) {
+                    clear.strokeWidth = radius * 2f
+                    canvas.drawPath(path, clear)
+                }
+                canvas.restore()
+            }
         } else {
             missing.style = Paint.Style.FILL
             missing.color = MISSING_FILL
@@ -175,24 +248,14 @@ internal class PagePainter {
         }
     }
 
-    private fun hasHighlighter(
-        elements: List<PageItem>,
-        fromIndex: Int,
-        toIndex: Int,
-        hidden: Set<String>,
-    ): Boolean {
-        for (i in fromIndex until toIndex) {
-            if (elements[i].isHighlighter && elements[i].id !in hidden) return true
-        }
-        return false
-    }
-
     companion object {
         /** Ruled line width on paper, in points, when not limited by the screen. */
         const val RULE_WIDTH = 0.6f
         private const val ACCENT_RULE_FACTOR = 1.6f
         private const val DOT_RADIUS_FACTOR = 1.25f
         private const val MISSING_FILL = 0xFFECEEF1.toInt()
+        private const val LINK_LIGHT = 0xFF1F5FD0.toInt()
+        private const val LINK_DARK = 0xFF8AB4FF.toInt()
         private const val MISSING_EDGE = 0xFFC3C7D1.toInt()
     }
 }

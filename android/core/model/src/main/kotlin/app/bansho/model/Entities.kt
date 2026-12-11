@@ -69,6 +69,12 @@ sealed interface Element {
 
     /** The area the element covers on the page, used for culling and hit tests. */
     val bounds: Bounds
+
+    /**
+     * Where touching the element takes the reader: a web address, or a page
+     * (see [Links]); null for nowhere.
+     */
+    val link: String?
 }
 
 data class StrokeElement(
@@ -79,6 +85,7 @@ data class StrokeElement(
     val points: StrokePoints,
     override val transform: Affine = Affine.IDENTITY,
     val shape: ShapeKind? = null,
+    override val link: String? = null,
 ) : Element {
     override val bounds: Bounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         // Half the brush width on every side, scaled with the element.
@@ -111,6 +118,7 @@ data class StickerElement(
     val height: Float,
     override val transform: Affine = Affine.IDENTITY,
     val tint: Int = NO_TINT,
+    override val link: String? = null,
 ) : Element {
     override val bounds: Bounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         Bounds(0f, 0f, width, height).transformed(transform)
@@ -145,6 +153,12 @@ data class StickerElement(
  *   element's place is known before anything is measured again.
  * @property fontSize the size of the letters, in page points.
  * @property color the colour of the letters, as ARGB.
+ * @property font the font the words are set in: one of [TextFonts], or the
+ *   platform's plain sans for [TextFonts.DEFAULT].
+ * @property look bold, italic, underline, strike-through and alignment, for all of the words.
+ * @property autoWidth true while the box grows and shrinks with its words, as
+ *   a new box does until its width is set by hand; [width] is then as wide as
+ *   the longest line, up to the page's edge.
  */
 data class TextElement(
     override val id: String,
@@ -156,6 +170,10 @@ data class TextElement(
     val fontSize: Float,
     val color: Int,
     override val transform: Affine = Affine.IDENTITY,
+    override val link: String? = null,
+    val font: String = TextFonts.DEFAULT,
+    val look: TextLook = TextLook.PLAIN,
+    val autoWidth: Boolean = false,
 ) : Element {
     override val bounds: Bounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         Bounds(0f, 0f, width, height).transformed(transform)
@@ -189,6 +207,9 @@ data class ImageElement(
     val width: Float,
     val height: Float,
     override val transform: Affine = Affine.IDENTITY,
+    override val link: String? = null,
+    /** Where the eraser has cleared the picture, oldest first. The picture's file is never changed. */
+    val erased: List<Erasure> = emptyList(),
 ) : Element {
     override val bounds: Bounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         Bounds(0f, 0f, width, height).transformed(transform)
@@ -197,6 +218,9 @@ data class ImageElement(
     companion object {
         const val MIN_SIDE = 1f
         const val MAX_SIDE = 4000f
+
+        /** At most this many points of erasing are kept on one picture, all its erasures together. */
+        const val MAX_ERASED_POINTS = 20_000
 
         /** Hashes become file names, so only exactly 64 lower case hex digits are ever accepted. */
         fun isValidHash(hash: String): Boolean = hash.length == 64 && hash.all { it in '0'..'9' || it in 'a'..'f' }

@@ -165,4 +165,39 @@ class EraserTest {
 
         assertThat(Eraser.cut(horizontal(), sweep)).isEmpty()
     }
+
+    /**
+     * Long winding strokes, cut by an eraser wandering across them: the eraser
+     * that removes only what it covers must agree, every step, with the one that
+     * removes a whole stroke on whether it touched the stroke at all. Pieces it
+     * skips without measuring must never be pieces it should have cut.
+     */
+    @Test
+    fun cuttingAgreesWithTouchingOnLongWindingStrokes() {
+        val random = java.util.Random(7)
+        repeat(12) { strokeIndex ->
+            var x = 300f
+            var y = 400f
+            var heading = random.nextFloat() * 6f
+            val builder = StrokePoints.Builder(hasPressure = false, hasTilt = false, hasOrientation = false)
+            for (i in 0 until 1500) {
+                heading += (random.nextFloat() - 0.5f) * 0.7f
+                x = (x + kotlin.math.cos(heading) * 1.6f).coerceIn(10f, 590f)
+                y = (y + kotlin.math.sin(heading) * 1.6f).coerceIn(10f, 830f)
+                builder.add(x, y, i * 4)
+            }
+            val stroke = StrokeElement("s$strokeIndex", "p", 0L, BrushSpec(BrushKind.PEN, 0, 1.4f), builder.build())
+            repeat(60) {
+                val x0 = random.nextFloat() * 600f
+                val y0 = random.nextFloat() * 840f
+                val sweep = Eraser.Sweep(x0, y0, x0 + random.nextFloat() * 20f - 10f, y0 + random.nextFloat() * 20f - 10f, 4f + random.nextFloat() * 12f)
+                val cut = Eraser.cut(stroke, sweep)
+                assertThat(cut != null).isEqualTo(Eraser.touches(stroke, sweep))
+                if (cut != null) {
+                    // What is left never has more samples than there were, give or take the two new ends of each piece.
+                    assertThat(cut.sumOf { it.size }).isAtMost(stroke.points.size + 2 * cut.size)
+                }
+            }
+        }
+    }
 }

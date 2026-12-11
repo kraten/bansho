@@ -14,17 +14,23 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.bansho.AppContainer
+import app.bansho.cutout.Cutouts
 import app.bansho.data.PictureImporter
+import app.bansho.data.web.WebPreviews
 import app.bansho.editor.EditorSession
 import app.bansho.editor.ToolState
 import app.bansho.export.PdfExporter
 import app.bansho.ink.PageEntry
 import app.bansho.ink.SelectionInfo
+import app.bansho.model.Links
+import app.bansho.model.WebElement
+import app.bansho.model.WebKind
 import app.bansho.settings.PageFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -75,6 +81,21 @@ internal class EditorViewModel(
     var locked by mutableStateOf(false)
         private set
 
+    /**
+     * True while everything but the pages is put away, so the page has the
+     * screen to itself. A tap beside the pages puts the controls away; any
+     * tap brings them back.
+     */
+    var focused by mutableStateOf(false)
+
+    fun canvasTapped(onPage: Boolean) {
+        if (focused) {
+            focused = false
+        } else if (!onPage) {
+            focused = true
+        }
+    }
+
     /** True while words are being typed on the page. */
     var typing by mutableStateOf(false)
 
@@ -91,6 +112,9 @@ internal class EditorViewModel(
         private set
 
     private var saveTools: Job? = null
+
+    /** The tools as last read or saved, which a save compares against. */
+    private var savedTools: ToolState? = null
     private val thumbnails = object : LruCache<String, Bitmap>(THUMBNAIL_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
@@ -98,6 +122,7 @@ internal class EditorViewModel(
     init {
         viewModelScope.launch {
             tools = container.settings.tools.first()
+            savedTools = tools
             // Read with the pens, so the page opens locked or turned the right way from its first frame.
             val editor = container.settings.editor.first()
             locked = notebookId in editor.locked
@@ -106,6 +131,17 @@ internal class EditorViewModel(
             session.open()
             title = session.notebook?.title.orEmpty()
             container.data.library.markOpened(notebookId)
+        }
+        // What arrives through a linked folder (Claude's drawing, say) or from another device
+        // shows on the open page.
+        viewModelScope.launch {
+            merge(container.linkedFolder.incoming, container.cloudSync.incoming).collect { incoming ->
+                if (incoming.settings.isNotEmpty()) takeInSettings()
+                if (notebookId !in incoming.notebooks) return@collect
+                session.bringIn(incoming.pages, pageListChanged = notebookId in incoming.pageLists) {
+                    typing || selection != null
+                }
+            }
         }
     }
 
@@ -143,6 +179,62 @@ internal class EditorViewModel(
         pictureFailure = null
     }
 
+    /** True while a picture's background is being taken out. */
+    var cuttingOut by mutableStateOf(false)
+        private set
+
+    var cutoutFailure by mutableStateOf<Cutouts.Failure?>(null)
+        private set
+
+    /** Takes the background out of the picture in [hash]'s file, and hands the new file to [replace]. */
+    fun cutOut(hash: String, replace: (hash: String, bitmap: Bitmap) -> Unit) {
+        if (cuttingOut) return
+        cuttingOut = true
+        viewModelScope.launch {
+            try {
+                when (val result = container.cutouts.cutOut(hash)) {
+                    is Cutouts.Result.Cut -> replace(result.hash, result.bitmap)
+                    is Cutouts.Result.Failed -> cutoutFailure = result.reason
+                }
+            } finally {
+                cuttingOut = false
+            }
+        }
+    }
+
+    fun dismissCutoutFailure() {
+        cutoutFailure = null
+    }
+
+    /** True while the preview of a web address being added is fetched. */
+    var fetchingPreview by mutableStateOf(false)
+        private set
+
+
+    /**
+     * Makes what a web address shows on the page. Without a preview nothing
+     * goes online: the link is the address itself. With one, the page (or for
+     * YouTube, the video's own description) is fetched once, now, and its
+     * picture kept with the notebook.
+     */
+    fun addWeb(url: String, preview: Boolean, place: (WebPreviews.Preview, Bitmap?) -> Unit) {
+        if (!preview && Links.youTubeId(url) == null) {
+            place(WebPreviews.Preview(WebKind.LINK, url, "", "", Links.site(url), null), null)
+            return
+        }
+        if (fetchingPreview) return
+        fetchingPreview = true
+        viewModelScope.launch {
+            try {
+                val found = container.data.webPreviews.preview(url)
+                val bitmap = found.image?.let { withContext(Dispatchers.IO) { container.pictures.bitmap(it) } }
+                place(found, bitmap)
+            } finally {
+                fetchingPreview = false
+            }
+        }
+    }
+
     fun updateTools(change: (ToolState) -> ToolState) {
         val updated = change(tools)
         if (updated == tools) return
@@ -151,8 +243,28 @@ internal class EditorViewModel(
         saveTools?.cancel()
         saveTools = container.scope.launch {
             delay(SAVE_TOOLS_DELAY_MILLIS)
-            container.settings.saveTools(updated)
+            // Only what changed here is written: a pen changed on another device meanwhile stays.
+            container.settings.saveTools(updated, previous = savedTools)
+            savedTools = updated
         }
+    }
+
+    /**
+     * Settings changed on another device: the pens, the page flow and the lock
+     * follow, once any change made here has been saved. The tool in hand stays.
+     */
+    private suspend fun takeInSettings() {
+        saveTools?.join()
+        val stored = container.settings.tools.first()
+        tools = stored.copy(tool = tools.tool, stylusSeen = tools.stylusSeen || stored.stylusSeen)
+        savedTools = tools
+        val editor = container.settings.editor.first()
+        val nowLocked = session.notebookId in editor.locked
+        if (nowLocked != locked) {
+            locked = nowLocked
+            if (nowLocked) selection = null
+        }
+        pageFlow = editor.flow
     }
 
     fun rename(newTitle: String) {

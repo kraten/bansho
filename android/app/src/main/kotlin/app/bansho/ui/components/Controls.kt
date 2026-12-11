@@ -44,6 +44,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -75,7 +78,7 @@ import app.bansho.ui.theme.Tone
  *
  * @param corner the corner radius of the surface casting it; a large value gives a pill.
  */
-fun Modifier.floatShadow(corner: Dp, drop: Dp = 4.dp, blur: Dp = 14.dp, color: Color = FloatShadow): Modifier =
+fun Modifier.floatShadow(corner: Dp, drop: Dp = 4.dp, blur: Dp = 14.dp, color: Color = Tone.Shadow): Modifier =
     drawBehind {
         drawIntoCanvas { canvas ->
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -92,7 +95,6 @@ fun Modifier.floatShadow(corner: Dp, drop: Dp = 4.dp, blur: Dp = 14.dp, color: C
         }
     }
 
-private val FloatShadow = Color(0x26101828)
 
 /** How much a button asks for attention. */
 enum class ButtonWeight {
@@ -176,6 +178,8 @@ fun TextAction(
     modifier: Modifier = Modifier,
     color: Color = Tone.Body,
     enabled: Boolean = true,
+    /** Shown before the words, in their colour, when the action has a mark of its own. */
+    icon: ImageVector? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -196,12 +200,14 @@ fun TextAction(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            style = BanshoType.Action,
-            color = if (enabled) color else Tone.Quiet.copy(alpha = 0.6f),
-            maxLines = 1,
-        )
+        val ink = if (enabled) color else Tone.Quiet.copy(alpha = 0.6f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(text, style = BanshoType.Action, color = ink, maxLines = 1)
+        }
     }
 }
 
@@ -331,6 +337,8 @@ fun Swatch(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     diameter: Dp = 24.dp,
+    /** Drawn crossed through, standing for no colour at all. */
+    crossed: Boolean = false,
 ) {
     Box(
         modifier = modifier
@@ -351,7 +359,20 @@ fun Swatch(
                 .size(diameter)
                 .background(color, CircleShape)
                 // A hair of edge keeps white and other pale colours from vanishing into the surface.
-                .border(1.dp, Color(0x1F000000), CircleShape),
+                .border(1.dp, Tone.SwatchEdge, CircleShape)
+                .drawWithContent {
+                    drawContent()
+                    if (crossed) {
+                        val reach = size.minDimension * 0.32f
+                        drawLine(
+                            Tone.Quiet,
+                            center + Offset(-reach, reach),
+                            center + Offset(reach, -reach),
+                            strokeWidth = 1.5.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                },
         )
     }
 }

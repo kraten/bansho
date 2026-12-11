@@ -2,8 +2,8 @@
  * The pencil, highlighter, eraser and shape drawings in this file are adapted
  * from the edgeless toolbar of AFFiNE (https://github.com/toeverything/AFFiNE),
  * Copyright (c) 2022-present TOEVERYTHING PTE. LTD. and its affiliates, used
- * under the MIT licence. See THIRD_PARTY_NOTICES.md. The ballpoint and the
- * paper cards were drawn for Bansho to sit beside them.
+ * under the MIT licence. See THIRD_PARTY_NOTICES.md. The ballpoint was drawn
+ * for Bansho to sit beside them.
  */
 package app.bansho.ui.editor.tray
 
@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
@@ -42,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.withTranslation
 import app.bansho.model.PaperTemplate
+import app.bansho.model.VectorStyle
+import app.bansho.ui.theme.Tone
 import kotlin.math.abs
 
 private fun pathOf(data: String): Path = PathParser().parsePathString(data).toPath()
@@ -116,9 +120,22 @@ internal fun PencilArt(ink: Color, modifier: Modifier = Modifier) {
             drawPath(Pencil.cone, Color(0xFFF1F1F1))
             drawPath(Pencil.cone, Pencil.coneShade)
             drawPath(Pencil.lead, ink)
+            nightEdge(Pencil.outline, ink)
         }
     }
 }
+
+/**
+ * On the dark tray a pen holding dark ink would sink into it: by night its
+ * barrel gets a faint light edge, as a lamp catches the edge of a dark pen.
+ */
+private fun DrawScope.nightEdge(outline: Path, ink: Color) {
+    if (!Tone.isDark || ink.luminance() > DARK_INK) return
+    drawPath(outline, Color.White.copy(alpha = 0.3f), style = Stroke(1f))
+}
+
+/** Inks darker than this need the night edge to be seen on the dark tray. */
+private const val DARK_INK = 0.25f
 
 // ---- Ballpoint ------------------------------------------------------------------------
 
@@ -159,6 +176,7 @@ internal fun BallpointArt(ink: Color, modifier: Modifier = Modifier) {
             drawPath(Ballpoint.cone, Ballpoint.coneShade)
             drawPath(Ballpoint.point, Color(0xFFB4B5BB))
             drawCircle(ink, radius = 1.15f, center = Offset(17.5f, 4.45f))
+            nightEdge(Ballpoint.outline, ink)
         }
     }
 }
@@ -273,7 +291,20 @@ internal fun EraserArt(modifier: Modifier = Modifier) {
 
 // ---- Shapes ---------------------------------------------------------------------------
 
+/** The shapes' own colour, while the shape tool has no background colour chosen. */
 private val ShapeYellow = Color(0xFFFCD34D)
+
+/** Colours this pale would melt into the white tray, so they get an edge of their own deeper tone. */
+private const val PALE_SHAPE = 0.8f
+
+/** What the tray's shapes are painted in: the background new shapes will have, or their own yellow. */
+internal fun trayShapeFill(look: VectorStyle): Color =
+    if (look.hasFill) Color(look.fillColor).copy(alpha = 1f) else ShapeYellow
+
+private fun DrawScope.paintShape(path: Path, fill: Color) {
+    drawPath(path, fill)
+    if (fill.luminance() > PALE_SHAPE) drawPath(path, lerp(fill, Color.Black, 0.18f), style = Stroke(1.2f))
+}
 private val trianglePath = pathOf("M0.8 49.2L31 0.8L61.2 49.2H0.8Z")
 
 /** The three shapes of the tray, in the order they stand: square behind, circle, triangle in front. */
@@ -287,10 +318,11 @@ internal const val SHAPE_TRIANGLE = 2
  * hand. The drawing and the test for which shape a pen is over share these.
  */
 internal object ShapeStand {
-    const val SQUARE_LEFT = -33f
-    private const val SQUARE_TOP = -20f
-    private const val SQUARE_SIDE = 48f
-    private const val SQUARE_RISE = 11f
+    // The tray is 64 tall and these count from its middle: raised, the square's top stays 8 below the tray's edge.
+    const val SQUARE_LEFT = -29f
+    private const val SQUARE_TOP = -16f
+    const val SQUARE_SIDE = 40f
+    private const val SQUARE_RISE = 8f
     private const val CIRCLE_X = -20f
     private const val CIRCLE_Y = 29f
     private const val CIRCLE_RADIUS = 24f
@@ -342,12 +374,20 @@ internal object ShapeStand {
 }
 
 /**
- * The three shapes, standing in their slot. Each has its own lift, from
+ * The three shapes, standing in their slot, in the background colour new
+ * shapes will be filled with. Each has its own lift, from
  * 0 at rest to 1 when it is raised, and [front] names the one drawn over the
  * others (or -1 to leave them as they stand).
  */
 @Composable
-internal fun ShapesArt(square: Float, circle: Float, triangle: Float, front: Int, modifier: Modifier = Modifier) {
+internal fun ShapesArt(
+    square: Float,
+    circle: Float,
+    triangle: Float,
+    front: Int,
+    modifier: Modifier = Modifier,
+    fill: Color = ShapeYellow,
+) {
     Canvas(modifier) {
         val unit = 1.dp.toPx()
         clipRect(left = -10f * unit, right = size.width + 10f * unit) {
@@ -361,24 +401,25 @@ internal fun ShapesArt(square: Float, circle: Float, triangle: Float, front: Int
                     }
                     for (shape in order) {
                         when (shape) {
-                            // Rounded square, 48 across.
+                            // Rounded square, a little smaller than the circle beside it.
                             SHAPE_SQUARE -> translate(ShapeStand.SQUARE_LEFT, ShapeStand.squareTop(square)) {
                                 val path = Path().apply {
-                                    addRoundRect(RoundRect(Rect(0.5f, 0.5f, 47.5f, 47.5f), CornerRadius(5f)))
+                                    val side = ShapeStand.SQUARE_SIDE
+                                    addRoundRect(RoundRect(Rect(0.5f, 0.5f, side - 0.5f, side - 0.5f), CornerRadius(4.5f)))
                                 }
                                 castShadow(path, shadow, deviation = 2.5f)
-                                drawPath(path, ShapeYellow)
+                                paintShape(path, fill)
                             }
                             // Circle, 48 across.
                             SHAPE_CIRCLE -> translate(ShapeStand.CIRCLE_LEFT, ShapeStand.circleTop(circle)) {
                                 val path = Path().apply { addOval(Rect(0.5f, 0.5f, 47.5f, 47.5f)) }
                                 castShadow(path, shadow, deviation = 2.5f)
-                                drawPath(path, ShapeYellow)
+                                paintShape(path, fill)
                             }
                             // Triangle, 62 by 50.
                             else -> translate(ShapeStand.TRIANGLE_LEFT, ShapeStand.triangleTop(triangle)) {
                                 castShadow(trianglePath, shadow, deviation = 2.5f)
-                                drawPath(trianglePath, ShapeYellow)
+                                paintShape(trianglePath, fill)
                             }
                         }
                     }
@@ -392,55 +433,11 @@ internal fun ShapesArt(square: Float, circle: Float, triangle: Float, front: Int
 @Composable
 internal fun ShapesArt(lift: Float, modifier: Modifier = Modifier) = ShapesArt(lift, lift, lift, -1, modifier)
 
-// ---- Paper cards ----------------------------------------------------------------------
-
-private val CardEdge = Color(0xFFE3E2E4)
-private val CardRule = Color(0xFFBFD3E6)
-private val CardMargin = Color(0xFFFB7081)
+// ---- Paper ------------------------------------------------------------------------------
 
 /**
- * Three sheets of paper fanned in their slot: ruled, squared and dotted. They
- * stand for the page templates.
- */
-@Composable
-internal fun PaperCardsArt(lift: Float, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val unit = 1.dp.toPx()
-        clipRect(left = -10f * unit, right = size.width + 10f * unit) {
-            translate(size.width / 2f, size.height / 2f) {
-                scale(unit, unit, pivot = Offset.Zero) {
-                    sheet(x = -23f, y = 25f - 9f * lift, turn = -11f, PaperTemplate.RULED)
-                    sheet(x = 23f, y = 25f - 9f * lift, turn = 11f, PaperTemplate.DOTS)
-                    sheet(x = 0f, y = 16f - 13f * lift, turn = 0f, PaperTemplate.GRID)
-                }
-            }
-        }
-    }
-}
-
-private const val SHEET_WIDTH = 40f
-private const val SHEET_HEIGHT = 54f
-
-/** One sheet, centred on ([x], [y]) and turned by [turn] degrees. */
-private fun DrawScope.sheet(x: Float, y: Float, turn: Float, template: PaperTemplate) {
-    translate(x, y) {
-        rotate(turn, pivot = Offset.Zero) {
-            translate(-SHEET_WIDTH / 2f, -SHEET_HEIGHT / 2f) {
-                val paper = Path().apply {
-                    addRoundRect(RoundRect(Rect(0f, 0f, SHEET_WIDTH, SHEET_HEIGHT), CornerRadius(3.5f)))
-                }
-                castShadow(paper, Shade.copy(alpha = 0.16f), deviation = 2.5f, dy = 1.5f)
-                drawPath(paper, Color.White)
-                drawPath(paper, CardEdge, style = Stroke(1f))
-                drawPattern(template, Rect(0f, 0f, SHEET_WIDTH, SHEET_HEIGHT), CardRule, CardMargin)
-            }
-        }
-    }
-}
-
-/**
- * The marks of a page template, small. Shared by the paper cards in the tray
- * and the template buttons in its menu. [bounds] is the sheet to fill.
+ * The marks of a page template, small, as the ruling tiles of the paper card
+ * show them. [bounds] is the sheet to fill.
  */
 internal fun DrawScope.drawPattern(template: PaperTemplate, bounds: Rect, rule: Color, margin: Color) {
     val inset = bounds.width * 0.14f
@@ -567,6 +564,108 @@ internal fun PictureArt(lift: Float, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/**
+ * A link card cut from its sheet: a pale preview with a chain mark on it and
+ * two lines of words beneath, leaning the other way from the print beside it.
+ * It stands for links: web addresses, with or without their preview, videos
+ * among them, and in time the pages a link leads to.
+ */
+@Composable
+internal fun LinkArt(lift: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val unit = 1.dp.toPx()
+        translate(28f * unit, size.height / 2f + (22f - 12f * lift) * unit) {
+            rotate(6f - 3f * lift, pivot = Offset.Zero) {
+                scale(unit, unit, pivot = Offset.Zero) { linkCard() }
+            }
+        }
+    }
+}
+
+private fun DrawScope.linkCard() {
+    val width = 52f
+    val height = 50f
+    translate(-width / 2f, -height / 2f) {
+        val card = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, width, height), CornerRadius(5f))) }
+        castShadow(card, Shade.copy(alpha = 0.18f), deviation = 2.5f, dy = 1.5f)
+        drawPath(card, Color.White)
+        drawPath(card, PrintEdge, style = Stroke(1f))
+        val preview = Rect(4f, 4f, width - 4f, 31f)
+        drawRoundRect(LinkPreview, topLeft = preview.topLeft, size = preview.size, cornerRadius = CornerRadius(3f))
+        // The chain mark: two rounded links, each through the other, laid along the diagonal.
+        rotate(-45f, pivot = preview.center) {
+            val cx = preview.center.x
+            val cy = preview.center.y
+            val ring = Stroke(width = 2.6f, cap = StrokeCap.Round)
+            drawRoundRect(LinkMark, Offset(cx - 11.5f, cy - 4.25f), Size(14f, 8.5f), CornerRadius(4.25f), style = ring)
+            drawRoundRect(LinkMark, Offset(cx - 2.5f, cy - 4.25f), Size(14f, 8.5f), CornerRadius(4.25f), style = ring)
+        }
+        drawRoundRect(LinkWords, topLeft = Offset(5f, 36f), size = Size(30f, 3.4f), cornerRadius = CornerRadius(1.7f))
+        drawRoundRect(LinkWordsQuiet, topLeft = Offset(5f, 42f), size = Size(20f, 3f), cornerRadius = CornerRadius(1.5f))
+    }
+}
+
+private val LinkPreview = Color(0xFFE4EFFA)
+private val LinkMark = Color(0xFF1E7FD0)
+// The words are tonal steps of the card's own blue, not ink: a sketch of a card, not its text.
+private val LinkWords = Color(0xFF9DB8D6)
+private val LinkWordsQuiet = Color(0xFFD0DDEA)
+
+/**
+ * A table card cut from its sheet: a grid of cells with its heading row
+ * shaded, leaning back the way the print does. It stands for adding a table.
+ */
+@Composable
+internal fun TableArt(lift: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val unit = 1.dp.toPx()
+        translate(37f * unit, size.height / 2f + (22f - 12f * lift) * unit) {
+            rotate(-5f + 2.5f * lift, pivot = Offset.Zero) {
+                scale(unit, unit, pivot = Offset.Zero) { tableCard() }
+            }
+        }
+    }
+}
+
+private fun DrawScope.tableCard() {
+    val width = 52f
+    val height = 48f
+    translate(-width / 2f, -height / 2f) {
+        val card = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, width, height), CornerRadius(5f))) }
+        castShadow(card, Shade.copy(alpha = 0.18f), deviation = 2.5f, dy = 1.5f)
+        drawPath(card, Color.White)
+        drawPath(card, PrintEdge, style = Stroke(1f))
+        val grid = Rect(5f, 5f, width - 5f, height - 5f)
+        val columns = 3
+        val rows = 4
+        val cellWidth = grid.width / columns
+        val cellHeight = grid.height / rows
+        // The heading row, shaded, its upper corners rounded to the grid's.
+        drawRoundRect(TableHead, topLeft = grid.topLeft, size = Size(grid.width, cellHeight), cornerRadius = CornerRadius(2f))
+        drawRect(TableHead, topLeft = Offset(grid.left, grid.top + 2f), size = Size(grid.width, cellHeight - 2f))
+        for (column in 1 until columns) {
+            val x = grid.left + cellWidth * column
+            drawLine(TableRule, Offset(x, grid.top), Offset(x, grid.bottom), 1f)
+        }
+        for (row in 1 until rows) {
+            val y = grid.top + cellHeight * row
+            drawLine(TableRule, Offset(grid.left, y), Offset(grid.right, y), 1f)
+        }
+        drawRoundRect(TableRule, topLeft = grid.topLeft, size = grid.size, cornerRadius = CornerRadius(2f), style = Stroke(1f))
+        // A word in each heading.
+        for (column in 0 until columns) {
+            val x = grid.left + cellWidth * column + 3f
+            drawRoundRect(TableWords, Offset(x, grid.top + cellHeight / 2f - 1.3f), Size(cellWidth - 7f, 2.6f), CornerRadius(1.3f))
+        }
+    }
+}
+
+private val TableHead = Color(0xFFDCE9F6)
+private val TableRule = Color(0xFFB4C9DD)
+
+/** The heading words: a deeper step of the heading's blue. */
+private val TableWords = Color(0xFF8DAED0)
 
 private fun DrawScope.print() {
     val width = 50f

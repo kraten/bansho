@@ -2,7 +2,11 @@ package app.bansho.ui.library
 
 import app.bansho.data.NotebookSummary
 import app.bansho.data.PdfImporter
+import app.bansho.data.linked.LinkedFolder
+import app.bansho.data.sync.CloudSync
+import app.bansho.sync.GoogleDrive
 import app.bansho.model.Folder
+import app.bansho.settings.Appearance
 import app.bansho.settings.LibraryPrefs
 import app.bansho.settings.LibrarySort
 
@@ -26,6 +30,16 @@ data class FolderNode(val folder: Folder, val depth: Int)
 
 data class LibraryUiState(
     val loading: Boolean = true,
+    /** Whether the app is light or dark, as chosen in the library's menu. */
+    val appearance: Appearance = Appearance.SYSTEM,
+    /** The folder the library is copied to, for Claude and other tools, and how it stands. */
+    val linked: LinkedFolder.Status = LinkedFolder.Status(),
+    /** Sync with the person's Google Drive, and how it stands. */
+    val cloud: CloudSync.Status = CloudSync.Status(),
+    /** True while the person is connecting an account. */
+    val connecting: Boolean = false,
+    /** Why the last attempt to connect did not, until the person tries again. */
+    val connectFailure: GoogleDrive.Failure? = null,
     val section: LibrarySection = LibrarySection.NOTEBOOKS,
     /** Folders from the top of the library down to the open one. Empty at the top. */
     val path: List<Folder> = emptyList(),

@@ -25,15 +25,26 @@ On Android the outline is generated and drawn by Jetpack Ink
 (`androidx.ink`). Its geometry core is open source C++, which is the planned
 route for iOS and web to match it exactly.
 
-## Local first, sync ready
+## Local first, then synced
 
-Everything is stored on the device in one SQLite database (Room). No feature
-needs a network. The schema is built for sync that does not exist yet:
+Everything is stored on the device in one SQLite database (Room), and the app
+works fully without a network. Three things go online, each only on the
+person's own action:
+
+- a web preview is fetched once when a link is added, and kept
+- a YouTube video is handed to the YouTube app (or the browser) when play is
+  pressed; the app does not stream it
+- once the person connects their Google Drive, the library syncs with it
+
+Nothing on a page needs the network to show. The schema is what makes sync
+work without conflicts:
 
 - every row is keyed by a UUID version 7, so two offline devices never mint
   the same key
-- every row carries a hybrid logical clock stamp; the larger stamp wins
-- deletions are tombstones until every device has seen them
+- every row carries a hybrid logical clock stamp and the device that made
+  that version; the larger stamp wins, and of two equal stamps the larger
+  device id
+- deletions are tombstones, kept for as long as other devices may need them
 - pages are ordered by keys that allow inserting between two neighbours
   without renumbering
 - imported files are stored once, under the SHA-256 of their contents
@@ -47,8 +58,11 @@ numbers per stroke, not its samples.
 ```
 android/
   core/model   document model, geometry, formats        (JVM, no Android)
-  core/data    Room database, blob store, PDF import     (Android library)
-  app          canvas, editor, library, export           (application)
+  core/data    Room database, blob store, PDF import,
+               linked folder, sync engine, Google Drive  (Android library)
+  app          canvas, editor, library, export,
+               Google sign-in, background sync           (application)
+  mcp          connector for Claude                      (JVM application)
 ```
 
 ### The canvas
@@ -79,11 +93,66 @@ on an application-wide scope, so leaving the notebook never drops a write.
 `AppContainer` builds the handful of long-lived objects. There is no
 dependency injection framework to learn, generate or audit.
 
+## The linked folder
+
+A user can link a folder (Android's document picker grants the app that one
+folder and nothing else). `FolderSync` then keeps a copy of the library there
+in the format of `docs/spec/folder-format.md`: the app writes the copy, a
+moment after each change, and anything else adds sets of changes to the
+folder's inbox, which the app applies while it is open, newest stamp winning,
+before removing them. No file has two writers, so the folder can pass through
+any sync tool. An open notebook takes in what arrives at once, waiting while
+the user is in the middle of a stroke, a selection or typing.
+
+The rows' stamps and tombstones are what make this merge work: the linked
+folder is sync through files, for tools on a computer. Rows that arrive from
+another device through sync are copied there too.
+
+`android/mcp` is the connector for Claude, a Model Context Protocol server
+that runs on a computer next to the synced folder. It shares `core/model`
+with the app, so it reads and writes exactly what the app does, draws pages
+for Claude to look at, and turns Claude's drawings into the same strokes and
+text boxes the app's own tools make.
+
+## Sync
+
+Sync is in `core/data/.../sync`, to the format of
+`docs/spec/sync-format.md`. The store is a flat set of files in the person's
+own Google Drive, in the app data folder only Bansho can see; Bansho runs no
+server. Each device writes only its own files: numbered sets of changes, a
+note about itself, and now and then a snapshot of the whole library, after
+which its older sets are removed. Pictures and PDFs are stored under their
+SHA-256, so any device may write them.
+
+- `SyncEngine` does one sync: it brings in every other device's new sets of
+  changes, row by row, the newest version winning, fetches and sends stored
+  files, sends the rows marked dirty here, and keeps the store compact. It
+  talks to a `RemoteStore`, an interface of five calls; `DriveStore` is
+  Google Drive's, a test keeps one in memory.
+- Two database triggers keep every writer honest: a row once synced stays
+  marked so, and a change made here always becomes this device's version.
+  Sending compares the stamp, so a row changed while it was on its way is
+  sent again.
+- `CloudSync` decides when: a few seconds after the library changes, every
+  minute while the app is on screen, on request, and from the background
+  through WorkManager. Pictures and PDFs wait for an unmetered connection
+  unless the person asks.
+- Settings that sync are stamped rows too (`settings`); `SettingsStore`
+  records what the person changes and takes in what other devices changed.
+- What arrives reaches an open notebook and the linked folder as it comes.
+
+The app signs in through Google Play services and asks for one scope, the
+app data folder (`docs/google-drive-setup.md`). `SyncEngineTest` runs several
+simulated devices against one store, editing the same rows at once and in
+random order, and checks they end up with the same library.
+
 ## Testing
 
 - `core/model`: unit tests for the stroke format (including the vectors in the
   spec), eraser and lasso geometry, ordering keys, the clock, layout.
-- `core/data`: the database and file store, run under Robolectric.
+- `core/data`: the database, the file store, the linked folder, sync between
+  simulated devices and the Drive transport against a stand-in for Drive,
+  run under Robolectric.
 - `app`: every screen is rendered and every control clicked, under Robolectric
   with real graphics. The same tests write a picture of each state.
 

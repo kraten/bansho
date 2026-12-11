@@ -49,11 +49,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.bansho.R
 import app.bansho.data.NotebookSummary
+import app.bansho.data.linked.LinkedFolder
+import app.bansho.data.sync.CloudSync
 import app.bansho.model.Folder
 import app.bansho.model.Paper
 import app.bansho.model.PaperTemplate
 import app.bansho.model.PaperTone
 import app.bansho.settings.LibraryPrefs
+import app.bansho.sync.GoogleDrive
 import app.bansho.ui.components.BanshoButton
 import app.bansho.ui.components.BanshoDialog
 import app.bansho.ui.components.BanshoField
@@ -91,6 +94,12 @@ internal sealed interface LibraryDialog {
     data class DeleteFolder(val folder: Folder) : LibraryDialog
 
     data object Licences : LibraryDialog
+
+    data object LinkedFolder : LibraryDialog
+
+    data object Sync : LibraryDialog
+
+    data object StopSync : LibraryDialog
 }
 
 @Composable
@@ -472,6 +481,151 @@ private fun FolderMark(tint: FolderTint, modifier: Modifier) {
 }
 
 /**
+ * The folder the library is copied to: what it is for, before one is chosen,
+ * and how it stands once it is.
+ */
+@Composable
+internal fun LinkedFolderDialog(
+    status: LinkedFolder.Status,
+    onChoose: () -> Unit,
+    onUnlink: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (!status.linked) {
+        BanshoDialog(
+            title = stringResource(R.string.linked_folder_title_new),
+            onDismiss = onDismiss,
+            actions = {
+                TextAction(stringResource(R.string.action_not_now), onDismiss)
+                BanshoButton(stringResource(R.string.linked_folder_choose), onChoose, weight = ButtonWeight.PRIMARY)
+            },
+        ) {
+            Text(stringResource(R.string.linked_folder_about), style = BanshoType.Body, color = Tone.Body)
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.linked_folder_hint), style = BanshoType.Note, color = Tone.Quiet)
+        }
+        return
+    }
+    BanshoDialog(
+        title = stringResource(R.string.linked_folder_title),
+        onDismiss = onDismiss,
+        actions = {
+            TextAction(stringResource(R.string.linked_folder_stop), onUnlink, color = Tone.Danger)
+            TextAction(stringResource(R.string.linked_folder_change), onChoose)
+            BanshoButton(stringResource(R.string.action_done), onDismiss, weight = ButtonWeight.PRIMARY)
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(BanshoIcons.FolderLink, contentDescription = null, tint = Tone.Ink, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(status.folderName.orEmpty(), style = BanshoType.Action, fontWeight = FontWeight.SemiBold, color = Tone.Ink)
+                val (line, colour) = when {
+                    status.problem == LinkedFolder.Problem.NO_ACCESS ->
+                        stringResource(R.string.linked_folder_no_access) to Tone.Danger
+                    status.problem == LinkedFolder.Problem.FAILED ->
+                        stringResource(R.string.linked_folder_failed) to Tone.Danger
+                    status.activity == LinkedFolder.Activity.COPYING ->
+                        stringResource(R.string.linked_folder_copying) to Tone.Quiet
+                    status.activity == LinkedFolder.Activity.BRINGING_IN ->
+                        stringResource(R.string.linked_folder_bringing_in) to Tone.Quiet
+                    else -> stringResource(R.string.linked_folder_up_to_date) to Tone.Quiet
+                }
+                Text(line, style = BanshoType.Note, color = colour)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.linked_folder_how), style = BanshoType.Body, color = Tone.Body)
+    }
+}
+
+/**
+ * Sync with the person's Google Drive: what it does, before an account is
+ * connected, and how it stands once one is.
+ */
+@Composable
+internal fun SyncDialog(
+    status: CloudSync.Status,
+    connecting: Boolean,
+    failure: GoogleDrive.Failure?,
+    onConnect: () -> Unit,
+    onSyncNow: () -> Unit,
+    onDisconnect: () -> Unit,
+    onDismiss: () -> Unit,
+    now: Long = System.currentTimeMillis(),
+) {
+    val account = status.account
+    if (account == null) {
+        BanshoDialog(
+            title = stringResource(R.string.sync_title_new),
+            onDismiss = onDismiss,
+            actions = {
+                TextAction(stringResource(R.string.action_not_now), onDismiss)
+                BanshoButton(
+                    stringResource(if (connecting) R.string.sync_connecting else R.string.sync_connect),
+                    onConnect,
+                    weight = ButtonWeight.PRIMARY,
+                    enabled = !connecting,
+                )
+            },
+        ) {
+            Text(stringResource(R.string.sync_about), style = BanshoType.Body, color = Tone.Body)
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.sync_hint), style = BanshoType.Note, color = Tone.Quiet)
+            if (failure != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(failureText(failure)), style = BanshoType.Note, color = Tone.Danger)
+            }
+        }
+        return
+    }
+    // Sync looks after itself: the dialog says who it syncs as and how it stands, and offers
+    // a way forward only when something is waiting on the person.
+    val problem = status.problem
+    BanshoDialog(
+        title = stringResource(R.string.sync_title),
+        onDismiss = onDismiss,
+        actions = {
+            TextAction(stringResource(R.string.sync_disconnect), onDisconnect, color = Tone.Danger)
+            when {
+                problem == CloudSync.Problem.SIGN_IN ->
+                    TextAction(stringResource(R.string.sync_sign_in), onConnect, enabled = !connecting)
+                problem == CloudSync.Problem.OFFLINE || problem == CloudSync.Problem.FAILED ->
+                    TextAction(stringResource(R.string.sync_try_again), onSyncNow, enabled = !status.syncing)
+                problem == null && status.waitingFiles > 0 ->
+                    TextAction(stringResource(R.string.sync_send_now), onSyncNow, enabled = !status.syncing)
+            }
+            BanshoButton(stringResource(R.string.action_done), onDismiss, weight = ButtonWeight.PRIMARY)
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val look = syncLook(status)
+            SyncGlyph(look, if (look == SyncLook.TROUBLE) Tone.Danger else Tone.Ink, size = 28.dp)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(
+                    account,
+                    style = BanshoType.Action,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Tone.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val (line, colour) = syncLine(status, now)
+                Text(line, style = BanshoType.Note, color = colour)
+            }
+        }
+    }
+}
+
+private fun failureText(failure: GoogleDrive.Failure): Int = when (failure) {
+    GoogleDrive.Failure.NO_PLAY_SERVICES -> R.string.sync_failure_no_play
+    GoogleDrive.Failure.NOT_REGISTERED -> R.string.sync_failure_not_registered
+    GoogleDrive.Failure.OFFLINE -> R.string.sync_failure_offline
+    GoogleDrive.Failure.CANCELLED, GoogleDrive.Failure.REFUSED -> R.string.sync_failure_refused
+}
+
+/**
  * The licences: the app's own, and the notices of the work by others that it
  * includes, read from the copy every APK carries in its assets.
  */
@@ -553,6 +707,7 @@ internal fun LibraryDialogHost(
     dialog: LibraryDialog?,
     state: LibraryUiState,
     on: LibraryCallbacks,
+    show: (LibraryDialog) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     when (dialog) {
@@ -641,6 +796,40 @@ internal fun LibraryDialogHost(
             onDismiss = onDismiss,
         )
         LibraryDialog.Licences -> LicencesDialog(onDismiss)
+        LibraryDialog.Sync -> SyncDialog(
+            status = state.cloud,
+            connecting = state.connecting,
+            failure = state.connectFailure,
+            onConnect = on.connectDrive,
+            onSyncNow = on.syncNow,
+            onDisconnect = { show(LibraryDialog.StopSync) },
+            onDismiss = {
+                onDismiss()
+                on.dismissConnectFailure()
+            },
+        )
+        LibraryDialog.StopSync -> ConfirmDialog(
+            title = stringResource(R.string.sync_stop_title),
+            body = stringResource(R.string.sync_stop_body),
+            confirm = stringResource(R.string.sync_disconnect),
+            onConfirm = {
+                onDismiss()
+                on.disconnectDrive()
+            },
+            onDismiss = { show(LibraryDialog.Sync) },
+        )
+        LibraryDialog.LinkedFolder -> LinkedFolderDialog(
+            status = state.linked,
+            onChoose = {
+                onDismiss()
+                on.chooseLinkedFolder()
+            },
+            onUnlink = {
+                onDismiss()
+                on.unlinkFolder()
+            },
+            onDismiss = onDismiss,
+        )
         is LibraryDialog.DeleteFolder -> ConfirmDialog(
             title = stringResource(R.string.dialog_delete_folder_title),
             body = stringResource(R.string.dialog_delete_folder_body),

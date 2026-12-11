@@ -20,28 +20,89 @@ What is built on Android:
 - Notebooks with ruled, grid, dotted, Cornell or blank paper, in four paper colours
 - A fountain pen that responds to pressure, a ballpoint, and a highlighter that sits behind your ink
 - Stroke eraser and precise eraser
-- Lasso select: move, resize, recolour, duplicate, delete
-- Lines, arrows, rectangles, ellipses, triangles
+- Lasso select: move, resize, rotate, recolour, arrange (bring to front, send to back), duplicate, delete
+- Rectangles, diamonds, ellipses, triangles, lines and arrows that look like
+  a whiteboard's: hand-drawn or ruled, with backgrounds, dashed or dotted
+  lines, round edges and opacity. Arrows stretch and bend and keep their heads
+  the same size
 - Unlimited undo and redo within a session
 - Import a PDF and write on it
 - Pages panel: add, duplicate, reorder, delete, change paper
 - Folders, favourites, search, and a trash that empties itself after 30 days
 - Share a notebook as a PDF
+- Typed text and pictures on the page, stickers, and a dark theme
+- A linked folder that keeps an open copy of your library, so Claude can read
+  your notes, answer questions about them and draw in them: see
+  [docs/connecting-claude.md](docs/connecting-claude.md)
+- Sync between your devices through your own Google Drive, free and without
+  conflicts: notebooks, pictures, PDFs, pens and notebook settings. See
+  [docs/spec/sync-format.md](docs/spec/sync-format.md)
 - Palm rejection, S Pen button as eraser, pen hover preview, two-finger tap to undo
 
-What does not exist yet: sync, accounts, text boxes, images, audio. See the
+What does not exist yet: the iPad and web apps, audio. See the
 [roadmap](docs/roadmap.md).
 
 ## Privacy
 
-The Android app asks for no system permissions: not the network, not storage,
-not the camera, not the microphone. It cannot send anything anywhere, because
-it never asks for the right to. Your notes stay in the app's private storage on
-your device. When sync arrives it will be opt-in.
+Your notes stay in the app's private storage on your device. The Android app
+needs no account, and goes online only for things you start:
 
-(The packaged app lists one permission, `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
-AndroidX adds it to every app. It is the app's own and only keeps its internal
-messages private.)
+- When you add a web address with a preview, Bansho fetches that page once to
+  read its title, description and picture, and keeps them with the note. A
+  link added without a preview is never fetched. That request carries nothing
+  about you or your notes: no account, no cookies, nothing from the notebook
+  but the address you added.
+- When you press play on a YouTube video in a note, Bansho hands it to the
+  YouTube app, or to your browser where the app is not installed; it does not
+  play it itself.
+- **Sync, only if you turn it on.** Connecting Google Drive (library menu,
+  Sync) signs in through Google Play services and asks for one thing: a
+  hidden folder in your own Drive that only Bansho can see. Your notebooks,
+  pages, ink, pictures, PDFs, and the pens and notebook settings you chose
+  are kept there, so your other devices can read them. They are not
+  encrypted by Bansho: they are as private as your Google Drive. Nothing goes
+  to anyone else, and Bansho has no server. Disconnecting stops syncing and
+  gives back Bansho's access; what is in Drive stays there until you delete
+  it (Google Drive settings, Manage apps).
+- **Writing to type, only if you turn it on.** On the text tool's card,
+  Write to type lets you write beside a box of words with the pen and have
+  your writing typed into it. The first time you write beside a box, Bansho
+  asks once whether to turn it on. It is read on your tablet by Google's ML Kit,
+  which Bansho starts only after you turn this on and accept a notice. Turning
+  it on fetches ML Kit's handwriting reader for your language once, about
+  20 MB. While it is on, ML Kit sends Google usage diagnostics: the device
+  model, the app's version, an identifier for this install, the language and
+  timings. Your writing is not sent. It is set on each device and does not
+  sync; turning it off stops ML Kit.
+- **Removing a picture's background, only if you ask.** A picture selected
+  on its own has Remove background. Google's subject finder, part of ML Kit
+  run through Google Play services, finds what the picture is of on your
+  tablet, and the rest is made clear. The first time, Bansho tells you what
+  it uses and asks; Play services then fetches the finder once. While it
+  runs, ML Kit sends Google usage diagnostics like those above. Your picture
+  is not sent. The original is kept, so Undo brings it back.
+
+Nothing else goes online: not storage, not the camera, not the microphone
+are asked for, and Bansho has no analytics of its own (the diagnostics above
+are ML Kit's, and only while writing to type is on or a background is being
+removed).
+
+The other way out is one you open yourself: a linked folder. Bansho then
+keeps a copy of your notebooks in a folder you picked, which Android lets it
+write to and nothing more. What happens to that folder next (a sync app,
+Claude) is up to you.
+
+The packaged app lists these permissions, all granted without asking:
+
+- `INTERNET`, for the three things above
+- `ACCESS_NETWORK_STATE`, to tell Wi-Fi from mobile data, so pictures and
+  PDFs wait for Wi-Fi
+- `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` and `FOREGROUND_SERVICE`, which
+  Android's background scheduler (WorkManager) needs to finish a sync after
+  the app is closed and to keep it scheduled after a restart; they are used
+  only while an account is connected
+- `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which AndroidX adds to every
+  app. It is the app's own and only keeps its internal messages private
 
 ## Building
 
@@ -74,7 +135,8 @@ when you add `-Proborazzi.test.record=true`.
 | `android/core/model` | The document model in pure Kotlin: stroke format, eraser and lasso geometry, page layout, ordering keys. No Android. |
 | `android/core/data` | Room database, content-addressed file store, PDF import. |
 | `android/app` | The ink canvas, the editor and library screens, export. |
-| `docs/spec` | The stroke format every platform must read and write identically. |
+| `android/mcp` | The connector for Claude: reads and adds to the notebooks in a linked folder. Runs on a computer. |
+| `docs/spec` | The formats every platform must read and write identically: strokes, stickers, text, pictures, the linked folder. |
 
 More in [docs/architecture.md](docs/architecture.md).
 

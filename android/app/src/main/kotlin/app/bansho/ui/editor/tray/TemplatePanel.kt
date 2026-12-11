@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -91,6 +92,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import app.bansho.R
 import app.bansho.editor.Defaults
+import app.bansho.model.LineType
 import app.bansho.model.Paper
 import app.bansho.model.PaperTemplate
 import app.bansho.model.PaperTone
@@ -124,9 +126,9 @@ private val CardShadowRoom = 22.dp
 
 private val TileShape = RoundedCornerShape(14.dp)
 
-private val CardTitle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-private val CardLabel = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-private val CardNote = TextStyle(fontSize = 13.sp, lineHeight = 17.sp)
+internal val CardTitle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+internal val CardLabel = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+internal val CardNote = TextStyle(fontSize = 13.sp, lineHeight = 17.sp)
 private val TileName = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
 
 /** The colour the arrows are drawn in as they come: a quiet grey. */
@@ -146,13 +148,14 @@ private val ArrowColours = listOf(
 )
 
 /**
- * What the sticker card remembers between openings: the group and the pack
- * last looked at, and the colour arrows are drawn in. Arrows start out black,
- * the colour of the pen: the pale grey they were drawn in is hard to see on
- * a white page, and is still there to choose.
+ * What the sticker and arrow cards remember between openings: the pack last
+ * looked at, and the colour arrows are drawn in. Arrows start out in the
+ * ballpoint's deep blue, by the owner's choice: quieter than red, clearer
+ * than black beside writing. The pale grey they were drawn in is hard to see
+ * on a white page, and is still there to choose.
  */
 @Stable
-internal class StickerPanelState(group: String = "", pack: String = "", arrowTint: Int = Defaults.INK_BLACK) {
+internal class StickerPanelState(group: String = "", pack: String = "", arrowTint: Int = Defaults.INK_BLUE) {
     var group by mutableStateOf(group)
     var pack by mutableStateOf(pack)
     var arrowTint by mutableIntStateOf(arrowTint)
@@ -170,22 +173,44 @@ internal class StickerPanelState(group: String = "", pack: String = "", arrowTin
 }
 
 /**
- * The white card both pickers are made of, standing over the tool that opened
- * it. It shuts when something outside it is touched.
+ * The white card the pickers are made of, standing over the tool that opened
+ * it, or hanging under it when it was opened from the bar at the top. It
+ * shuts when something outside it is touched.
  *
  * @param height the card's height, or null to let it be as tall as what it holds.
+ * @param hanging whether the card hangs under what opened it, instead of standing over it.
  */
 @Composable
-private fun PickerCard(
+internal fun PickerCard(
     width: Dp,
     height: Dp?,
     onDismiss: () -> Unit,
+    hanging: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // A card opened from the tray is drawn at the app's own size, not the tray's larger one.
+    val density = LocalTrayOuterDensity.current ?: LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides density) { PickerCardBody(width, height, onDismiss, hanging, content) }
+}
+
+@Composable
+private fun PickerCardBody(
+    width: Dp,
+    height: Dp?,
+    onDismiss: () -> Unit,
+    hanging: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
-    val position = remember(density) {
-        with(density) { AboveToolAnchor(gap = 20.dp.roundToPx(), room = CardShadowRoom.roundToPx()) }
+    val position = remember(density, hanging) {
+        with(density) {
+            if (hanging) {
+                BelowAnchor(gap = 10.dp.roundToPx(), room = CardShadowRoom.roundToPx())
+            } else {
+                AboveToolAnchor(gap = 20.dp.roundToPx(), room = CardShadowRoom.roundToPx())
+            }
+        }
     }
     val fitted = with(density) { min(width, window.width.toDp() - CardShadowRoom * 2) }
     val rise = rememberCardRise()
@@ -199,7 +224,7 @@ private fun PickerCard(
                 Modifier
                     .width(fitted)
                     .then(if (height != null) Modifier.height(height) else Modifier)
-                    .risingCard(rise)
+                    .risingCard(rise, hanging)
                     .floatShadow(28.dp, drop = 8.dp, blur = 18.dp)
                     .background(Tone.Surface, Corners.Sheet)
                     .border(1.dp, Tone.Line, Corners.Sheet)
@@ -213,7 +238,7 @@ private fun PickerCard(
 
 /** A small round button at one end of a card's head. */
 @Composable
-private fun HeadButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun HeadButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier
             .size(32.dp)
@@ -228,13 +253,14 @@ private fun HeadButton(icon: ImageVector, label: String, modifier: Modifier = Mo
 }
 
 /**
- * The card of the stickers tool. Its head holds the choice between stickers
- * and arrows, with a way to search on one side and the way out on the other.
- * Under it comes what belongs to the group on show: the sticker packs, each a
- * tile with one of its stickers, or the colour arrows are drawn in. Then the
- * stickers themselves, large, with nothing round them. Touching one puts it
- * on the page and shuts the card.
+ * The card of the sticker, or of the arrow: each has its own. Its head holds
+ * its name, with a way to search the stickers on one side and the way out on
+ * the other. Under it comes what belongs to the group: the sticker packs, each
+ * a tile with one of its stickers, or the colour arrows are drawn in and the
+ * lines to draw. Then the stickers themselves, large, with nothing round
+ * them. Touching one puts it on the page and shuts the card.
  *
+ * @param group [StickerPanelState.STICKERS] or [StickerPanelState.ARROWS]: which card this is.
  * @param onSticker called with the sticker chosen and the colour to draw it
  *   in: zero for a picture, or for an arrow left as drawn.
  */
@@ -242,8 +268,11 @@ private fun HeadButton(icon: ImageVector, label: String, modifier: Modifier = Mo
 internal fun StickerPanel(
     stickers: StickerSource,
     state: StickerPanelState,
+    group: String,
     onSticker: (String, Int) -> Unit,
     onDismiss: () -> Unit,
+    arrowType: LineType? = null,
+    onLine: (LineType) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
@@ -253,7 +282,7 @@ internal fun StickerPanel(
     val packs = stickers.packs
     val pictures = remember(packs) { packs.filter { !it.tintable } }
     val arrows = remember(packs) { packs.filter { it.tintable } }
-    val onArrows = state.group == StickerPanelState.ARROWS && arrows.isNotEmpty()
+    val onArrows = group == StickerPanelState.ARROWS && arrows.isNotEmpty()
     val pack = pictures.firstOrNull { it.id == state.pack } ?: pictures.firstOrNull()
     var searching by remember { mutableStateOf(false) }
     val query = rememberTextFieldState()
@@ -288,19 +317,19 @@ internal fun StickerPanel(
                     }
                 }
             } else {
-                HeadButton(
-                    BanshoIcons.Search,
-                    stringResource(R.string.templates_search),
-                    Modifier.align(Alignment.CenterStart),
-                ) { searching = true }
-                ChoiceRow(
-                    options = listOf(
-                        stringResource(R.string.templates_stickers),
-                        stringResource(R.string.templates_arrows),
-                    ),
-                    selected = if (onArrows) 1 else 0,
-                    onSelect = { state.group = if (it == 1) StickerPanelState.ARROWS else StickerPanelState.STICKERS },
-                    modifier = Modifier.align(Alignment.Center).width(224.dp),
+                // Search looks through the stickers; the arrows are few enough to see at once.
+                if (!onArrows) {
+                    HeadButton(
+                        BanshoIcons.Search,
+                        stringResource(R.string.templates_search),
+                        Modifier.align(Alignment.CenterStart),
+                    ) { searching = true }
+                }
+                Text(
+                    stringResource(if (onArrows) R.string.templates_arrows else R.string.templates_stickers),
+                    style = CardTitle,
+                    color = Tone.Ink,
+                    modifier = Modifier.align(Alignment.Center),
                 )
                 HeadButton(
                     BanshoIcons.Close,
@@ -401,6 +430,22 @@ internal fun StickerPanel(
                     }
                 }
                 onArrows -> {
+                    // Lines first: arrows to draw, which stretch and bend and keep their heads the same size.
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "lines") {
+                        Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.templates_lines), style = CardLabel, color = Tone.Ink)
+                            Tiles(
+                                options = LineType.entries,
+                                picked = arrowType,
+                                label = { it?.label().orEmpty() },
+                                glyph = { type, color -> if (type != null) arrowTypeGlyph(type, color) },
+                                tileWidth = 64.dp,
+                            ) { type -> if (type != null) onLine(type) }
+                        }
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "arrow stickers") {
+                        Text(stringResource(R.string.templates_arrow_stickers), style = CardLabel, color = Tone.Ink)
+                    }
                     val tint = state.arrowTint
                     for (owner in arrows) {
                         itemsIndexed(owner.stickers, key = { _, it -> it.key }) { index, sticker ->
@@ -573,26 +618,31 @@ internal fun rememberCardRise(): Animatable<Float, AnimationVector1D> {
 
 /**
  * Stands a card part of the way into place: a little low and a little small,
- * as if grown out of the tool under it. Only where it stands changes. It is
- * never faded, so it can be read from its first frame.
+ * as if grown out of the tool under it, or, for a card [hanging] from the bar
+ * at the top, a little high, as if let down from it. Only where it stands
+ * changes. It is never faded, so it can be read from its first frame.
  */
-internal fun Modifier.risingCard(rise: Animatable<Float, AnimationVector1D>): Modifier = graphicsLayer {
+internal fun Modifier.risingCard(
+    rise: Animatable<Float, AnimationVector1D>,
+    hanging: Boolean = false,
+): Modifier = graphicsLayer {
     val left = 1f - rise.value
-    translationY = left * 18.dp.toPx()
+    translationY = left * 18.dp.toPx() * (if (hanging) -1f else 1f)
     val scale = 1f - left * 0.05f
     scaleX = scale
     scaleY = scale
-    transformOrigin = TransformOrigin(0.5f, 1f)
+    transformOrigin = TransformOrigin(0.5f, if (hanging) 0f else 1f)
 }
 
 /**
- * The card of the paper cards: the colour of the page in view, then its
- * ruling, each a tile to choose. It is only as tall as what it holds, and
- * stays open while papers are tried, so one can be laid over another.
+ * The paper card: the colour of the page in view, then its ruling, each a
+ * tile to choose. It hangs from the paper button in the bar at the top. It is
+ * only as tall as what it holds, and stays open while papers are tried, so
+ * one can be laid over another.
  */
 @Composable
 internal fun PaperPanel(paper: Paper, onPaper: (Paper) -> Unit, onDismiss: () -> Unit) {
-    PickerCard(PaperCardWidth, height = null, onDismiss = onDismiss) {
+    PickerCard(PaperCardWidth, height = null, onDismiss = onDismiss, hanging = true) {
         Box(Modifier.fillMaxWidth().height(44.dp)) {
             Text(
                 stringResource(R.string.tray_paper),
@@ -684,6 +734,22 @@ private fun RulingTile(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** Hangs a card under the button that opened it, centred on the button as far as the screen allows. */
+private class BelowAnchor(private val gap: Int, private val room: Int) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val card = popupContentSize.width - room * 2
+        val middle = anchorBounds.left + anchorBounds.width / 2
+        val edge = room / 2
+        val left = (middle - card / 2).coerceIn(edge, max(edge, windowSize.width - card - edge))
+        return IntOffset(left - room, anchorBounds.bottom + gap - room)
     }
 }
 

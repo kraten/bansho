@@ -110,6 +110,17 @@ interface ElementDao {
     @Query("UPDATE elements SET deleted = 1, dirty = 1, stamp = :stamp WHERE id IN (:ids)")
     suspend fun markDeleted(ids: List<String>, stamp: Long)
 
+    /**
+     * Deletes everything on a notebook's pages, for a notebook deleted for good.
+     * What it was is dropped too: nothing can bring it back, and a synced
+     * deletion needs only the row's id.
+     */
+    @Query(
+        "UPDATE elements SET deleted = 1, dirty = 1, stamp = :stamp, payload = X'' " +
+            "WHERE deleted = 0 AND page_id IN (SELECT id FROM pages WHERE notebook_id = :notebookId)",
+    )
+    suspend fun markNotebookDeleted(notebookId: String, stamp: Long)
+
     @Query("SELECT COUNT(*) FROM elements WHERE page_id = :pageId AND deleted = 0")
     suspend fun count(pageId: String): Int
 
@@ -122,6 +133,10 @@ interface ElementDao {
     /** What every picture on a page stores: each names the file its pixels are in. */
     @Query("SELECT payload FROM elements WHERE kind = 4 AND deleted = 0")
     suspend fun picturePayloads(): List<ByteArray>
+
+    /** What every web card stores: each may name the file its preview's picture is in. */
+    @Query("SELECT payload FROM elements WHERE kind = 6 AND deleted = 0")
+    suspend fun webPayloads(): List<ByteArray>
 
     /** Elements whose page row is gone: left behind by a purge of that page. */
     @Query("DELETE FROM elements WHERE synced = 0 AND page_id NOT IN (SELECT id FROM pages)")

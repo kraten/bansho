@@ -17,6 +17,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import app.bansho.data.linked.LinkedFolder
+import app.bansho.data.sync.CloudSync
+import app.bansho.data.sync.Progress
+import app.bansho.data.sync.drive.DriveSpace
+import app.bansho.sync.GoogleDrive
 import app.bansho.model.Folder
 import app.bansho.model.Paper
 import app.bansho.model.PaperTemplate
@@ -77,11 +82,18 @@ class LibraryScreenTest {
         deleteFolder = { log += "deleteFolder:$it" },
         moveFolder = { id, parent -> log += "moveFolder:$id:$parent" },
         setFolderColour = { id, colour -> log += "folderColour:$id:$colour" },
+        setAppearance = { log += "appearance:$it" },
+        chooseLinkedFolder = { log += "chooseLinkedFolder" },
+        unlinkFolder = { log += "unlinkFolder" },
+        connectDrive = { log += "connectDrive" },
+        syncNow = { log += "syncNow" },
+        disconnectDrive = { log += "disconnectDrive" },
+        dismissConnectFailure = { log += "dismissConnectFailure" },
         dismissImportFailure = { log += "dismissImport" },
     )
 
-    private fun show(state: LibraryUiState) {
-        compose.setContent { BanshoTheme { LibraryScreen(state, Fixtures.covers, callbacks()) } }
+    private fun show(state: LibraryUiState, dark: Boolean = false) {
+        compose.setContent { BanshoTheme(dark = dark) { LibraryScreen(state, Fixtures.covers, callbacks()) } }
     }
 
     private fun capture(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
@@ -148,6 +160,15 @@ class LibraryScreenTest {
     fun phone() {
         show(Fixtures.populated)
         capture("library-phone")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun onAPhoneTheGreetingKeepsClearOfTheButtonsBesideIt() {
+        val status = CloudSync.Status(account = "student@gmail.com", problem = CloudSync.Problem.OFFLINE)
+        show(Fixtures.populated.copy(cloud = status))
+        compose.onNodeWithText("Offline").assertIsDisplayed()
+        capture("library-phone-sync")
     }
 
     @Test
@@ -414,15 +435,178 @@ class LibraryScreenTest {
         show(Fixtures.populated)
         compose.onNodeWithContentDescription("Library options").performClick()
         compose.onNodeWithText("Open-source licences").performClick()
-        // The notices come from the copy built into the app, word for word.
+        // The notices come from the copy built into the app, word for word: the fonts first,
+        // the drawings adapted from other projects at the end, out of sight until scrolled to.
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("Copyright (c) 2022-present TOEVERYTHING", substring = true)
-                .fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Fonts for typed words").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Bansho is licensed under the GNU AGPL v3.0", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Tool tray design and artwork, from AFFiNE").assertDoesNotExist()
         captureScreen("library-licences")
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Open-source licences").assertDoesNotExist()
+    }
+
+    @Test
+    fun theLibraryByNight() {
+        show(Fixtures.populated, dark = true)
+        compose.onNodeWithText("Organic Chemistry").assertIsDisplayed()
+        capture("library-dark")
+        compose.onNodeWithContentDescription("Options for folder Semester 2").performClick()
+        captureScreen("library-dark-folder-menu")
+    }
+
+    @Test
+    fun theLinkedFolderIsExplainedBeforeOneIsChosen() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Linked folder").performClick()
+        compose.onNodeWithText("Link a folder").assertIsDisplayed()
+        captureScreen("library-linked-folder-new")
+        compose.onNodeWithText("Choose folder").performClick()
+        assertThat(log).containsExactly("chooseLinkedFolder")
+    }
+
+    @Test
+    fun aLinkedFolderShowsHowItStands() {
+        show(Fixtures.populated.copy(linked = LinkedFolder.Status(folderName = "Bansho", lastSync = 1L)))
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Linked folder").performClick()
+        compose.onNodeWithText("Up to date").assertIsDisplayed()
+        captureScreen("library-linked-folder")
+        compose.onNodeWithText("Stop linking").performClick()
+        assertThat(log).containsExactly("unlinkFolder")
+    }
+
+    @Test
+    fun aFolderThatCannotBeReachedSaysSo() {
+        show(
+            Fixtures.populated.copy(linked = LinkedFolder.Status(folderName = "Bansho", problem = LinkedFolder.Problem.NO_ACCESS)),
+            dark = true,
+        )
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Linked folder").performClick()
+        compose.onNodeWithText("Bansho can no longer write here. Choose the folder again.").assertIsDisplayed()
+        captureScreen("library-linked-folder-problem-dark")
+        compose.onNodeWithText("Change folder").performClick()
+        assertThat(log).containsExactly("chooseLinkedFolder")
+    }
+
+    @Test
+    fun syncIsExplainedBeforeAnAccountIsConnected() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Sync").performClick()
+        compose.onNodeWithText("Sync with Google Drive").assertIsDisplayed()
+        captureScreen("library-sync-new")
+        compose.onNodeWithText("Connect Google Drive").performClick()
+        assertThat(log).containsExactly("connectDrive")
+    }
+
+    @Test
+    fun aConnectionGoogleTurnedDownSaysWhy() {
+        show(Fixtures.populated.copy(connectFailure = GoogleDrive.Failure.NOT_REGISTERED))
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Sync").performClick()
+        compose.onNodeWithText("Google does not know this copy of Bansho yet, so it cannot connect.").assertIsDisplayed()
+        captureScreen("library-sync-refused")
+    }
+
+    @Test
+    fun aConnectedAccountShowsHowSyncStandsAtTheTop() {
+        val status = CloudSync.Status(
+            account = "student@gmail.com",
+            lastSync = System.currentTimeMillis() - 5 * 60_000L,
+            space = DriveSpace(used = 3_400_000_000L, limit = 16_106_127_360L),
+        )
+        show(Fixtures.populated.copy(cloud = status))
+        captureScreen("library-sync-mark")
+        compose.onNodeWithContentDescription("Sync: Synced 5 minutes ago").performClick()
+        compose.onNodeWithText("student@gmail.com").assertIsDisplayed()
+        compose.onNodeWithText("Synced 5 minutes ago").assertIsDisplayed()
+        // Nothing waits on the person, so there is nothing to do but close it or stop syncing.
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+        compose.onNodeWithText("Send now").assertDoesNotExist()
+        captureScreen("library-sync")
+        compose.onNodeWithText("Disconnect").performClick()
+        compose.onNodeWithText("Stop syncing?").assertIsDisplayed()
+        captureScreen("library-sync-stop")
+        compose.onNodeWithText("Disconnect").performClick()
+        assertThat(log).containsExactly("disconnectDrive")
+    }
+
+    @Test
+    fun picturesWaitingForWifiCanBeSentNow() {
+        val status = CloudSync.Status(
+            account = "student@gmail.com",
+            lastSync = System.currentTimeMillis() - 5 * 60_000L,
+            waitingFiles = 2,
+        )
+        show(Fixtures.populated.copy(cloud = status))
+        compose.onNodeWithContentDescription("Sync: 2 pictures and PDFs wait for Wi-Fi").performClick()
+        compose.onNodeWithText("Send now").performClick()
+        assertThat(log).containsExactly("syncNow")
+    }
+
+    @Test
+    fun aSyncUnderWaySaysSo() {
+        val status = CloudSync.Status(
+            account = "student@gmail.com",
+            syncing = true,
+            progress = Progress(Progress.Phase.SENDING, done = 120, total = 840),
+        )
+        show(Fixtures.populated.copy(cloud = status), dark = true)
+        captureScreen("library-sync-mark-syncing-dark")
+        compose.onNodeWithContentDescription("Sync: Syncing…").performClick()
+        compose.onNodeWithText("Syncing…").assertIsDisplayed()
+        captureScreen("library-sync-sending-dark")
+    }
+
+    @Test
+    fun beingOfflineShowsAtTheTopAndCanBeRetried() {
+        val status = CloudSync.Status(
+            account = "student@gmail.com",
+            lastSync = System.currentTimeMillis() - 60 * 60_000L,
+            problem = CloudSync.Problem.OFFLINE,
+        )
+        show(Fixtures.populated.copy(cloud = status))
+        compose.onNodeWithText("Offline").assertIsDisplayed()
+        captureScreen("library-sync-mark-offline")
+        compose.onNodeWithText("Offline").performClick()
+        compose.onNodeWithText("Offline. Syncs when you are back online").assertIsDisplayed()
+        compose.onNodeWithText("Try again").performClick()
+        assertThat(log).containsExactly("syncNow")
+    }
+
+    @Test
+    fun searchingPutsTheSyncMarkAway() {
+        val status = CloudSync.Status(account = "student@gmail.com", lastSync = System.currentTimeMillis())
+        show(Fixtures.populated.copy(cloud = status))
+        compose.onNodeWithContentDescription("Sync: Synced just now").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNodeWithContentDescription("Sync: Synced just now").assertDoesNotExist()
+    }
+
+    @Test
+    fun aSyncThatNeedsSigningInAgainOffersIt() {
+        val status = CloudSync.Status(account = "student@gmail.com", problem = CloudSync.Problem.SIGN_IN)
+        show(Fixtures.populated.copy(cloud = status), dark = true)
+        captureScreen("library-sync-mark-sign-in-dark")
+        compose.onNodeWithText("Sign in").performClick()
+        compose.onNodeWithText("Sign in again to keep syncing").assertIsDisplayed()
+        captureScreen("library-sync-sign-in-dark")
+        compose.onNodeWithText("Sign in again").performClick()
+        assertThat(log).containsExactly("connectDrive")
+    }
+
+    @Test
+    fun theAppearanceIsChosenFromTheLibraryMenu() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Library options").performClick()
+        compose.onNodeWithText("Match the system").assertIsSelected()
+        captureScreen("library-appearance-menu")
+        compose.onNodeWithText("Dark").performClick()
+        assertThat(log).containsExactly("appearance:DARK")
     }
 
     @Test

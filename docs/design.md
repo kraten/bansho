@@ -8,8 +8,10 @@ packs, which come from an MIT-licensed open-source project and are credited in
 
 ## Colour
 
-All interface colours live in `Tone` (`ui/theme/Theme.kt`). There is no second
-palette.
+All interface colours live in `Tone` (`ui/theme/Theme.kt`), which reads from
+the palette in force: `LightTones` or `DarkTones`. `BanshoTheme` puts one in
+force before anything reads a colour, so every screen follows a change without
+knowing about it. The library's menu offers Match the system, Light and Dark.
 
 - **Surface.** White: the library, cards, bars, sheets, menus.
 - **Canvas.** One quiet grey behind the pages in the editor.
@@ -23,6 +25,14 @@ palette.
 
 Colours on pens, papers, notebook marks and folders are the user's content,
 not the interface.
+
+**The dark palette** is the same paper by lamplight: a warm charcoal rather
+than the usual blue slate, warm off-white ink, and the blue lifted until it
+reads on the dark (with dark text on it). Pages keep their own paper, so a white
+page stays white; only the wall behind it, the bars and the tray go dark. The
+tray has its own dark set, and a pen holding dark ink gets a faint light edge
+on it so it does not sink in. The colours at the head of the library are lifted
+and softened by night. The window and the splash take the dark surface when the system is dark.
 
 ## Shape
 
@@ -53,8 +63,8 @@ No letters, by the owner's wish: the icon is an object. A page of notes,
 tilted as a page on a desk is, with a second sheet beneath it; three lines of
 writing sitting on its rules, the middle one under a swipe of highlighter; and
 the pencil from the tray finishing the last line, its end running out of the
-frame. The ground is the library's cobalt, lit from the upper left, with its
-dotted paper fading across it. The themed icon is the page in outline with its
+frame. The ground is cobalt, lit from the upper left, with dotted
+paper fading across it. The themed icon is the page in outline with its
 writing and the pencil. `tools/make_icon.py` writes all three layers;
 `LauncherIconTest` shows them under launcher masks, on light and dark
 wallpapers, and themed.
@@ -72,13 +82,20 @@ its plain theme.
 
 ## The library
 
-A page of cards under a head of light.
+A page of cards under a wash of their own colours.
 
-- **The light.** Blue falls from the upper edge of the screen across a sheet
-  of dotted paper, behind the clock and the greeting, and is gone before the
-  first card. The dots are white where the light is strong and pale where the
-  paper is bare. It is the one place the interface carries colour of its own.
-  It belongs to the page: it slides away with the shelf, at half its pace.
+- **The wash.** The head of the library is washed in the colours of what is
+  on the shelf: the covers of the first notebooks and the first folders, taken
+  in turn, at most four, each a soft field hung from above the top edge. They
+  are laid round the colour wheel so each meets a neighbouring hue and none
+  muddies another, and a fine grain keeps the falloff from banding. It is gone
+  before the first card, so no two libraries look alike and the wash changes
+  as the shelf does; an empty shelf has moss and slate blue. By night the
+  colours are lifted toward the ink and laid thinner, so they glow rather than
+  muddy the dark. The fields drift: each sways across and bobs on a beat of its
+  own over a 32 second loop, slow enough to be felt more than watched, and
+  holds still when the system's animations are off. It belongs to the page: it
+  slides away with the shelf, at half its pace.
 - **The greeting.** The time of day in the display face, with one line under
   it: a word of welcome at the top of the library, a fact anywhere else (how
   many notebooks a folder holds, what a search found, how long the trash
@@ -148,7 +165,39 @@ thumbnails over the editor.
   already under the tap; the box is a real text field laid over the page at the
   page's scale, framed in dashes, and the tray steps aside for the keyboard. A
   tap anywhere else ends the typing. Words are moved, sized and recoloured with
-  the lasso, like ink. Their card sets the letter size in points and the colour.
+  the lasso, like ink. A new box starts as narrow as a letter and grows with
+  the words typed, to the page's margin, where they wrap; dragging the handle
+  in the middle of either side of a selected box sets its width, and its words
+  wrap to it from then on. Selected, a box's bar adds its font, letter size,
+  bold, italic, underline, strike-through and alignment, for the whole box.
+  Their card sets the font, the letter size in points and
+  the colour. **Fonts**, by the owner's wish: thirty-two open fonts are
+  carried in the app, grouped as Notewise groups its fonts (sans serif, serif,
+  monospace, handwriting, display), so they work offline and in a PDF. Each
+  is listed in its own face after a sample of its letters; the menu above the
+  tray, the text card and a selected box's Font all open the same list.
+- **Write to type**, by the owner's wish: with a box open, the pen writing
+  anywhere beside it is shown faintly in blue and, a moment after it lifts,
+  read and typed into the box at the cursor, a space put between words; a
+  quick tap beside the box still ends the typing. It is read on the tablet by
+  Google's ML Kit, the owner's choice over the keyboard's own handwriting. It
+  is off until turned on on the text card, which first shows, in the card,
+  what it fetches (the reader for the device's language, about 20 MB) and
+  what ML Kit sends Google (usage diagnostics, not the writing); only an
+  agreement turns it on. By the owner's wish it is also offered once, the
+  first time the pen writes beside an open box: the same notice, as a dialog,
+  and asked only that once per device, whatever the answer. It is set per device and never syncs, and until it
+  is on ML Kit does not start: its own start at launch is taken out of the
+  app's manifest.
+- **Resizing settles where it is worth settling**, by the owner's wish. A
+  picture, a sticker or anything else upright, pulled by its corner, lands its
+  far edges on the page's edges and its half-inch margins and on the edges of
+  the things around it, or takes the width or height of one of them; a line
+  across the page, or a dashed frame round the thing matched, shows which. A
+  box of words pulled by its corner lands on the letter sizes the text tool
+  offers, its size shown in a small tag beside the corner; pulled by a side,
+  its width lands on the same lines or another box's width. Handwriting is
+  never a target, and a turned selection never snaps.
 - **Pictures.** A photograph print in the tray opens the system's picker; the
   picture chosen arrives on the page in view, at most a little over half the
   page across, selected so it can be placed at once. Photographs stand upright
@@ -174,41 +223,130 @@ consistent.
   when it is pointed at, and touching one picks the tool up with that shape,
   which then stays raised in front of the other two. The line and the arrow
   are in the tool's options.
+- **Shapes and arrows look like a whiteboard's**, by the owner's wish
+  (Excalidraw's, which they pointed at). A shape or a line is not ink but a
+  drawing kept as what it is: sketched by hand with a seeded wobble, so it
+  looks the same every time, in one of three sloppinesses (ruled, steady,
+  loose). The shape tool's card offers what Excalidraw offers: the stroke
+  colour, a background (none or five light washes) and how it is filled
+  (hachure, cross-hatch or solid), three stroke widths, solid, dashed or
+  dotted, the sloppiness, sharp or round edges, and opacity, each choice a
+  small drawing of itself on a tile. The card's preview is the real thing,
+  drawn on white paper in both themes, since inks are chosen for paper.
+- **Lines and arrows** are picked from the Lines row at the top of the arrows
+  card: straight, curved or elbowed. Picking one takes up the arrow tool, and
+  the arrow in the tray stays raised while it is in hand. Its card adds the
+  arrowheads at each end (none, arrow, triangle, dot, bar). A curved arrow
+  comes out gently bowed. Selected on its own, a line shows round handles at
+  its ends and its middle: the ends stretch it, the middle bends it (or moves
+  an elbow's turn), and its heads keep their size however far it goes. A
+  shape selected on its own gets a box that hugs it, turned with it, whose
+  corner stretches it to any width and height.
+- **The selection bar** names each action with an icon before its word:
+  Style, Colour, Arrange, Duplicate, Delete, Done. Style appears when shapes
+  or lines are selected and opens their whole look to change in place, the
+  same options as their tools: another kind of shape in the same box, or
+  another kind of line between the same ends (a line turned curved bows
+  gently; turned straight or elbowed, it drops its bends), the arrowheads, the
+  stroke colour, background and fill, width, line style, sloppiness, edges
+  and opacity. Each change is one undo step. What the selected ones do not
+  share shows with nothing picked. The bar stands beside the selection,
+  above it when there is room, else below or to a side, so it never covers
+  what it acts on; only a selection filling the screen has it at the top.
+- **Remove background**, by the owner's wish, on the bar of a picture
+  selected alone: Google's subject finder (ML Kit, through Play services)
+  finds what the picture is of, on the tablet, and the rest turns clear. The
+  result is a new picture file in the same box, keeping any erasing, so Undo
+  brings back the original. Before the first use, a notice says what Play
+  services fetches and what ML Kit sends Google (usage diagnostics, not the
+  picture); the agreement is kept per device and never syncs. A picture with
+  nothing standing out, or no Play services, is told so and left as it was.
+- **Layers**, by the owner's wish: the selection bar's Arrange brings a
+  selection to the front, forward, backward or to the back. Forward and
+  backward step past the next thing the selection overlaps, so on a page of
+  many strokes every step can be seen. A selection at rest is drawn in its
+  place in the stack, so the change shows at once; it is lifted over
+  everything only while it is dragged. Highlighter ink takes its place in the
+  stack like anything else, by the owner's wish, so the newest thing is always
+  on top: a highlighter laid over a shape tints it. A highlighter is
+  see-through, and on light paper it is multiplied into what is beneath it, so
+  words under it stay fully dark. Going over the same place again with a new
+  stroke deepens the colour, as a real highlighter does; one stroke, by the
+  owner's wish, is an even wash however it crosses itself. The eraser always takes only
+  the part of a highlight it passes over, a highlight being long; pen strokes
+  follow the eraser's Whole stroke or Precise setting.
+- **The page alone**, by the owner's wish: a tap beside the pages puts every
+  control away (the bars rise out of sight, the tray sinks), and any tap brings
+  them back. While they are away a finger only moves the page, so its tap is
+  always free to bring them back; the pen still writes, and back brings them
+  back first.
 - The options used most slide out from behind the tray's upper edge. They are
   part of the page, not a popup, so writing is never blocked by them.
 - A button at the end of that strip opens the tool's settings card: a picture
   of the line it will draw, thickness to a fine degree, its colours with the
   whole palette to swap them from, and whatever is particular to the tool.
-- Undo and redo live in the tray.
-- The last two things in the tray are not tools to hold. Each opens a card
-  standing over it, and stirs when a pen is pointed at it. The cards are the
+  Every palette ends in a dot ringed in every hue, by the owner's wish: it opens
+  a picker for any colour at all (a field of one hue's shades, the hues
+  beneath, the colour's code), and what is mixed there goes where the
+  palette's colour would, as the pen lifts. The shapes in the tray, the shape
+  buttons and the fill buttons take the background colour chosen for shapes.
+  A selected shape's bar has Fill beside its Colour, by the owner's wish: no
+  fill, the five washes, the whole palette and any colour, a touch away.
+- The lasso, undo and redo sit in the bar at the top right, by the owner's
+  wish, beside the paper and the lock; on a narrow screen on a line of their
+  own under it. The tray holds only what draws or goes on the page. The
+  lasso picks things up: a tap picks up the thing under it (a stroke of ink by
+  its ink, a line by itself, anything else by its box), and a loop drawn round
+  things picks them up. Other tools pick things up too, by the owner's wish:
+  with a shape or a line in hand a tap on a thing selects it, since a tap draws
+  nothing; with a pen or the highlighter, resting the pen on a thing for a
+  moment selects it, and keeping it down carries it, while a quick tap still
+  writes a dot, so a full stop inside a box or a table stays a full stop.
+  Handwriting is left to the lasso. There is no separate hand: fingers move
+  the page whatever tool is in hand. Touched again, the lasso is put down and
+  the tool held before comes back.
+- The last things in the tray are not tools to hold but things to add, in
+  this order by the owner's wish: a picture, links, videos and tables, then
+  stickers and arrows. Each opens a
+  card (or, for a picture, the system's picker) standing over it, and stirs
+  when a pen is pointed at it. The tray holds only what goes on the page; the
+  page's own paper is chosen from the bar at the top. The cards are the
   app's own: the same white sheet, head, outlined tiles and
   blue for what is chosen as a tool's settings card, so that everything that
   opens over the tray reads as one family.
-  - **Stickers and arrows**, by the owner's wish a tool of their own: a
-    sticker and an arrow standing in one slot, their lower ends under the
-    tray's edge like every other tool. Both are shown as stickers cut from
-    their sheet, with a white border round their outline and a soft shadow
-    beneath, which is how the shapes and the paper cards beside them are
-    lit. The sticker is a pig that was drawn looking over an edge, so here
-    it looks over the tray's. The sticker opens the card at the stickers,
-    the arrow at the arrows. The arrow is drawn in the colour arrows are
-    placed in, the way a pen in the tray shows its ink; arrows start out
-    black. The card's head holds the choice between stickers and arrows,
-    with search on one side and the way out on the other. Under it come the
-    choices of the group on show (the sticker packs, each a tile with its
-    cover sticker; or the colour arrows are drawn in), then the stickers
-    themselves, large, with nothing round them. A sticker pointed at turns a
+  - **Stickers** and **arrows**, by the owner's wish each in a slot of its
+    own, apart, neither over the other: a pig sticker and an arrow, shown
+    as stickers cut from their sheet, with a white border round their
+    outline and a soft shadow beneath, their lower ends under the tray's
+    edge like every other tool. The pig was drawn looking over an edge, so
+    here it looks over the tray's. Each opens a card of its own. The arrow
+    is drawn in the colour arrows are placed in, the way a pen in the tray
+    shows its ink; arrows start out in the ballpoint's deep blue, by the
+    owner's choice. The stickers' card has search on one side of its head
+    and the way out on the other, then the sticker packs, each a tile with
+    its cover sticker, then the stickers themselves, large, with nothing
+    round them. The arrows' card holds the colour arrows are drawn in, the
+    lines to draw, and the arrow stickers. A sticker pointed at turns a
     little, as one does coming off its sheet; the list dissolves at an edge
     where it goes on rather than being cut across.
+  - **Links**: a link card with a chain mark, for web addresses with or
+    without a preview, YouTube videos among them, and in time links to
+    other pages. **Table**: a ruled card that opens a grid to choose a
+    table's size.
   - Every card that opens over the tray rises the last few points into
     place out of its tool. It is never faded in, so it reads from its first
     frame.
-  - **Paper**, the cards at the far end: a small card with the page's
-    colours and its rulings as named tiles. It stays open while papers are
-    tried.
+- **Paper**, by the owner's wish, sits in the bar at the top, as a plain
+  icon beside the lock: page settings at the top, page tools at the foot.
+  It lets down a small card with the page's colours and its rulings as
+  named tiles, the same card the tray's cards are made of. It stays open
+  while papers are tried, and is not offered while the notebook is locked.
 - Touching a sticker puts it in the middle of the page in view, already
   selected, so it can be moved and sized at once, and the card steps aside.
+- The selection's bar is a row of icons, each named in a tip while a pen
+  points at it or a finger rests on it. It stands above the selection, or
+  below it when the selection is near the bars at the top, and never over
+  those bars or the tray.
 
 ### Stickers
 
@@ -217,8 +355,20 @@ the app under that licence (see `THIRD_PARTY_NOTICES.md`). A sticker is drawn fr
 lines and curves, never from pixels, so it stays sharp at any zoom and in an
 exported PDF.
 
-- A sticker is not ink. The eraser passes over it. It is moved, sized, copied
-  and removed through a selection: draw the lasso round its middle, or tap it
+- The eraser, by the owner's wish, takes only what it passes over from
+  everything but handwriting, in either of its modes (Whole stroke and
+  Precise say how it treats pen strokes): a highlight, a drawn shape or line,
+  a picture. Where it crosses a shape's lines, the shape becomes ink in its
+  own colour and width (its outline, its dashes, its hachure, its arrowheads),
+  and that ink is cut like any stroke; a solid fill cannot be cut, so it stays
+  beneath as a shape of its own with no outline, and rubbing inside a fill
+  without touching a line leaves it alone. A picture is cleared where the
+  eraser goes, so what is beneath shows; the clearing is kept beside the
+  picture, never baked into its file, so it can be undone. The eraser gathers
+  what the pen reports and erases once a frame, so rubbing long highlights
+  does not lag.
+- A sticker is not ink. The eraser passes over it. It is moved, sized, turned,
+  copied and removed through a selection: draw the lasso round its middle, or tap it
   with the lasso.
 - An arrow is line art of one colour, so it takes a colour: the one chosen in
   the panel when it is placed, and any other later, from the selection's

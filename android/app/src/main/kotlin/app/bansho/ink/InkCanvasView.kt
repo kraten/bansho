@@ -8,6 +8,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.text.LineBreaker
 import android.text.InputFilter
@@ -15,6 +16,7 @@ import android.text.InputType
 import android.text.Layout
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -25,10 +27,12 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.OverScroller
+import androidx.core.graphics.withRotation
 import androidx.core.graphics.withTranslation
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.ink.authoring.InProgressStrokeId
+import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
 import androidx.ink.brush.InputToolType
@@ -40,17 +44,43 @@ import app.bansho.editor.EditorSession
 import app.bansho.editor.EraserMode
 import app.bansho.editor.Tool
 import app.bansho.editor.ToolState
+import app.bansho.editor.VectorDrafts
+import app.bansho.editor.WordsEdit
+import app.bansho.editor.edited
 import app.bansho.model.Affine
 import app.bansho.model.Bounds
 import app.bansho.model.BrushSpec
+import app.bansho.model.BrushKind
 import app.bansho.model.Ids
 import app.bansho.model.ImageElement
+import app.bansho.model.LineHead
+import app.bansho.model.LineType
 import app.bansho.model.StickerElement
 import app.bansho.model.StrokeElement
+import app.bansho.model.StrokePoints
+import app.bansho.model.TableElement
+import app.bansho.model.TextAlign
 import app.bansho.model.TextElement
+import app.bansho.model.TextFonts
+import app.bansho.model.TextLook
+import app.bansho.model.VectorElement
+import app.bansho.model.VectorKind
+import app.bansho.model.VectorStyle
+import app.bansho.model.WebElement
+import app.bansho.model.WebKind
+import app.bansho.model.geometry.Arrange
 import app.bansho.model.geometry.Eraser
 import app.bansho.model.geometry.Lasso
+import app.bansho.model.geometry.Layers
+import app.bansho.model.geometry.LineEdits
 import app.bansho.model.geometry.Shapes
+import app.bansho.model.geometry.PictureEraser
+import app.bansho.model.geometry.Sketcher
+import app.bansho.model.Page
+import app.bansho.R
+import app.bansho.editor.Defaults
+import app.bansho.model.geometry.Snaps
+import app.bansho.model.geometry.ShapeInk
 import app.bansho.model.layout.Camera
 import app.bansho.model.layout.PageLayout
 import app.bansho.model.layout.turnAfterSwipe
@@ -59,12 +89,16 @@ import app.bansho.stickers.StickerArt
 import app.bansho.stickers.StickerShelf
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
 
 /** What the editor chrome needs to know about a live selection. */
 data class SelectionInfo(
@@ -76,7 +110,58 @@ data class SelectionInfo(
     val count: Int,
     /** False when nothing selected takes a colour: stickers that are pictures, not ink or line art. */
     val canRecolour: Boolean = true,
+    /** How the shapes and lines among the selection look, or null when there are none. */
+    val look: SelectionLook? = null,
+    /** Where the selection leads, when all of it leads to the same place; null otherwise. */
+    val link: String? = null,
+    /** The table, when a table alone is selected. */
+    val table: TableElement? = null,
+    /** How the boxes of words among the selection are set, or null when there are none. */
+    val words: SelectionWords? = null,
+    /** True when a picture alone is selected: its background can be taken out. */
+    val picture: Boolean = false,
 )
+
+/**
+ * How the boxes of words in a selection are set, for the bar's controls: as
+ * the first of them is, except for the font, which is null when they differ.
+ */
+data class SelectionWords(val font: String?, val fontSize: Float, val look: TextLook)
+
+/**
+ * The look of the shapes and lines selected: the first one's style, and
+ * which options apply. A value the selected ones do not share is null.
+ */
+data class SelectionLook(
+    val style: VectorStyle,
+    val lines: Boolean,
+    val boxes: Boolean,
+    val roundable: Boolean,
+    /** The kind of shape, when every one selected is a shape of the same kind. */
+    val kind: VectorKind?,
+    /** The kind of line, when every one selected is a line of the same kind. */
+    val lineType: LineType?,
+    val startHead: LineHead?,
+    val endHead: LineHead?,
+) {
+    companion object {
+        fun of(shapes: List<VectorElement>): SelectionLook? {
+            if (shapes.isEmpty()) return null
+            val lines = shapes.filter { it.kind == VectorKind.LINE }
+            val boxes = shapes.filter { it.kind.isBox }
+            return SelectionLook(
+                style = shapes.first().style,
+                lines = lines.isNotEmpty(),
+                boxes = boxes.isNotEmpty(),
+                roundable = boxes.any { it.kind != VectorKind.ELLIPSE },
+                kind = boxes.map { it.kind }.distinct().singleOrNull()?.takeIf { lines.isEmpty() },
+                lineType = lines.map { it.lineType }.distinct().singleOrNull()?.takeIf { boxes.isEmpty() },
+                startHead = lines.map { it.startHead }.distinct().singleOrNull(),
+                endHead = lines.map { it.endHead }.distinct().singleOrNull(),
+            )
+        }
+    }
+}
 
 /**
  * The writing surface: a scrolling, zoomable stack of pages that turns pen,
@@ -109,9 +194,39 @@ internal class InkCanvasView(
 
         /** A box of typed words opened, or closed. */
         fun onTextEditing(editing: Boolean) {}
+
+        /**
+         * A single tap that did nothing on the page: no ink, no selection, no
+         * words. [onPage] says whether it landed on a page or beside the pages.
+         */
+        fun onTap(onPage: Boolean) {}
+
+        /** Something that leads somewhere was tapped: a web address, or a page as `bansho://page/<id>`. */
+        fun onOpenLink(link: String) {}
+
+        /** A video card's play was tapped. */
+        fun onPlayVideo(card: WebElement) {}
+
+        /** The pen wrote beside a box of words while writing to type is off and was never offered: offer it. */
+        fun onWriteToTypeOffered() {}
     }
 
     var callbacks: Callbacks? = null
+
+    /**
+     * True while everything but the pages is put away. A finger then never
+     * writes, so a tap of it anywhere can bring the controls back; the pen
+     * still writes on the page.
+     */
+    var focused: Boolean = false
+
+    /** Draws the wall behind the pages, and their shadows, for the dark palette. */
+    var darkChrome: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            surface.invalidate()
+        }
 
     /**
      * Which way pages follow each other: down the screen, or across it, where
@@ -198,7 +313,7 @@ internal class InkCanvasView(
 
     // ---- Gesture state ---------------------------------------------------------------
 
-    private enum class Mode { NONE, INK, ERASE, LASSO, SHAPE, TEXT, MOVE_SELECTION, SCALE_SELECTION, PAN, PINCH }
+    private enum class Mode { NONE, INK, SCRIBBLE, OFFER, ERASE, LASSO, SHAPE, TEXT, MOVE_SELECTION, SCALE_SELECTION, ROTATE_SELECTION, EDIT_POINT, ACTIVATE, PAN, PINCH, TEXT_WIDTH }
 
     private var mode = Mode.NONE
     private var activePointer = MotionEvent.INVALID_POINTER_ID
@@ -213,7 +328,17 @@ internal class InkCanvasView(
     private var maxPointers = 0
 
     // Ink
-    private class Pending(val pageId: String, val brush: BrushSpec)
+    /** A stroke being written. A scribble is writing to be read into a box of words, not kept as ink. */
+    private class Pending(val pageId: String, val brush: BrushSpec, val scribble: Boolean = false)
+
+    /** Strokes the wet layer has just handed over, by page, gathered so one touch is one undo step. */
+    private val finished = LinkedHashMap<PageEntry, MutableList<PageItem>>()
+
+    /** The eraser's sweeps waiting for the next frame, and the page they are on. */
+    private val queuedSweeps = ArrayList<Eraser.Sweep>()
+    private var queuedPage = -1
+    private var sweepsPosted = false
+    private val flushQueuedSweeps = Runnable { flushSweeps() }
 
     private val pending = HashMap<InProgressStrokeId, Pending>()
     private var strokeId: InProgressStrokeId? = null
@@ -224,6 +349,7 @@ internal class InkCanvasView(
     private var inkLastY = Float.NaN
     private var inkLastT = -1L
     private val realBatch = MutableStrokeInputBatch()
+
     private val predictedBatch = MutableStrokeInputBatch()
     private val scratchInput = StrokeInput()
     private val pageToView = Matrix()
@@ -242,16 +368,72 @@ internal class InkCanvasView(
     private var shapeStartY = 0f
     private var shapeEndX = 0f
     private var shapeEndY = 0f
+    private var shapeSeed = 1
 
     // Selection
-    private class Selection(val pageIndex: Int, var elements: List<PageItem>, var bounds: Bounds)
+    private class Selection(val pageIndex: Int, var elements: List<PageItem>, var frame: SelectionFrame)
 
     private var selection: Selection? = null
     private var selectionDelta = Affine.IDENTITY
+
+    /** Where the finger stood round the selection's centre when a turn began, in radians. */
+    private var turnStart = 0f
+
+    /** Which handle of a lone line is being dragged: 0 its start, 1 its middle, 2 its end. */
+    private var pointIndex = -1
+
+    /** The line as it was before its handle was taken. */
+    private var pointOriginal: VectorItem? = null
     private var ownEdit = false
 
     /** True while the touch in progress began by putting a selection away. */
     private var dismissedSelection = false
+
+    /**
+     * The thing under a pen that came down on it, picked up if the pen is held
+     * there still: a pen in hand selects by a short press, and a quick tap still
+     * writes a dot, so a full stop inside a box stays a full stop.
+     */
+    private var holdTarget: PageItem? = null
+    private val holdToSelect = Runnable { pickUpHeld() }
+
+    /**
+     * Reads writing beside a box of words into it, when writing to type is on
+     * and its reader is ready; null leaves the pen to end the typing as before.
+     */
+    var handwriting: HandwritingReader? = null
+
+    /** True while writing to type is off and this device has not been asked: the first writing beside a box asks. */
+    var offerHandwriting: Boolean = false
+
+    /** Writing beside the box being typed in, shown faintly until it is read. */
+    private class Scribbled(val pageIndex: Int, val stroke: Stroke, val points: Scribble)
+
+    private val scribbles = ArrayList<Scribbled>()
+    private val readScribbles = Runnable { readScribbled(then = null) }
+
+    /**
+     * While a selection is resized: what it can settle on (worked out once per
+     * drag), and the guides showing where it settled, in page points.
+     */
+    private var snapTargets: Snaps.Targets? = null
+    private var snapGuideX: Float? = null
+    private var snapGuideY: Float? = null
+    private var snapSameAs: Bounds? = null
+    private var snapLabel: String? = null
+    private var snapLabelX = 0f
+    private var snapLabelY = 0f
+
+    /** Whether the touch in progress began on a page, rather than beside the pages. */
+    private var tapOnPage = false
+
+    // Where the touch in progress began, in page points of its page.
+    private var tapPage = -1
+    private var tapPageX = 0f
+    private var tapPageY = 0f
+
+    /** What the touch in progress will open or play when it ends as a tap. */
+    private var activateTarget: PageItem? = null
 
     // Pinch
     private var pinchA = MotionEvent.INVALID_POINTER_ID
@@ -262,6 +444,7 @@ internal class InkCanvasView(
     private var pinchStartCamera = camera
 
     init {
+        FontFaces.attach(context)
         setWillNotDraw(true)
         addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(wet, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -604,30 +787,67 @@ internal class InkCanvasView(
         lastY = downY
         cursor.hide()
 
-        // A touch anywhere but the box being typed in ends the typing, and does nothing else.
+        // A touch anywhere but the box being typed in ends the typing, and does nothing else;
+        // with writing to type on, the pen writing beside the box is read into it instead.
         if (typing != null) {
-            commitText()
+            if (isStylus && !locked && handwriting != null && beginScribble(event)) return
+            // Writing to type never offered on this device: a pen that writes beside the box asks; a tap still closes it.
+            if (isStylus && !locked && handwriting == null && offerHandwriting) {
+                mode = Mode.OFFER
+                return
+            }
+            closeTyping()
             mode = Mode.NONE
             return
         }
 
         // Typing is not drawing: a finger can open a box of words whatever fingers otherwise do.
-        val draws = !locked && (isStylus || isMouse || tools.fingerDraws || tools.tool == Tool.TEXT)
+        val draws = !locked && (isStylus || isMouse || (!focused && (tools.fingerDraws || tools.tool == Tool.TEXT)))
         val docX = camera.toDocX(downX)
         val docY = camera.toDocY(downY)
         val pageIndex = layout.pageAt(docX, docY)
+        tapOnPage = pageIndex >= 0
+        tapPage = pageIndex
+        if (pageIndex >= 0) {
+            tapPageX = docX - layout.left(pageIndex)
+            tapPageY = docY - layout.top(pageIndex)
+        }
 
         // A live selection gets first refusal: drag it, resize it, or dismiss it.
         dismissedSelection = false
         val selected = selection
         if (selected != null && draws) {
-            val box = selectionViewBox(selected)
+            val frame = selectionViewFrame(selected)
+            val point = lineHandleAt(selected, downX, downY)
+            val side = if (loneWords(selected) != null) SelectionChrome.onSide(frame, downX, downY, density) else 0
             when {
-                onHandle(box, downX, downY) -> {
+                side != 0 -> {
+                    mode = Mode.TEXT_WIDTH
+                    widthSide = side
+                    widthOriginal = loneWords(selected)
+                    liftSelection(selected, true)
+                    return
+                }
+                point >= 0 -> {
+                    mode = Mode.EDIT_POINT
+                    pointIndex = point
+                    pointOriginal = selected.elements.single() as VectorItem
+                    liftSelection(selected, true)
+                    return
+                }
+                SelectionChrome.onKnob(frame, downX, downY, density) -> {
+                    liftSelection(selected, true)
+                    mode = Mode.ROTATE_SELECTION
+                    turnStart = atan2(downY - frame.cy, downX - frame.cx)
+                    return
+                }
+                loneLine(selected) == null && SelectionChrome.onHandle(frame, downX, downY, density) -> {
+                    liftSelection(selected, true)
                     mode = Mode.SCALE_SELECTION
                     return
                 }
-                box.contains(downX, downY) -> {
+                frame.contains(downX, downY) -> {
+                    liftSelection(selected, true)
                     mode = Mode.MOVE_SELECTION
                     return
                 }
@@ -646,12 +866,22 @@ internal class InkCanvasView(
         val erasing = toolType == MotionEvent.TOOL_TYPE_ERASER ||
             (isStylus && event.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY != 0) ||
             tools.tool == Tool.ERASER
-        requestUnbufferedDispatch(event)
+        // Writing wants every sample the pen gives, as it comes; erasing is done a frame at a time and does not.
+        if (!erasing) requestUnbufferedDispatch(event)
         bindPage(pageIndex)
+        // A web card, or the mark of something that leads somewhere, answers a tap instead of being written on.
+        if (!erasing && tools.tool != Tool.LASSO) {
+            val target = targetAt(pageIndex, tapPageX, tapPageY, wholeLinked = false)
+            if (target != null) {
+                mode = Mode.ACTIVATE
+                activateTarget = target
+                return
+            }
+        }
         when {
             erasing -> beginErase(event)
             tools.tool == Tool.LASSO -> beginLasso(event)
-            tools.tool == Tool.SHAPE -> beginShape(event)
+            tools.tool.drawsVectors -> beginShape(event)
             tools.tool == Tool.TEXT -> {
                 mode = Mode.TEXT
                 textTapX = toPageX(downX)
@@ -659,7 +889,13 @@ internal class InkCanvasView(
             }
             else -> {
                 val brush = tools.brush()
-                if (brush == null) startPan(downX, downY) else beginInk(event, brush)
+                if (brush == null) {
+                    startPan(downX, downY)
+                } else {
+                    beginInk(event, brush)
+                    holdTarget = objectAt(pageIndex, toPageX(downX), toPageY(downY))
+                    if (holdTarget != null) postDelayed(holdToSelect, HOLD_TO_SELECT_MILLIS)
+                }
             }
         }
     }
@@ -668,7 +904,7 @@ internal class InkCanvasView(
         maxPointers = max(maxPointers, event.pointerCount)
         // A second finger on a tap of the text tool makes it a pinch.
         if (mode == Mode.TEXT) mode = Mode.NONE
-        val drawing = mode == Mode.INK || mode == Mode.ERASE || mode == Mode.LASSO || mode == Mode.SHAPE
+        val drawing = mode == Mode.INK || mode == Mode.SCRIBBLE || mode == Mode.ERASE || mode == Mode.LASSO || mode == Mode.SHAPE
         if (drawing) {
             // A pen in use ignores every other touch. A finger that has only
             // just started drawing gives way to a two-finger gesture.
@@ -676,7 +912,7 @@ internal class InkCanvasView(
             if (!gestureIsFinger || !young) return
             abortGesture(keepPointers = true)
         }
-        if (mode == Mode.MOVE_SELECTION || mode == Mode.SCALE_SELECTION) return
+        if (mode == Mode.MOVE_SELECTION || mode == Mode.SCALE_SELECTION || mode == Mode.ROTATE_SELECTION || mode == Mode.EDIT_POINT || mode == Mode.TEXT_WIDTH) return
         if (event.pointerCount >= 2 && allFingers(event)) beginPinch(event)
     }
 
@@ -685,9 +921,15 @@ internal class InkCanvasView(
         val index = event.findPointerIndex(activePointer)
         if (index >= 0 && !gestureMoved) {
             gestureMoved = hypot(event.getX(index) - downX, event.getY(index) - downY) > touchSlop
+            if (gestureMoved) cancelHold()
         }
         when (mode) {
-            Mode.INK -> if (index >= 0) continueInk(event, index)
+            Mode.INK, Mode.SCRIBBLE -> if (index >= 0) continueInk(event, index)
+            Mode.OFFER -> if (gestureMoved) {
+                offerHandwriting = false
+                mode = Mode.NONE
+                callbacks?.onWriteToTypeOffered()
+            }
             Mode.ERASE -> if (index >= 0) continueErase(event, index)
             Mode.LASSO -> if (index >= 0) continueLasso(event, index)
             Mode.SHAPE -> if (index >= 0) {
@@ -702,6 +944,16 @@ internal class InkCanvasView(
                 surface.invalidate()
             }
             Mode.SCALE_SELECTION -> if (index >= 0) continueScale(event.getX(index), event.getY(index))
+            Mode.ROTATE_SELECTION -> if (index >= 0) continueTurn(event.getX(index), event.getY(index))
+            Mode.EDIT_POINT -> if (index >= 0) continuePoint(event.getX(index), event.getY(index))
+            Mode.TEXT_WIDTH -> if (index >= 0) continueWidth(event.getX(index), event.getY(index))
+            // A finger dragged from a card moves the page; a pen dragged from one does nothing.
+            Mode.ACTIVATE -> if (index >= 0 && gestureMoved && gestureIsFinger) {
+                activateTarget = null
+                startPan(downX, downY)
+                onMove(event)
+                return
+            }
             // The text tool opens a box on a tap. Dragged instead, it moves the page.
             Mode.TEXT -> if (index >= 0 && gestureMoved) {
                 startPan(downX, downY)
@@ -762,6 +1014,7 @@ internal class InkCanvasView(
     }
 
     private fun finishGesture(event: MotionEvent, index: Int) {
+        cancelHold()
         val quick = event.eventTime - gestureStartTime < TAP_MILLIS
         // A tap that only put a selection away must leave nothing behind it: no dot of ink,
         // nothing rubbed out. A real stroke begun the same way is kept.
@@ -776,19 +1029,45 @@ internal class InkCanvasView(
             } else {
                 finishInk(event, index)
             }
+            Mode.OFFER -> closeTyping()
+            // A tap beside the box ends the typing, as it always has; writing is read into it after a pause.
+            Mode.SCRIBBLE -> if (!gestureMoved && quick) {
+                cancelStroke()
+                closeTyping()
+            } else {
+                finishInk(event, index)
+                postDelayed(readScribbles, SCRIBBLE_PAUSE_MILLIS)
+            }
             Mode.ERASE -> {
-                if (!onlyDismissed) continueErase(event, index)
+                if (onlyDismissed) {
+                    dropSweeps()
+                } else {
+                    continueErase(event, index)
+                    flushSweeps()
+                }
                 session.endLive(commit = !onlyDismissed)
                 cursor.hide()
             }
             Mode.LASSO -> finishLasso()
-            Mode.SHAPE -> finishShape()
+            // With a shape or a line in hand, a tap on a thing picks it up: a tap draws nothing.
+            Mode.SHAPE -> if (!pickUpTapped(quick)) finishShape()
             Mode.TEXT -> if (!gestureMoved && !onlyDismissed) openText(gesturePage, textTapX, textTapY)
-            Mode.MOVE_SELECTION, Mode.SCALE_SELECTION -> commitSelectionTransform()
+            Mode.MOVE_SELECTION, Mode.SCALE_SELECTION, Mode.ROTATE_SELECTION -> commitSelectionTransform()
+            Mode.EDIT_POINT -> commitPoint()
+            Mode.TEXT_WIDTH -> commitWidth()
+            Mode.ACTIVATE -> {
+                if (!gestureMoved && !onlyDismissed) activateTarget?.let(::activate)
+                activateTarget = null
+            }
             Mode.PAN -> {
                 if (maxPointers >= 2 && !gestureMoved && quick && !locked) {
                     // Two fingers tapped: undo. Three: redo.
                     if (maxPointers == 2) callbacks?.onUndoGesture() else callbacks?.onRedoGesture()
+                } else if (maxPointers == 1 && !gestureMoved && quick && !dismissedSelection) {
+                    // One finger, or a pen beside the pages, tapped and did nothing else. On something that
+                    // leads somewhere, the tap follows it: reading a locked notebook, links work like links.
+                    val target = if (tapPage >= 0) targetAt(tapPage, tapPageX, tapPageY, wholeLinked = true) else null
+                    if (target != null) activate(target) else callbacks?.onTap(tapOnPage)
                 } else if (horizontal) {
                     settleAcross()
                 } else {
@@ -803,13 +1082,12 @@ internal class InkCanvasView(
 
     /** Stops whatever is in progress and undoes its uncommitted effects. */
     private fun abortGesture(keepPointers: Boolean = false) {
+        cancelHold()
+        endSnapping()
         when (mode) {
-            Mode.INK -> strokeId?.let { id ->
-                wet.cancelStroke(id)
-                pending.remove(id)
-                strokeId = null
-            }
+            Mode.INK, Mode.SCRIBBLE -> cancelStroke()
             Mode.ERASE -> {
+                dropSweeps()
                 session.endLive(commit = false)
                 cursor.hide()
             }
@@ -817,9 +1095,24 @@ internal class InkCanvasView(
                 lassoX.clear()
                 lassoY.clear()
             }
-            Mode.MOVE_SELECTION, Mode.SCALE_SELECTION -> selectionDelta = Affine.IDENTITY
+            Mode.MOVE_SELECTION, Mode.SCALE_SELECTION, Mode.ROTATE_SELECTION -> {
+                selectionDelta = Affine.IDENTITY
+                selection?.let { liftSelection(it, false) }
+            }
+            Mode.EDIT_POINT -> {
+                // Put the line back as it was.
+                val selected = selection
+                val original = pointOriginal
+                if (selected != null && original != null) {
+                    selected.elements = listOf(original)
+                    liftSelection(selected, false)
+                }
+                pointOriginal = null
+            }
             Mode.PINCH -> settle()
-            Mode.SHAPE, Mode.TEXT, Mode.PAN, Mode.NONE -> Unit
+            Mode.ACTIVATE -> activateTarget = null
+            Mode.TEXT_WIDTH -> abortWidth()
+            Mode.SHAPE, Mode.TEXT, Mode.PAN, Mode.OFFER, Mode.NONE -> Unit
         }
         mode = Mode.NONE
         if (!keepPointers) activePointer = MotionEvent.INVALID_POINTER_ID
@@ -1016,12 +1309,18 @@ internal class InkCanvasView(
     private fun handOff(strokes: Map<InProgressStrokeId, Stroke>) {
         for ((id, stroke) in strokes) {
             val info = pending.remove(id) ?: continue
+            if (info.scribble) {
+                keepScribble(info.pageId, stroke)
+                continue
+            }
             val entry = session.pages.firstOrNull { it.id == info.pageId } ?: continue
             val element = InkElement.fromFinished(Ids.next(), entry.id, session.nextZ(), info.brush, stroke)
                 ?: continue
-            // One stroke, one undo step.
-            session.addInk(entry, listOf(element))
+            finished.getOrPut(entry) { ArrayList() } += element
         }
+        // What one touch drew is one undo step.
+        for ((entry, elements) in finished) session.addInk(entry, elements)
+        finished.clear()
         // Same frame: the page now draws them, so the wet layer must stop.
         wet.removeFinishedStrokes(strokes.keys)
         surface.invalidate()
@@ -1036,10 +1335,17 @@ internal class InkCanvasView(
         eraseLastX = toPageX(event.x)
         eraseLastY = toPageY(event.y)
         showCursor(event.x, event.y, eraser = true)
-        eraseSegment(erasePage, eraseLastX, eraseLastY, eraseLastX, eraseLastY)
+        eraseSweeps(erasePage, listOf(Eraser.Sweep(eraseLastX, eraseLastY, eraseLastX, eraseLastY, tools.eraserRadius)))
     }
 
+    /**
+     * Erases along everything the pen reported since the last event: one pass
+     * over the page for the whole run of samples, so a stroke cut many times
+     * in one frame has its ink rebuilt once, not once a sample.
+     */
     private fun continueErase(event: MotionEvent, index: Int) {
+        val run = ArrayList<Eraser.Sweep>()
+        var runPage = erasePage
         for (h in 0..event.historySize) {
             val current = h >= event.historySize
             val viewX = if (current) event.getX(index) else event.getHistoricalX(index, h)
@@ -1051,46 +1357,153 @@ internal class InkCanvasView(
                 continue
             }
             if (page != erasePage) {
-                // Crossed onto another page: start a fresh segment there.
+                // Crossed onto another page: erase what was gathered on the last one, and start afresh here.
+                if (run.isNotEmpty()) queueSweeps(runPage, run.toList())
+                run.clear()
                 bindPage(page)
                 erasePage = page
                 eraseLastX = toPageX(viewX)
                 eraseLastY = toPageY(viewY)
             }
+            runPage = page
             val x = toPageX(viewX)
             val y = toPageY(viewY)
-            eraseSegment(page, eraseLastX, eraseLastY, x, y)
+            run += Eraser.Sweep(eraseLastX, eraseLastY, x, y, tools.eraserRadius)
             eraseLastX = x
             eraseLastY = y
         }
+        if (run.isNotEmpty()) queueSweeps(runPage, run)
         surface.invalidate()
     }
 
-    private fun eraseSegment(pageIndex: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
+    /**
+     * Gathers the eraser's sweeps until the next frame and erases them in one
+     * pass: the pen reports far more often than the screen is drawn, and each
+     * pass cuts ink and redraws the page.
+     */
+    private fun queueSweeps(pageIndex: Int, sweeps: List<Eraser.Sweep>) {
+        if (sweeps.isEmpty()) return
+        if (pageIndex != queuedPage && queuedSweeps.isNotEmpty()) flushSweeps()
+        queuedPage = pageIndex
+        queuedSweeps += sweeps
+        if (!sweepsPosted) {
+            sweepsPosted = true
+            postOnAnimation(flushQueuedSweeps)
+        }
+    }
+
+    /** Erases what was gathered now. */
+    private fun flushSweeps() {
+        removeCallbacks(flushQueuedSweeps)
+        sweepsPosted = false
+        if (queuedSweeps.isEmpty()) return
+        val run = queuedSweeps.toList()
+        queuedSweeps.clear()
+        eraseSweeps(queuedPage, run)
+    }
+
+    /** Lets go of what was gathered without erasing it. */
+    private fun dropSweeps() {
+        removeCallbacks(flushQueuedSweeps)
+        sweepsPosted = false
+        queuedSweeps.clear()
+    }
+
+    private fun eraseSweeps(pageIndex: Int, sweeps: List<Eraser.Sweep>) {
         val entry = session.pages.getOrNull(pageIndex) ?: return
-        if (entry.elements.isEmpty()) return
-        val sweep = Eraser.Sweep(x0, y0, x1, y1, tools.eraserRadius)
+        if (entry.elements.isEmpty() || sweeps.isEmpty()) return
+        var area = sweeps[0].bounds
+        for (i in 1 until sweeps.size) area = area.union(sweeps[i].bounds)
         val removed = ArrayList<PageItem>()
         val added = ArrayList<PageItem>()
-        // The eraser rubs out ink. A sticker is not ink: the eraser passes over it, and it is
-        // taken off a page by selecting it.
-        if (tools.eraserMode == EraserMode.STROKE) {
-            for (element in entry.elements) {
-                if (element is InkElement && Eraser.touches(element.model, sweep)) removed += element
-            }
-        } else {
-            for (element in entry.elements) {
-                if (element !is InkElement) continue
-                val pieces = Eraser.cut(element.model, sweep) ?: continue
-                removed += element
-                for (piece in pieces) {
-                    // Pieces keep the stacking position of the stroke they came from.
-                    val model = element.model.copy(id = Ids.next(), points = piece, shape = null)
-                    InkElement.create(model)?.let(added::add)
+        val whole = tools.eraserMode == EraserMode.STROKE
+        for (element in entry.elements) {
+            // Nothing the eraser's run cannot reach is looked at further.
+            if (!element.model.bounds.intersects(area)) continue
+            when (element) {
+                // The eraser rubs out ink. A sticker is not ink: the eraser passes over it, and it is
+                // taken off a page by selecting it. A drawn shape or line, in either mode, turns into ink
+                // where the eraser crosses its lines, and that ink is cut: the eraser takes only what it touches.
+                is VectorItem -> if (ShapeInk.hasLines(element.model) &&
+                    sweeps.any { Sketcher.touchesLines(element.model, it.x0, it.y0, it.x1, it.y1, it.radius) }
+                ) {
+                    removed += element
+                    added += cutShape(element.model, sweeps)
                 }
+                // A highlight is long, so the eraser always takes only the part it passes over.
+                // A picture is cleared where the eraser passes, in either mode; its file is never changed.
+                is ImageItem -> PictureEraser.erase(element.model, sweeps)?.let { erased ->
+                    removed += element
+                    added += element.erased(erased)
+                }
+                is InkElement -> if (whole && !element.isHighlighter) {
+                    if (sweeps.any { Eraser.touches(element.model, it) }) removed += element
+                } else {
+                    val pieces = cutAll(element.model, sweeps) ?: continue
+                    removed += element
+                    for (piece in pieces) {
+                        // Pieces keep the stacking position of the stroke they came from.
+                        val model = element.model.copy(id = Ids.next(), points = piece, shape = null)
+                        InkElement.create(model)?.let(added::add)
+                    }
+                }
+                else -> Unit
             }
         }
         if (removed.isNotEmpty()) session.applyLive(entry, removed, added)
+    }
+
+    /**
+     * A shape cut by the precise eraser: its solid fill, if it has one, kept
+     * whole beneath, then its lines as ink in its own colour and width, cut
+     * where the run crossed them. All keep the shape's place in the stack.
+     */
+    private fun cutShape(shape: VectorElement, sweeps: List<Eraser.Sweep>): List<PageItem> {
+        val ink = ShapeInk.of(shape)
+        val left = ArrayList<PageItem>()
+        ink.fill?.let { left += VectorItem(it.copy(id = Ids.next())) }
+        for (line in ink.lines) {
+            val stroke = StrokeElement(
+                id = Ids.next(),
+                pageId = shape.pageId,
+                z = shape.z,
+                brush = line.brush,
+                points = line.points,
+                transform = shape.transform,
+            )
+            val pieces = cutAll(stroke, sweeps)
+            if (pieces == null) {
+                InkElement.create(stroke)?.let(left::add)
+            } else {
+                for (piece in pieces) InkElement.create(stroke.copy(id = Ids.next(), points = piece))?.let(left::add)
+            }
+        }
+        return left
+    }
+
+    /**
+     * What is left of a stroke after every sweep of the run has cut it, or null
+     * when none reached it. The cutting is geometry only; the ink of what is
+     * left is built once, by the caller.
+     */
+    private fun cutAll(stroke: StrokeElement, sweeps: List<Eraser.Sweep>): List<StrokePoints>? {
+        var pieces = listOf(stroke.points)
+        var touched = false
+        for (sweep in sweeps) {
+            val next = ArrayList<StrokePoints>(pieces.size + 1)
+            for (piece in pieces) {
+                val cut = Eraser.cut(if (piece === stroke.points) stroke else stroke.copy(points = piece), sweep)
+                if (cut == null) {
+                    next += piece
+                } else {
+                    touched = true
+                    next += cut
+                }
+            }
+            pieces = next
+            if (pieces.isEmpty()) break
+        }
+        return if (touched) pieces else null
     }
 
     // ---- Lasso and selection ---------------------------------------------------------
@@ -1120,9 +1533,11 @@ internal class InkCanvasView(
         lassoY.clear()
         val entry = session.pages.getOrNull(gesturePage) ?: return
         if (!lasso.isUsable) {
-            // Too small to be a loop: a tap. A tap on a sticker, words or a picture picks it up.
+            // Too small to be a loop: a tap. A tap picks up the thing under it: a stroke of ink by its
+            // ink, a line by itself, anything else by its box. A drag draws a loop instead.
             if (!gestureMoved && xs.isNotEmpty()) {
-                val tapped = entry.elements.lastOrNull { it !is InkElement && it.model.bounds.contains(xs[0], ys[0]) }
+                val slop = TAP_SLOP * density / camera.scale
+                val tapped = entry.elements.lastOrNull { it.id !in entry.hidden && hits(it, xs[0], ys[0], slop) }
                 if (tapped != null) select(gesturePage, listOf(tapped))
             }
             return
@@ -1131,7 +1546,7 @@ internal class InkCanvasView(
             when (element) {
                 is InkElement -> lasso.selects(element.model)
                 // A sticker, a box of words or a picture is taken when the loop goes round its middle.
-                is StickerItem, is TextItem, is ImageItem ->
+                is StickerItem, is TextItem, is ImageItem, is VectorItem, is WebItem, is TableItem ->
                     element.model.bounds.let { lasso.contains(it.centerX, it.centerY) }
             }
         }
@@ -1242,7 +1657,20 @@ internal class InkCanvasView(
         val fontSize: Float,
         val color: Int,
         val field: EditText,
+        /** The table cell being typed in, when it is one rather than a box of words. */
+        val cell: CellEdit? = null,
+        /** The font the words are set in. */
+        val font: String = TextFonts.DEFAULT,
+        /** Bold, italic, underline, strike-through and alignment. */
+        val look: TextLook = TextLook.PLAIN,
+        /** True while the box grows with its words, up to [maxWidth], instead of wrapping at [boxWidth]. */
+        val autoWidth: Boolean = false,
+        /** How wide a box that grows with its words may grow: to the page's margin. */
+        val maxWidth: Float = boxWidth,
     )
+
+    /** A cell of a table, being typed in. */
+    private class CellEdit(val item: TableItem, val row: Int, val column: Int)
 
     private var typing: Typing? = null
 
@@ -1257,20 +1685,56 @@ internal class InkCanvasView(
     private fun openText(pageIndex: Int, x: Float, y: Float) {
         val entry = session.pages.getOrNull(pageIndex) ?: return
         clearSelection()
+        // A tap in a table types in the cell under it.
+        val table = entry.elements.lastOrNull { it is TableItem && it.model.bounds.contains(x, y) } as TableItem?
+        if (table != null) {
+            val inverse = table.model.transform.inverse()
+            val spot = inverse?.let { table.model.cellAt(it.mapX(x, y), it.mapY(x, y)) }
+            if (spot != null) {
+                val (row, column) = spot
+                val model = table.model
+                val origin = Affine.translation(
+                    model.columnLeft(column) + TableElement.PADDING,
+                    model.rowTop(row) + TableElement.PADDING,
+                ).then(model.transform)
+                startTyping(
+                    pageIndex, null, origin, model.columnWidths[column] - TableElement.PADDING * 2f,
+                    model.fontSize, model.color, model.cell(row, column), CellEdit(table, row, column),
+                )
+                return
+            }
+        }
         val hit = entry.elements.lastOrNull {
             it is TextItem && it.model.bounds.inflate(TEXT_HIT_SLOP).contains(x, y)
         } as TextItem?
         if (hit != null) {
-            startTyping(pageIndex, hit, hit.model.transform, hit.model.width, hit.model.fontSize, hit.model.color, hit.model.text)
+            val model = hit.model
+            // A box that grows with its words may grow to the page's margin, measured in its own units.
+            val room = (entry.page.size.width - TEXT_MARGIN - model.bounds.left) / model.transform.scaleFactor
+            startTyping(
+                pageIndex, hit, model.transform, model.width, model.fontSize, model.color, model.text,
+                font = model.font,
+                look = model.look,
+                autoWidth = model.autoWidth,
+                maxWidth = max(model.width, room),
+            )
             return
         }
         val page = entry.page.size
         val preset = tools.text
-        val boxWidth = min(NEW_TEXT_WIDTH, page.width - TEXT_MARGIN * 2f).coerceAtLeast(TextElement.MIN_SIDE)
-        val left = min(x, page.width - TEXT_MARGIN - boxWidth).coerceAtLeast(0f)
+        // A new box starts as narrow as a letter and grows as words are typed, to the page's margin,
+        // where they wrap. Its width is set by hand afterwards, from the sides of its frame.
+        val least = preset.size * 2f
+        val left = min(x, page.width - TEXT_MARGIN - least).coerceAtLeast(0f)
+        val room = max(least, page.width - TEXT_MARGIN - left)
         // The first line stands on the tap, as a line of writing would.
         val top = (y - preset.size * 0.9f).coerceIn(0f, max(0f, page.height - preset.size))
-        startTyping(pageIndex, null, Affine.translation(left, top), boxWidth, preset.size, preset.color, "")
+        startTyping(
+            pageIndex, null, Affine.translation(left, top), room, preset.size, preset.color, "",
+            font = tools.textFont,
+            autoWidth = true,
+            maxWidth = room,
+        )
     }
 
     private fun startTyping(
@@ -1281,6 +1745,11 @@ internal class InkCanvasView(
         fontSize: Float,
         color: Int,
         text: String,
+        cell: CellEdit? = null,
+        font: String = TextFonts.DEFAULT,
+        look: TextLook = TextLook.PLAIN,
+        autoWidth: Boolean = false,
+        maxWidth: Float = boxWidth,
     ) {
         val entry = session.pages.getOrNull(pageIndex) ?: return
         val field = EditText(context).apply {
@@ -1288,13 +1757,20 @@ internal class InkCanvasView(
             setPadding(0, 0, 0, 0)
             includeFontPadding = false
             setLineSpacing(0f, TextLayouts.LINE_SPACING)
-            typeface = TextLayouts.typeface
+            typeface = TextLayouts.typeface(font, look)
+            paintFlags = paintFlags or
+                (if (look.underline) Paint.UNDERLINE_TEXT_FLAG else 0) or
+                (if (look.strike) Paint.STRIKE_THRU_TEXT_FLAG else 0)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize)
             setTextColor(color)
             highlightColor = SELECTED_WORDS
             breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
             hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or when (look.align) {
+                TextAlign.START -> Gravity.START
+                TextAlign.CENTER -> Gravity.CENTER_HORIZONTAL
+                TextAlign.END -> Gravity.END
+            }
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -1305,9 +1781,21 @@ internal class InkCanvasView(
             pivotX = 0f
             pivotY = 0f
         }
-        addView(field, LayoutParams(ceil(boxWidth).toInt().coerceAtLeast(1), LayoutParams.WRAP_CONTENT))
+        if (autoWidth) {
+            // As wide as the words, from about a letter to the room the box has.
+            field.minWidth = ceil(fontSize * 0.6f).toInt()
+            field.maxWidth = ceil(maxWidth).toInt().coerceAtLeast(1)
+            addView(field, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        } else {
+            addView(field, LayoutParams(ceil(boxWidth).toInt().coerceAtLeast(1), LayoutParams.WRAP_CONTENT))
+        }
         original?.let { entry.hidden = entry.hidden + it.id }
-        typing = Typing(pageIndex, original, origin, boxWidth, fontSize, color, field)
+        // A table being typed in is drawn over the page without the words of that cell, which the field shows.
+        cell?.let {
+            entry.hidden = entry.hidden + it.item.id
+            if (it.item.model.header && it.row == 0) field.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        typing = Typing(pageIndex, original, origin, boxWidth, fontSize, color, field, cell, font, look, autoWidth, maxWidth)
         placeTyping()
         field.requestFocus()
         field.post {
@@ -1321,9 +1809,10 @@ internal class InkCanvasView(
     /** Keeps the box being typed in on its words' place as the page is moved or zoomed. */
     private fun placeTyping() {
         val now = typing ?: return
-        val scale = camera.scale * now.origin.a
+        val scale = camera.scale * now.origin.scaleFactor
         now.field.scaleX = scale
         now.field.scaleY = scale
+        now.field.rotation = Math.toDegrees(atan2(now.origin.b, now.origin.a).toDouble()).toFloat()
         now.field.translationX = camera.toViewX(layout.left(now.pageIndex) + now.origin.e)
         now.field.translationY = camera.toViewY(layout.top(now.pageIndex) + now.origin.f)
     }
@@ -1331,15 +1820,26 @@ internal class InkCanvasView(
     /** The box being typed in, as it stands in the view, with a little room round it. */
     private fun typingBox(now: Typing, room: Float = 0f): RectF {
         val field = now.field
-        val left = field.translationX
-        val top = field.translationY
         val height = max(field.height.toFloat(), now.fontSize * TextLayouts.LINE_SPACING)
-        return RectF(
-            left - room,
-            top - room,
-            left + field.width * field.scaleX + room,
-            top + height * field.scaleY + room,
-        )
+        // The box turns about its top-left corner with the words it holds; this is the upright box round it.
+        val turn = Math.toRadians(field.rotation.toDouble()).toFloat()
+        val w = field.width * field.scaleX
+        val h = height * field.scaleY
+        var left = Float.MAX_VALUE
+        var top = Float.MAX_VALUE
+        var right = -Float.MAX_VALUE
+        var bottom = -Float.MAX_VALUE
+        for ((sx, sy) in SelectionFrame.CORNERS) {
+            val lx = (sx + 1f) / 2f * w
+            val ly = (sy + 1f) / 2f * h
+            val x = field.translationX + lx * cos(turn) - ly * sin(turn)
+            val y = field.translationY + lx * sin(turn) + ly * cos(turn)
+            left = min(left, x)
+            top = min(top, y)
+            right = max(right, x)
+            bottom = max(bottom, y)
+        }
+        return RectF(left - room, top - room, right + room, bottom + room)
     }
 
     private fun inTypingBox(now: Typing, x: Float, y: Float): Boolean = typingBox(now, TYPING_REACH * density).contains(x, y)
@@ -1349,6 +1849,11 @@ internal class InkCanvasView(
      * changed words replace the old, and a box emptied is taken away.
      */
     fun commitText() {
+        removeCallbacks(readScribbles)
+        if (scribbles.isNotEmpty()) {
+            scribbles.clear()
+            surface.invalidate()
+        }
         val now = typing ?: return
         typing = null
         typingTouch = false
@@ -1363,6 +1868,17 @@ internal class InkCanvasView(
             surface.invalidate()
             return
         }
+        val cell = now.cell
+        if (cell != null) {
+            entry.hidden = entry.hidden - cell.item.id
+            val current = entry.elements.firstOrNull { it.id == cell.item.id } as? TableItem ?: cell.item
+            if (current.model.cell(cell.row, cell.column) != text) {
+                val updated = TableItem(Tables.fitted(current.model.withCell(cell.row, cell.column, text)))
+                editSelection(entry, listOf(current), listOf(updated))
+            }
+            surface.invalidate()
+            return
+        }
         val before = now.original
         before?.let { entry.hidden = entry.hidden - it.id }
         if (before != null && before.model.text == text) {
@@ -1373,16 +1889,23 @@ internal class InkCanvasView(
             null
         } else {
             TextItem(
-                TextElement(
-                    id = Ids.next(),
-                    pageId = entry.id,
-                    z = before?.model?.z ?: session.nextZ(),
-                    text = text,
-                    width = now.boxWidth,
-                    height = TextLayouts.height(text, now.boxWidth, now.fontSize),
-                    fontSize = now.fontSize,
-                    color = now.color,
-                    transform = now.origin,
+                TextLayouts.fitted(
+                    TextElement(
+                        id = Ids.next(),
+                        pageId = entry.id,
+                        z = before?.model?.z ?: session.nextZ(),
+                        text = text,
+                        width = now.boxWidth,
+                        height = now.fontSize,
+                        fontSize = now.fontSize,
+                        color = now.color,
+                        transform = now.origin,
+                        link = before?.model?.link,
+                        font = now.font,
+                        look = now.look,
+                        autoWidth = now.autoWidth,
+                    ),
+                    maxWidth = now.maxWidth,
                 ),
             )
         }
@@ -1393,15 +1916,226 @@ internal class InkCanvasView(
     /** Whether words are being typed. */
     val isTyping: Boolean get() = typing != null
 
-    private fun select(pageIndex: Int, elements: List<PageItem>) {
+    /**
+     * Selects [elements]. A new selection gets an upright box round them; one
+     * that was moved, turned or recoloured keeps the [frame] it had.
+     */
+    private fun select(pageIndex: Int, elements: List<PageItem>, frame: SelectionFrame? = null) {
         val entry = session.pages.getOrNull(pageIndex) ?: return
         var bounds = Bounds.EMPTY
         for (element in elements) bounds = bounds.union(element.model.bounds)
-        selection = Selection(pageIndex, elements, bounds)
+        val lone = elements.singleOrNull() as? VectorItem
+        val loneWords = elements.singleOrNull() as? TextItem
+        val fitted = frame ?: if (lone != null && lone.model.kind.isBox) {
+            SelectionFrame.hugging(lone.model.width, lone.model.height, lone.model.transform)
+        } else if (loneWords != null) {
+            // A box of words is framed round its own outline, so its sides can be pulled to set its width.
+            SelectionFrame.hugging(loneWords.model.width, loneWords.model.height, loneWords.model.transform)
+        } else {
+            SelectionFrame.around(bounds)
+        }
+        selection = Selection(pageIndex, elements, fitted)
         selectionDelta = Affine.IDENTITY
-        entry.hidden = elements.mapTo(HashSet()) { it.id }
+        // At rest a selection is drawn in its place in the stack, so moving it back and forth shows.
+        entry.hidden = emptySet()
         reportSelection()
         surface.invalidate()
+    }
+
+    // ---- Things that lead somewhere ------------------------------------------------
+
+    /**
+     * What a tap at ([x], [y]) on a page would open or play: a web card, or
+     * the mark of something that leads somewhere. With [wholeLinked], a tap
+     * anywhere on such a thing counts, not only on its mark: as when reading.
+     */
+    private fun targetAt(pageIndex: Int, x: Float, y: Float, wholeLinked: Boolean): PageItem? {
+        val entry = session.pages.getOrNull(pageIndex) ?: return null
+        if (entry.load != PageEntry.Load.LOADED) return null
+        val slop = TAP_SLOP * density / camera.scale
+        return entry.elements.lastOrNull { item ->
+            when {
+                item.id in entry.hidden -> false
+                item is WebItem -> {
+                    val inverse = item.model.transform.inverse()
+                    val lx = inverse?.mapX(x, y) ?: return@lastOrNull false
+                    val ly = inverse.mapY(x, y)
+                    lx in 0f..item.model.width && ly in 0f..item.model.height
+                }
+                item.model.link != null -> {
+                    val badge = WebCards.badge(item.model.bounds)
+                    badge.inset(-slop, -slop)
+                    badge.contains(x, y) || (wholeLinked && hits(item, x, y, slop))
+                }
+                else -> false
+            }
+        }
+    }
+
+    /** True when ([x], [y]) lies on the item itself: on its ink or outline, or in its box. */
+    private fun hits(item: PageItem, x: Float, y: Float, slop: Float): Boolean = when (item) {
+        is InkElement -> Eraser.touches(item.model, Eraser.Sweep(x, y, x, y, slop))
+        is VectorItem -> Sketcher.hit(item.model, x, y, slop)
+        else -> item.model.bounds.contains(x, y)
+    }
+
+    private fun activate(item: PageItem) {
+        val card = (item as? WebItem)?.model
+        when {
+            card != null && card.kind == WebKind.VIDEO -> callbacks?.onPlayVideo(card)
+            card != null -> callbacks?.onOpenLink(card.url)
+            else -> item.model.link?.let { callbacks?.onOpenLink(it) }
+        }
+    }
+
+    /** Where something new goes: the middle of what is on screen, on the page there or the one in view. */
+    private fun placeAt(): Pair<Int, Pair<Float, Float>>? {
+        val viewX = width / 2f
+        val viewY = (topInset + height - bottomReserve) / 2f
+        var pageIndex = layout.pageAt(camera.toDocX(viewX), camera.toDocY(viewY))
+        if (pageIndex < 0) pageIndex = reportedPage
+        if (session.pages.getOrNull(pageIndex) == null) return null
+        bindPage(pageIndex)
+        return pageIndex to (toPageX(viewX) to toPageY(viewY))
+    }
+
+    /**
+     * Puts a web card in the middle of what is on screen and selects it, so it
+     * can be moved and sized straight away. One undo step.
+     */
+    fun placeWeb(
+        kind: WebKind,
+        url: String,
+        title: String,
+        description: String,
+        site: String,
+        image: String?,
+        bitmap: Bitmap?,
+    ): Boolean {
+        commitText()
+        clearSelection()
+        val (pageIndex, middle) = placeAt() ?: return false
+        val entry = session.pages[pageIndex]
+        val page = entry.page.size
+        val (w, h) = WebCards.defaultSize(kind, title.ifEmpty { url })
+        val fit = min(1f, (page.width - TEXT_MARGIN * 2f) / w)
+        val boxWidth = w * fit
+        val boxHeight = h * fit
+        val left = (middle.first - boxWidth / 2f).coerceIn(0f, max(0f, page.width - boxWidth))
+        val top = (middle.second - boxHeight / 2f).coerceIn(0f, max(0f, page.height - boxHeight))
+        val model = WebElement(
+            id = Ids.next(),
+            pageId = entry.id,
+            z = session.nextZ(),
+            kind = kind,
+            url = url,
+            title = title,
+            description = description,
+            site = site,
+            image = image,
+            width = boxWidth,
+            height = boxHeight,
+            transform = Affine.translation(left, top),
+        )
+        val item = WebItem(model, bitmap)
+        editSelection(entry, emptyList(), listOf(item))
+        select(pageIndex, listOf(item))
+        return true
+    }
+
+    /** Puts an empty table of [rows] by [columns] in the middle of what is on screen, selected. One undo step. */
+    fun placeTable(rows: Int, columns: Int): Boolean {
+        commitText()
+        clearSelection()
+        val (pageIndex, middle) = placeAt() ?: return false
+        val entry = session.pages[pageIndex]
+        val page = entry.page.size
+        var table = TableElement.blank(Ids.next(), entry.id, session.nextZ(), rows, columns, tools.text.size, tools.text.color, Affine.IDENTITY)
+        // Wider than the page allows, the columns narrow to fit.
+        val room = page.width - TEXT_MARGIN * 2f
+        if (table.width > room) {
+            val narrow = (room / columns).coerceAtLeast(TableElement.MIN_COLUMN)
+            table = table.copy(columnWidths = FloatArray(columns) { narrow })
+        }
+        val left = (middle.first - table.width / 2f).coerceIn(0f, max(0f, page.width - table.width))
+        val top = (middle.second - table.height / 2f).coerceIn(0f, max(0f, page.height - table.height))
+        val item = TableItem(table.copy(transform = Affine.translation(left, top)))
+        editSelection(entry, emptyList(), listOf(item))
+        select(pageIndex, listOf(item))
+        return true
+    }
+
+    /** Makes everything selected lead to [link], or to nowhere when null. One undo step; it stays selected. */
+    fun linkSelection(link: String?) {
+        val selected = selection ?: return
+        val entry = session.pages.getOrNull(selected.pageIndex) ?: return
+        val before = selected.elements.filter { it.model.link != link }
+        if (before.isEmpty()) return
+        val after = before.map { it.withLink(link) }
+        editSelection(entry, before, after)
+        val replaced = after.associateBy { it.id }
+        select(selected.pageIndex, selected.elements.map { replaced[it.id] ?: it }, selected.frame)
+    }
+
+    /** Changes the table selected alone: its rows, its columns, its heading. One undo step; it stays selected. */
+    fun editTable(change: (TableElement) -> TableElement) {
+        val selected = selection ?: return
+        val table = selected.elements.singleOrNull() as? TableItem ?: return
+        val entry = session.pages.getOrNull(selected.pageIndex) ?: return
+        val changed = Tables.fitted(change(table.model))
+        if (changed == table.model) return
+        val item = TableItem(changed)
+        editSelection(entry, listOf(table), listOf(item))
+        select(selected.pageIndex, listOf(item))
+    }
+
+    /** Takes the selection off its page to be drawn over everything while dragged, or puts it back in its place. */
+    private fun liftSelection(selected: Selection, lift: Boolean) {
+        val entry = session.pages.getOrNull(selected.pageIndex) ?: return
+        entry.hidden = if (lift) selected.elements.mapTo(HashSet()) { it.id } else emptySet()
+        surface.invalidate()
+    }
+
+    /**
+     * Moves the selection back or forth in the stack of what is on its page.
+     * One undo step; the selection stays selected.
+     */
+    fun arrangeSelection(action: Arrange) {
+        val selected = selection ?: return
+        val entry = session.pages.getOrNull(selected.pageIndex) ?: return
+        if (entry.load != PageEntry.Load.LOADED) return
+        val ids = selected.elements.mapTo(HashSet()) { it.id }
+        val changes = Layers.arrange(entry.elements.map { it.model }, ids, action)
+        if (changes.isEmpty()) return
+        val before = entry.elements.filter { it.id in changes }
+        val after = before.map { it.duplicated(it.id, it.model.pageId, changes.getValue(it.id), it.model.transform) }
+        editSelection(entry, before, after)
+        val restacked = after.associateBy { it.id }
+        select(selected.pageIndex, selected.elements.map { restacked[it.id] ?: it }, selected.frame)
+    }
+
+    /**
+     * Changes the look of the shapes and lines selected, as one undo step; the
+     * rest of the selection is left as it is, and stays selected.
+     */
+    fun restyleSelection(change: (VectorElement) -> VectorElement) {
+        val selected = selection ?: return
+        val entry = session.pages.getOrNull(selected.pageIndex) ?: return
+        val before = ArrayList<PageItem>()
+        val after = ArrayList<PageItem>()
+        for (item in selected.elements) {
+            if (item !is VectorItem) continue
+            val changed = change(item.model)
+            if (changed == item.model) continue
+            before += item
+            after += VectorItem(changed)
+        }
+        if (before.isEmpty()) return
+        editSelection(entry, before, after)
+        val replaced = after.associateBy { it.id }
+        // A line may change its course (a curve bows, an elbow turns), so its box is found afresh.
+        val reshaped = after.any { (it.model as VectorElement).kind == VectorKind.LINE }
+        select(selected.pageIndex, selected.elements.map { replaced[it.id] ?: it }, if (reshaped) null else selected.frame)
     }
 
     /** Ends the selection, leaving the ink where it is. */
@@ -1416,29 +2150,115 @@ internal class InkCanvasView(
         session.pages.getOrNull(selected.pageIndex)?.hidden = emptySet()
         selection = null
         selectionDelta = Affine.IDENTITY
+        reportedBox = null
         callbacks?.onSelectionChanged(null)
     }
 
     private fun continueScale(viewX: Float, viewY: Float) {
         val selected = selection ?: return
         bindPage(selected.pageIndex)
-        val box = selected.bounds
-        val startDiagonal = hypot(box.width, box.height).coerceAtLeast(1f)
-        val diagonal = hypot(toPageX(viewX) - box.left, toPageY(viewY) - box.top)
-        val factor = (diagonal / startDiagonal).coerceIn(MIN_SELECTION_SCALE, MAX_SELECTION_SCALE)
-        selectionDelta = Affine.scale(factor, factor, box.left, box.top)
+        val frame = selected.frame
+        val lone = selected.elements.singleOrNull() as? VectorItem
+        if (lone != null && lone.model.kind.isBox) {
+            // A lone shape is stretched by its corner to any width and height, its other corner staying put.
+            selectionDelta = frame.stretchTo(toPageX(viewX), toPageY(viewY), VectorElement.MIN_SIDE * 4f)
+            surface.invalidate()
+            return
+        }
+        // The corner across from the handle stays where it is.
+        val anchorX = frame.pointX(-frame.halfW, -frame.halfH)
+        val anchorY = frame.pointY(-frame.halfW, -frame.halfH)
+        val startDiagonal = (2f * hypot(frame.halfW, frame.halfH)).coerceAtLeast(1f)
+        val diagonal = hypot(toPageX(viewX) - anchorX, toPageY(viewY) - anchorY)
+        val factor = settleScale(selected, anchorX, anchorY, diagonal / startDiagonal)
+            .coerceIn(MIN_SELECTION_SCALE, MAX_SELECTION_SCALE)
+        selectionDelta = Affine.scale(factor, factor, anchorX, anchorY)
+        surface.invalidate()
+    }
+
+    /**
+     * A resize settled where it is worth settling. A lone box of words lands
+     * on the letter sizes the text tool offers, its size shown as it goes;
+     * anything else upright lands its far edges on the page's edges and
+     * margins and on the edges of what is around it, or takes the width or
+     * height of something there. A guide shows what it landed on.
+     */
+    private fun settleScale(selected: Selection, anchorX: Float, anchorY: Float, factor: Float): Float {
+        clearSnapGuides()
+        val words = loneWords(selected)
+        if (words != null) {
+            val transform = words.model.transform
+            val size = words.model.fontSize * hypot(transform.a, transform.b)
+            if (size <= 0f) return factor
+            val settled = Snaps.letterSize(size * factor, Defaults.TEXT.sizes, LETTER_SIZE_SHARE)
+            snapLabel = context.getString(R.string.text_size_points, settled.roundToInt())
+            val frame = selected.frame
+            snapLabelX = anchorX + (frame.pointX(frame.halfW, frame.halfH) - anchorX) * (settled / size)
+            snapLabelY = anchorY + (frame.pointY(frame.halfW, frame.halfH) - anchorY) * (settled / size)
+            return settled / size
+        }
+        if (abs(selected.frame.angle) > UPRIGHT) return factor
+        var content = Bounds.EMPTY
+        for (element in selected.elements) content = content.union(element.model.bounds)
+        val settled = Snaps.scale(anchorX, anchorY, content, factor, snapTargetsFor(selected), SNAP_REACH * density / camera.scale)
+        snapGuideX = settled.guideX
+        snapGuideY = settled.guideY
+        snapSameAs = settled.sameAs
+        return settled.value
+    }
+
+    /** What a resize of [selected] can settle on: the page, and the things on it other than handwriting. */
+    private fun snapTargetsFor(selected: Selection): Snaps.Targets {
+        snapTargets?.let { return it }
+        val entry = session.pages[selected.pageIndex]
+        val ids = selected.elements.mapTo(HashSet()) { it.id }
+        val others = entry.elements
+            .filter { it.id !in ids && !(it is InkElement && it.model.shape == null) }
+            .map { it.model.bounds }
+        return Snaps.targets(entry.page.size.width, entry.page.size.height, others).also { snapTargets = it }
+    }
+
+    private fun clearSnapGuides() {
+        snapGuideX = null
+        snapGuideY = null
+        snapSameAs = null
+        snapLabel = null
+    }
+
+    /** The resize is over: nothing more to settle on until the next. */
+    private fun endSnapping() {
+        clearSnapGuides()
+        snapTargets = null
+    }
+
+    /**
+     * Turns the selection about its centre as the finger goes round it. Near
+     * upright, square or any eighth of a turn, it settles there, so a slight
+     * tilt never has to be fought.
+     */
+    private fun continueTurn(viewX: Float, viewY: Float) {
+        val selected = selection ?: return
+        val frame = selected.frame
+        val centreX = camera.toViewX(layout.left(selected.pageIndex) + frame.cx)
+        val centreY = camera.toViewY(layout.top(selected.pageIndex) + frame.cy)
+        val turn = SelectionFrame.snapped(frame.angle + atan2(viewY - centreY, viewX - centreX) - turnStart) - frame.angle
+        selectionDelta = Affine.rotation(turn, frame.cx, frame.cy)
         surface.invalidate()
     }
 
     private fun commitSelectionTransform() {
+        endSnapping()
         val selected = selection ?: return
         val delta = selectionDelta
         selectionDelta = Affine.IDENTITY
-        if (delta.isIdentity) return
+        if (delta.isIdentity) {
+            liftSelection(selected, false)
+            return
+        }
         val entry = session.pages.getOrNull(selected.pageIndex) ?: return
         val moved = selected.elements.map { it.withTransform(it.model.transform.then(delta)) }
         editSelection(entry, selected.elements, moved)
-        select(selected.pageIndex, moved)
+        select(selected.pageIndex, moved, selected.frame.after(delta))
     }
 
     fun deleteSelection() {
@@ -1459,7 +2279,7 @@ internal class InkCanvasView(
         }
         dropSelection()
         editSelection(entry, emptyList(), copies)
-        select(selected.pageIndex, copies)
+        select(selected.pageIndex, copies, selected.frame.after(offset))
     }
 
     fun recolorSelection(colorArgb: Int) {
@@ -1473,12 +2293,29 @@ internal class InkCanvasView(
                 is StickerItem -> recolouredSticker(item, colorArgb) ?: item
                 is TextItem -> if (item.model.color == colorArgb) item else item.withColor(colorArgb)
                 is ImageItem -> item
+                is VectorItem -> if (item.model.style.strokeColor == colorArgb) item else item.withColor(colorArgb)
+                is TableItem -> if (item.model.color == colorArgb) item else item.withColor(colorArgb)
+                is WebItem -> item
             }
         }
         val before = selected.elements.filterIndexed { index, item -> recoloured[index] !== item }
         if (before.isEmpty()) return
         editSelection(entry, before, recoloured.filterIndexed { index, item -> selected.elements[index] !== item })
-        select(selected.pageIndex, recoloured)
+        select(selected.pageIndex, recoloured, selected.frame)
+    }
+
+    /** Changes how the boxes of words in the selection are set, as one undo step; the rest is left as it is. */
+    fun restyleWords(edit: WordsEdit) {
+        val selected = selection ?: return
+        val entry = session.pages.getOrNull(selected.pageIndex) ?: return
+        val changed = selected.elements.map { item ->
+            if (item is TextItem && item.model.edited(edit) != item.model) item.restyled { it.edited(edit) } else item
+        }
+        val before = selected.elements.filterIndexed { index, item -> changed[index] !== item }
+        if (before.isEmpty()) return
+        editSelection(entry, before, changed.filterIndexed { index, item -> selected.elements[index] !== item })
+        // The boxes may have grown or shrunk with their words, so the frame is fitted round them again.
+        select(selected.pageIndex, changed)
     }
 
     /** The same sticker drawn in [colorArgb], or null when its art does not take a colour. */
@@ -1490,6 +2327,25 @@ internal class InkCanvasView(
         return StickerItem(item.model.copy(tint = colorArgb), art)
     }
 
+    /** The picture selected alone, or null. */
+    fun selectedPicture(): ImageElement? = (selection?.elements?.singleOrNull() as? ImageItem)?.model
+
+    /**
+     * Puts another file in a selected picture's place, as one undo step: the
+     * same box, the same erasing, its pixels [bitmap]. Used for a picture with
+     * its background taken out. Nothing happens when that picture is no longer
+     * selected.
+     */
+    fun replacePicture(pictureId: String, hash: String, bitmap: Bitmap?) {
+        val selected = selection ?: return
+        val old = selected.elements.singleOrNull() as? ImageItem ?: return
+        if (old.id != pictureId) return
+        val entry = session.pages.getOrNull(selected.pageIndex) ?: return
+        val replaced = ImageItem(old.model.copy(blob = hash), bitmap)
+        editSelection(entry, listOf(old), listOf(replaced))
+        select(selected.pageIndex, listOf(replaced), selected.frame)
+    }
+
     private fun editSelection(entry: PageEntry, removed: List<PageItem>, added: List<PageItem>) {
         ownEdit = true
         try {
@@ -1499,36 +2355,233 @@ internal class InkCanvasView(
         }
     }
 
-    private fun selectionViewBox(selected: Selection): RectF {
-        val bounds = selected.bounds.transformed(selectionDelta)
-        val originX = layout.left(selected.pageIndex)
-        val originY = layout.top(selected.pageIndex)
+    /** The selection's box as it stands in the view now, a little bigger than what it holds. */
+    private fun selectionViewFrame(selected: Selection): SelectionFrame {
+        val frame = selected.frame.after(selectionDelta)
         val pad = SELECTION_PADDING * density
-        return RectF(
-            camera.toViewX(originX + bounds.left) - pad,
-            camera.toViewY(originY + bounds.top) - pad,
-            camera.toViewX(originX + bounds.right) + pad,
-            camera.toViewY(originY + bounds.bottom) + pad,
+        return SelectionFrame(
+            camera.toViewX(layout.left(selected.pageIndex) + frame.cx),
+            camera.toViewY(layout.top(selected.pageIndex) + frame.cy),
+            frame.halfW * camera.scale + pad,
+            frame.halfH * camera.scale + pad,
+            frame.angle,
         )
     }
 
-    private fun onHandle(box: RectF, x: Float, y: Float): Boolean {
-        val reach = HANDLE_REACH * density
-        return abs(x - box.right) <= reach && abs(y - box.bottom) <= reach
+    // ---- A lone line's handles ------------------------------------------------------
+
+    /** The lone line selected, if a single line is all that is selected. */
+    private fun loneLine(selected: Selection): VectorItem? =
+        (selected.elements.singleOrNull() as? VectorItem)?.takeIf { it.model.kind == VectorKind.LINE }
+
+    private fun loneWords(selected: Selection): TextItem? = selected.elements.singleOrNull() as? TextItem
+
+    // A box of words whose width is being set by a side handle: the box as it was, and which side.
+    private var widthOriginal: TextItem? = null
+    private var widthSide = 0
+
+    /**
+     * Sets the width of the box of words being pulled by a side, so its far
+     * side stays where it is and its words wrap within it. The width is then
+     * the box's own: it no longer follows its words.
+     */
+    private fun continueWidth(viewX: Float, viewY: Float) {
+        val selected = selection ?: return
+        val original = widthOriginal ?: return
+        val model = original.model
+        val inverse = model.transform.inverse() ?: return
+        val px = toPageX(viewX)
+        val py = toPageY(viewY)
+        val along = inverse.mapX(px, py)
+        val least = max(model.fontSize * 1.5f, TextElement.MIN_SIDE)
+        val settledAlong = settleSide(selected, model, along)
+        val (width, origin) = if (widthSide > 0) {
+            settledAlong.coerceIn(least, TextElement.MAX_SIDE) to model.transform
+        } else {
+            val left = settledAlong.coerceIn(model.width - TextElement.MAX_SIDE, model.width - least)
+            (model.width - left) to Affine.translation(left, 0f).then(model.transform)
+        }
+        val resized = original.restyled { it.copy(width = width, transform = origin, autoWidth = false) }
+        selected.elements = listOf(resized)
+        selected.frame = SelectionFrame.hugging(resized.model.width, resized.model.height, resized.model.transform)
+        surface.invalidate()
     }
+
+    /**
+     * Where the dragged side of an upright box of words settles, along its own
+     * width: on the page's edges and margins and the edges of what is around
+     * it, or, dragged by its right side, at the width of something there.
+     */
+    private fun settleSide(selected: Selection, model: TextElement, along: Float): Float {
+        clearSnapGuides()
+        val t = model.transform
+        val scale = hypot(t.a, t.b)
+        if (scale <= 0f || abs(t.b) > UPRIGHT * scale || t.a <= 0f) return along
+        val reach = SNAP_REACH * density / camera.scale
+        val targets = snapTargetsFor(selected)
+        return if (widthSide > 0) {
+            val settled = Snaps.width(t.e, along * scale, targets, reach)
+            snapGuideX = settled.guideX
+            snapSameAs = settled.sameAs
+            settled.value / scale
+        } else {
+            val settled = Snaps.edge(t.e + along * scale, targets, reach)
+            snapGuideX = settled.guideX
+            (settled.value - t.e) / scale
+        }
+    }
+
+    private fun commitWidth() {
+        endSnapping()
+        val selected = selection
+        val original = widthOriginal
+        widthOriginal = null
+        if (selected == null || original == null) return
+        val resized = selected.elements.single() as? TextItem ?: return
+        val entry = session.pages.getOrNull(selected.pageIndex) ?: return
+        if (resized === original) {
+            liftSelection(selected, false)
+            return
+        }
+        editSelection(entry, listOf(original), listOf(resized))
+        select(selected.pageIndex, listOf(resized))
+    }
+
+    private fun abortWidth() {
+        endSnapping()
+        val selected = selection
+        val original = widthOriginal
+        widthOriginal = null
+        if (selected == null || original == null) return
+        selected.elements = listOf(original)
+        selected.frame = SelectionFrame.hugging(original.model.width, original.model.height, original.model.transform)
+        liftSelection(selected, false)
+    }
+
+    /**
+     * Where a line's handles stand on its page: its start, its middle and its
+     * end. The middle of a line of two points is halfway along it, ready to be
+     * pulled into a bend; an elbow's middle is the middle of its middle run.
+     */
+    private fun lineHandles(item: VectorItem): List<PointF> {
+        val e = item.model
+        val p = e.points
+        val n = e.pointCount
+        val (mx, my) = when {
+            e.lineType == LineType.ELBOW -> {
+                val route = Sketcher.route(e)
+                val a = route[route.size / 2 - 1]
+                val b = route[route.size / 2]
+                ((a.first + b.first) / 2f) to ((a.second + b.second) / 2f)
+            }
+            n >= 3 -> p[2 * (n / 2)] to p[2 * (n / 2) + 1]
+            else -> ((p[0] + p[2]) / 2f) to ((p[1] + p[3]) / 2f)
+        }
+        val t = e.transform
+        return listOf(p[0] to p[1], mx to my, p[2 * n - 2] to p[2 * n - 1]).map { (x, y) -> PointF(t.mapX(x, y), t.mapY(x, y)) }
+    }
+
+    /** The handles of the lone line selected, in the view; empty when the selection is anything else. */
+    private fun lineHandlesInView(selected: Selection): List<PointF> {
+        val line = loneLine(selected) ?: return emptyList()
+        val originX = layout.left(selected.pageIndex)
+        val originY = layout.top(selected.pageIndex)
+        return lineHandles(line).map { PointF(camera.toViewX(originX + it.x), camera.toViewY(originY + it.y)) }
+    }
+
+    /** Which of the lone line's handles is under ([x], [y]) in the view, or -1. The ends come before the middle. */
+    private fun lineHandleAt(selected: Selection, x: Float, y: Float): Int {
+        val handles = lineHandlesInView(selected)
+        if (handles.isEmpty()) return -1
+        val reach = SelectionChrome.HANDLE_REACH * density
+        for (index in intArrayOf(0, 2, 1)) {
+            if (hypot(x - handles[index].x, y - handles[index].y) <= reach) return index
+        }
+        return -1
+    }
+
+    /** Moves the handle being dragged: an end goes where the finger is; the middle bends the line. */
+    private fun continuePoint(viewX: Float, viewY: Float) {
+        val selected = selection ?: return
+        val original = pointOriginal ?: return
+        bindPage(selected.pageIndex)
+        val e = original.model
+        val inverse = e.transform.inverse() ?: return
+        val px = toPageX(viewX)
+        val py = toPageY(viewY)
+        val x = inverse.mapX(px, py)
+        val y = inverse.mapY(px, py)
+        // Pulled by its middle, a straight line bends into a curve, not a corner.
+        selected.elements = listOf(VectorItem(LineEdits.moveHandle(e, pointIndex, x, y)))
+        surface.invalidate()
+    }
+
+    private fun commitPoint() {
+        val selected = selection ?: return
+        val original = pointOriginal ?: return
+        pointOriginal = null
+        val changed = selected.elements.single()
+        if (changed === original) {
+            liftSelection(selected, false)
+            return
+        }
+        val entry = session.pages.getOrNull(selected.pageIndex) ?: return
+        editSelection(entry, listOf(original), listOf(changed))
+        select(selected.pageIndex, listOf(changed))
+    }
+
+    /** The upright box in the view that holds the selection's box and its turning knob. */
+    /**
+     * What the editor's bar keeps clear of, in view pixels: the frame with its
+     * handle and knob, and what is selected as it is drawn. A sketched outline
+     * can wobble past the frame that hugs a shape's box, more so zoomed in.
+     */
+    private fun selectionViewBox(selected: Selection): RectF {
+        val box = SelectionChrome.reach(selectionViewFrame(selected), density)
+        var drawn = Bounds.EMPTY
+        for (element in selected.elements) drawn = drawn.union(element.model.bounds)
+        if (drawn.isEmpty) return box
+        drawn = drawn.transformed(selectionDelta)
+        val left = layout.left(selected.pageIndex)
+        val top = layout.top(selected.pageIndex)
+        box.union(
+            camera.toViewX(left + drawn.left),
+            camera.toViewY(top + drawn.top),
+            camera.toViewX(left + drawn.right),
+            camera.toViewY(top + drawn.bottom),
+        )
+        return box
+    }
+
+    /** Where the selection was last said to be, so the bar is told again only when that changes. */
+    private var reportedBox: RectF? = null
 
     private fun reportSelection() {
         val selected = selection
         if (selected == null) {
+            reportedBox = null
             callbacks?.onSelectionChanged(null)
             return
         }
         val box = selectionViewBox(selected)
+        reportedBox = box
         callbacks?.onSelectionChanged(
             SelectionInfo(
                 box.left, box.top, box.right, box.bottom, selected.elements.size,
                 canRecolour = selected.elements.any {
-                    it is InkElement || it is TextItem || (it is StickerItem && stickers.isTintable(it.model.sticker))
+                    it is InkElement || it is TextItem || it is VectorItem ||
+                        (it is StickerItem && stickers.isTintable(it.model.sticker))
+                },
+                look = SelectionLook.of(selected.elements.filterIsInstance<VectorItem>().map { it.model }),
+                link = selected.elements.map { it.model.link }.distinct().singleOrNull(),
+                table = (selected.elements.singleOrNull() as? TableItem)?.model,
+                picture = selected.elements.singleOrNull() is ImageItem,
+                words = selected.elements.filterIsInstance<TextItem>().takeIf { it.isNotEmpty() }?.let { boxes ->
+                    SelectionWords(
+                        font = boxes.map { it.model.font }.distinct().singleOrNull(),
+                        fontSize = boxes.first().model.fontSize,
+                        look = boxes.first().model.look,
+                    )
                 },
             ),
         )
@@ -1542,22 +2595,167 @@ internal class InkCanvasView(
         shapeStartY = toPageY(event.y)
         shapeEndX = shapeStartX
         shapeEndY = shapeStartY
+        // One wobble for the whole drag, so the outline does not shimmer while it is drawn.
+        shapeSeed = Random.nextInt(1, Int.MAX_VALUE)
+    }
+
+    /** The shape or line the drag so far would make, or null while it is too small to be one. */
+    private fun shapeDraft(pageId: String, id: String, z: Long): VectorElement? {
+        if (hypot(shapeEndX - shapeStartX, shapeEndY - shapeStartY) < MIN_SHAPE_EXTENT) return null
+        return VectorDrafts.drag(tools, tools.tool, id, pageId, z, shapeSeed, shapeStartX, shapeStartY, shapeEndX, shapeEndY)
     }
 
     private fun finishShape() {
         val entry = session.pages.getOrNull(gesturePage) ?: return
-        val brush = tools.brush(Tool.SHAPE) ?: return
-        if (hypot(shapeEndX - shapeStartX, shapeEndY - shapeStartY) < MIN_SHAPE_EXTENT) return
-        val points = Shapes.build(tools.shapeKind, shapeStartX, shapeStartY, shapeEndX, shapeEndY)
-        val model = StrokeElement(
-            id = Ids.next(),
-            pageId = entry.id,
-            z = session.nextZ(),
-            brush = brush,
-            points = points,
-            shape = tools.shapeKind,
-        )
-        InkElement.create(model)?.let { session.addInk(entry, listOf(it)) }
+        val model = shapeDraft(entry.id, Ids.next(), session.nextZ()) ?: return
+        session.addInk(entry, listOf(VectorItem(model)))
+    }
+
+    // ---- Picking things up with any tool ---------------------------------------------
+
+    /**
+     * The thing on a page at ([x], [y]), the topmost: a shape, a line, a
+     * sticker, a box of words, a picture, a table or a card. Handwriting is
+     * left to the lasso, so writing over words never picks them up.
+     */
+    private fun objectAt(pageIndex: Int, x: Float, y: Float): PageItem? {
+        val entry = session.pages.getOrNull(pageIndex) ?: return null
+        if (entry.load != PageEntry.Load.LOADED) return null
+        val slop = TAP_SLOP * density / camera.scale
+        return entry.elements.lastOrNull { item ->
+            item.id !in entry.hidden &&
+                !(item is InkElement && item.model.shape == null) &&
+                hits(item, x, y, slop)
+        }
+    }
+
+    /** A quick tap on a thing selects it, as the lasso's would. True when it did. */
+    private fun pickUpTapped(quick: Boolean): Boolean {
+        if (gestureMoved || !quick || dismissedSelection) return false
+        val target = objectAt(gesturePage, toPageX(downX), toPageY(downY)) ?: return false
+        select(gesturePage, listOf(target))
+        return true
+    }
+
+    /**
+     * The pen has been held still on a thing: the wet dot it was starting goes,
+     * the thing is selected, and, still held, it is carried with the pen.
+     */
+    private fun pickUpHeld() {
+        val target = holdTarget ?: return
+        holdTarget = null
+        if (mode != Mode.INK || gestureMoved) return
+        strokeId?.let { id ->
+            wet.cancelStroke(id)
+            pending.remove(id)
+            strokeId = null
+        }
+        select(gesturePage, listOf(target))
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        selection?.let { liftSelection(it, true) }
+        mode = Mode.MOVE_SELECTION
+    }
+
+    private fun cancelHold() {
+        if (holdTarget == null) return
+        holdTarget = null
+        removeCallbacks(holdToSelect)
+    }
+
+    private fun cancelStroke() {
+        val id = strokeId ?: return
+        wet.cancelStroke(id)
+        pending.remove(id)
+        strokeId = null
+    }
+
+    // ---- Writing to type -------------------------------------------------------------
+
+    /**
+     * The pen came down beside the box being typed in, with writing to type
+     * on: what it writes is shown faintly and read into the box. False when
+     * it came down beside the pages, where there is nothing to write on.
+     */
+    private fun beginScribble(event: MotionEvent): Boolean {
+        val pageIndex = layout.pageAt(camera.toDocX(downX), camera.toDocY(downY))
+        if (pageIndex < 0) return false
+        val entry = session.pages.getOrNull(pageIndex) ?: return false
+        // More writing: what came before waits for it, to be read together.
+        removeCallbacks(readScribbles)
+        requestUnbufferedDispatch(event)
+        bindPage(pageIndex)
+        beginInk(event, SCRIBBLE_BRUSH)
+        strokeId?.let { pending[it] = Pending(entry.id, SCRIBBLE_BRUSH, scribble = true) }
+        mode = Mode.SCRIBBLE
+        return true
+    }
+
+    private fun keepScribble(pageId: String, stroke: Stroke) {
+        val pageIndex = session.pages.indexOfFirst { it.id == pageId }
+        if (pageIndex < 0) return
+        val inputs = stroke.inputs
+        val count = inputs.size
+        if (count == 0) return
+        val x = FloatArray(count)
+        val y = FloatArray(count)
+        val t = LongArray(count)
+        val input = StrokeInput()
+        for (i in 0 until count) {
+            inputs.populate(i, input)
+            x[i] = input.x
+            y[i] = input.y
+            t[i] = input.elapsedTimeMillis
+        }
+        scribbles += Scribbled(pageIndex, stroke, Scribble(x, y, t))
+    }
+
+    /**
+     * Reads the writing beside the box into it, at the cursor, and lets the
+     * faint writing go; [then] runs once it is in.
+     */
+    private fun readScribbled(then: (() -> Unit)?) {
+        removeCallbacks(readScribbles)
+        val reader = handwriting
+        val now = typing
+        val batch = scribbles.toList()
+        if (batch.isEmpty() || reader == null || now == null) {
+            scribbles.removeAll(batch)
+            surface.invalidate()
+            then?.invoke()
+            return
+        }
+        var left = Float.MAX_VALUE
+        var top = Float.MAX_VALUE
+        var right = -Float.MAX_VALUE
+        var bottom = -Float.MAX_VALUE
+        for (scribbled in batch) {
+            for (i in scribbled.points.x.indices) {
+                left = min(left, scribbled.points.x[i])
+                right = max(right, scribbled.points.x[i])
+                top = min(top, scribbled.points.y[i])
+                bottom = max(bottom, scribbled.points.y[i])
+            }
+        }
+        val field = now.field
+        val at = field.selectionStart.coerceIn(0, field.length())
+        val before = field.text.subSequence(0, at).toString()
+        reader.read(batch.map { it.points }, before, right - left, bottom - top) { reading ->
+            scribbles.removeAll(batch)
+            surface.invalidate()
+            if (reading != null && typing === now) {
+                val text = spacedReading(before, reading)
+                if (text.isNotEmpty()) {
+                    val cursor = field.selectionStart.coerceIn(0, field.length())
+                    field.text.insert(cursor, text)
+                }
+            }
+            then?.invoke()
+        }
+    }
+
+    /** Ends the typing, after reading in any writing still waiting beside the box. */
+    private fun closeTyping() {
+        if (scribbles.isEmpty()) commitText() else readScribbled { commitText() }
     }
 
     // ---- Pan, zoom, fling ------------------------------------------------------------
@@ -1856,11 +3054,25 @@ internal class InkCanvasView(
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         private val dashes = DashPathEffect(floatArrayOf(7f * density, 5f * density), 0f)
         private val path = Path()
+        private val chrome = SelectionChrome(density)
+        private val scribbleRenderer = CanvasStrokeRenderer.create()
+        private val scribbleMatrix = Matrix()
+        private val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val labelBack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6202124.toInt() }
+        private val labelText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            textSize = 12f * density
+            isFakeBoldText = false
+        }
+        private val vectors = VectorPainter()
         private val scaleMatrix = Matrix()
         private val overlayMatrix = Matrix()
 
         override fun onDraw(canvas: Canvas) {
-            canvas.drawColor(SURROUND)
+            canvas.drawColor(if (darkChrome) SURROUND_DARK else SURROUND)
             if (!cameraReady) return
             stepScroller()
 
@@ -1888,7 +3100,7 @@ internal class InkCanvasView(
 
                 // One tight shadow, cast downward, tinted to the surround.
                 shadow.color = page.paper.tone.argb
-                shadow.setShadowLayer(5f * density, 0f, 2f * density, PAGE_SHADOW)
+                shadow.setShadowLayer(5f * density, 0f, 2f * density, if (darkChrome) PAGE_SHADOW_DARK else PAGE_SHADOW)
                 canvas.drawRect(left, top, right, bottom, shadow)
 
                 val pdfBitmap = page.pdf?.let { ref ->
@@ -1907,7 +3119,9 @@ internal class InkCanvasView(
                 }
             }
             drawSelection(canvas)
+            drawScribbles(canvas)
             placeTyping()
+            drawTypingTable(canvas)
             drawTypingFrame(canvas)
             drawLasso(canvas)
             drawShapePreview(canvas)
@@ -1946,13 +3160,40 @@ internal class InkCanvasView(
         }
 
         /** A dashed frame round the box being typed in, a little away from the words. */
+        /** While a table's cell is typed in, the table itself, its other words in place and that cell's left to the field. */
+        private fun drawTypingTable(canvas: Canvas) {
+            val now = typing ?: return
+            val cell = now.cell ?: return
+            val entry = session.pages.getOrNull(now.pageIndex) ?: return
+            val current = entry.elements.firstOrNull { it.id == cell.item.id } as? TableItem ?: cell.item
+            val shown = TableItem(current.model.withCell(cell.row, cell.column, ""))
+            canvas.withTranslation(camera.toViewX(layout.left(now.pageIndex)), camera.toViewY(layout.top(now.pageIndex))) {
+                scale(camera.scale, camera.scale)
+                shown.matrix?.let { concat(it) }
+                Tables.draw(this, shown, entry.page.paper.tone.dark)
+            }
+        }
+
         private fun drawTypingFrame(canvas: Canvas) {
             val now = typing ?: return
-            val box = typingBox(now, TYPING_FRAME * density)
+            val field = now.field
+            val room = TYPING_FRAME * density
+            val height = max(field.height.toFloat(), now.fontSize * TextLayouts.LINE_SPACING)
             outline.color = overlayColor(now.pageIndex)
             outline.strokeWidth = 1.5f * density
             outline.pathEffect = dashes
-            canvas.drawRoundRect(box, 4f * density, 4f * density, outline)
+            // Drawn turned with the words, about the box's top-left corner, as the field itself is.
+            canvas.withRotation(field.rotation, field.translationX, field.translationY) {
+                drawRoundRect(
+                    field.translationX - room,
+                    field.translationY - room,
+                    field.translationX + field.width * field.scaleX + room,
+                    field.translationY + height * field.scaleY + room,
+                    4f * density,
+                    4f * density,
+                    outline,
+                )
+            }
             outline.pathEffect = null
         }
 
@@ -1963,7 +3204,8 @@ internal class InkCanvasView(
             val scale = camera.scale
             val originX = camera.toViewX(layout.left(selected.pageIndex))
             val originY = camera.toViewY(layout.top(selected.pageIndex))
-            canvas.withTranslation(originX, originY) {
+            // While it is dragged, the selection is lifted off the page and drawn here, over everything.
+            if (entry.hidden.isNotEmpty()) canvas.withTranslation(originX, originY) {
                 scale(scale, scale)
                 clipRect(0f, 0f, page.size.width, page.size.height)
                 val delta = selectionDelta
@@ -1975,19 +3217,84 @@ internal class InkCanvasView(
                 painter.drawInk(this, page, selected.elements, 0, selected.elements.size, overlayMatrix)
             }
 
-            val box = selectionViewBox(selected)
-            val color = overlayColor(selected.pageIndex)
-            outline.color = color
-            outline.strokeWidth = 1.5f * density
-            outline.pathEffect = dashes
-            canvas.drawRect(box, outline)
-            outline.pathEffect = null
+            chrome.draw(
+                canvas,
+                selectionViewFrame(selected),
+                overlayColor(selected.pageIndex),
+                darkPaper = page.paper.tone.dark,
+                turning = mode == Mode.ROTATE_SELECTION,
+                resizable = loneLine(selected) == null,
+                sides = loneWords(selected) != null && mode != Mode.ROTATE_SELECTION,
+            )
+            if (mode == Mode.SCALE_SELECTION || mode == Mode.TEXT_WIDTH) drawSnapGuides(canvas, selected.pageIndex, page)
+            // A lone line also shows its ends and its middle, to stretch it and bend it by.
+            val handles = lineHandlesInView(selected)
+            if (handles.isNotEmpty() && mode != Mode.MOVE_SELECTION && mode != Mode.ROTATE_SELECTION && mode != Mode.SCALE_SELECTION) {
+                chrome.drawPoints(canvas, handles, overlayColor(selected.pageIndex), page.paper.tone.dark)
+            }
+            // The bar follows the selection wherever it goes on screen: dragged, turned, or carried
+            // along as the pages scroll and zoom.
+            if (selectionViewBox(selected) != reportedBox) reportSelection()
+        }
 
-            // Resize handle on the bottom-right corner.
-            val half = HANDLE_SIZE * density / 2f
-            fill.color = color
-            canvas.drawRect(box.right - half, box.bottom - half, box.right + half, box.bottom + half, fill)
-            if (mode == Mode.MOVE_SELECTION || mode == Mode.SCALE_SELECTION) reportSelection()
+        /** Writing beside the box being typed in, faint, until it is read into the box. */
+        private fun drawScribbles(canvas: Canvas) {
+            if (scribbles.isEmpty()) return
+            val scale = camera.scale
+            scribbleMatrix.setScale(scale, scale)
+            for (scribbled in scribbles) {
+                val originX = camera.toViewX(layout.left(scribbled.pageIndex))
+                val originY = camera.toViewY(layout.top(scribbled.pageIndex))
+                canvas.withTranslation(originX, originY) {
+                    scale(scale, scale)
+                    scribbleRenderer.draw(this, scribbled.stroke, scribbleMatrix)
+                }
+            }
+        }
+
+        /**
+         * Where a resize has settled: a line across the page at the edge or
+         * margin it landed on, a dashed frame round the thing whose size it
+         * took, or the letter size a box of words now has.
+         */
+        private fun drawSnapGuides(canvas: Canvas, pageIndex: Int, page: Page) {
+            val colour = overlayColor(pageIndex)
+            val left = layout.left(pageIndex)
+            val top = layout.top(pageIndex)
+            guide.color = colour
+            guide.strokeWidth = 1f * density
+            snapGuideX?.let { x ->
+                val vx = camera.toViewX(left + x)
+                canvas.drawLine(vx, camera.toViewY(top), vx, camera.toViewY(top + page.size.height), guide)
+            }
+            snapGuideY?.let { y ->
+                val vy = camera.toViewY(top + y)
+                canvas.drawLine(camera.toViewX(left), vy, camera.toViewX(left + page.size.width), vy, guide)
+            }
+            snapSameAs?.let { box ->
+                guide.pathEffect = dashes
+                canvas.drawRoundRect(
+                    camera.toViewX(left + box.left),
+                    camera.toViewY(top + box.top),
+                    camera.toViewX(left + box.right),
+                    camera.toViewY(top + box.bottom),
+                    4f * density,
+                    4f * density,
+                    guide,
+                )
+                guide.pathEffect = null
+            }
+            snapLabel?.let { text ->
+                // The size just past the corner being dragged, in a small dark tag.
+                val x = camera.toViewX(left + snapLabelX) + 14f * density
+                val y = camera.toViewY(top + snapLabelY) + 14f * density
+                val padX = 8f * density
+                val height = 24f * density
+                val width = labelText.measureText(text) + padX * 2f
+                canvas.drawRoundRect(x, y, x + width, y + height, height / 2f, height / 2f, labelBack)
+                val baseline = y + height / 2f - (labelText.descent() + labelText.ascent()) / 2f
+                canvas.drawText(text, x + padX, baseline, labelText)
+            }
         }
 
         private fun drawLasso(canvas: Canvas) {
@@ -2007,22 +3314,17 @@ internal class InkCanvasView(
             outline.pathEffect = null
         }
 
+        /** The shape or line being dragged out, drawn as it will be. */
         private fun drawShapePreview(canvas: Canvas) {
             if (mode != Mode.SHAPE) return
-            val brush = tools.brush(Tool.SHAPE) ?: return
-            val points = Shapes.build(tools.shapeKind, shapeStartX, shapeStartY, shapeEndX, shapeEndY)
-            if (points.size < 2) return
-            path.rewind()
-            for (i in 0 until points.size) {
-                val x = camera.toViewX(pageOriginX + points.x[i])
-                val y = camera.toViewY(pageOriginY + points.y[i])
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val entry = session.pages.getOrNull(gesturePage) ?: return
+            val draft = shapeDraft(entry.id, "draft", 0L) ?: return
+            val item = VectorItem(draft)
+            canvas.withTranslation(camera.toViewX(pageOriginX), camera.toViewY(pageOriginY)) {
+                scale(camera.scale, camera.scale)
+                item.matrix?.let { concat(it) }
+                vectors.draw(this, item)
             }
-            outline.color = brush.colorArgb
-            outline.strokeWidth = max(1f, brush.size * camera.scale)
-            outline.strokeCap = Paint.Cap.ROUND
-            outline.strokeJoin = Paint.Join.ROUND
-            canvas.drawPath(path, outline)
         }
     }
 
@@ -2053,8 +3355,7 @@ internal class InkCanvasView(
         /** A picture arrives at most this share of the page across, or down. */
         const val PICTURE_PAGE_SHARE = 0.6f
 
-        /** A new box of words: this wide in page points, kept this far from the page's edges. */
-        const val NEW_TEXT_WIDTH = 320f
+        /** How far, in page points, a box of words keeps from the page's right edge as it grows. */
         const val TEXT_MARGIN = 24f
 
         /** A tap this close to words, in page points, opens them. */
@@ -2075,6 +3376,8 @@ internal class InkCanvasView(
 
         const val SURROUND = 0xFFF1F1F3.toInt()
         const val PAGE_SHADOW = 0x24101828
+        const val SURROUND_DARK = 0xFF141413.toInt()
+        const val PAGE_SHADOW_DARK = 0x8C000000.toInt()
         const val OVERLAY_ON_LIGHT = 0xFF1B1C20.toInt()
         const val OVERLAY_ON_DARK = 0xFFF4F4F6.toInt()
 
@@ -2085,11 +3388,30 @@ internal class InkCanvasView(
         /** A finger stroke younger than this gives way to a second finger. */
         const val FINGER_GRACE_MILLIS = 180L
         const val TAP_MILLIS = 300L
+
+        /** How long a pen must rest on a thing to pick it up instead of writing. */
+        const val HOLD_TO_SELECT_MILLIS = 450L
+
+        /** How long the pen must rest after writing beside a box of words before the writing is read. */
+        const val SCRIBBLE_PAUSE_MILLIS = 650L
+
+        /** Writing to be read is shown in a quiet blue, so it is plainly not ink on the page. */
+        val SCRIBBLE_BRUSH = BrushSpec(BrushKind.BALLPOINT, 0xFF6F8FD0.toInt(), 1.8f)
+
+        /** How near, in dp on screen, a resize must come to a line or a size to settle on it. */
+        const val SNAP_REACH = 8f
+
+        /** How near, as a share, a letter size must come to one on offer to settle on it. */
+        const val LETTER_SIZE_SHARE = 0.06f
+
+        /** Turned less than this, in radians, a selection counts as upright. */
+        const val UPRIGHT = 0.002f
         const val SCROLL_TO_PAGE_MILLIS = 260
 
         const val SELECTION_PADDING = 8f
-        const val HANDLE_SIZE = 12f
-        const val HANDLE_REACH = 22f
+
+        /** How near a tap must land to a line to pick it up, in dp. */
+        const val TAP_SLOP = 10f
         const val MIN_SELECTION_SCALE = 0.2f
         const val MAX_SELECTION_SCALE = 6f
         const val DUPLICATE_OFFSET = 14f

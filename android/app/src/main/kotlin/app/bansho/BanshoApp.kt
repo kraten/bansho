@@ -2,6 +2,7 @@ package app.bansho
 
 import android.app.Application
 import android.os.StrictMode
+import app.bansho.ink.FontFaces
 
 class BanshoApp : Application() {
     /** Built on first use, so tests that never touch storage never open it. */
@@ -23,5 +24,8 @@ class BanshoApp : Application() {
                     .build(),
             )
         }
+        // The fonts for typed words are read once, off the main thread, before any page needs one.
+        FontFaces.attach(this)
+        Thread({ FontFaces.preload() }, "fonts").apply { priority = Thread.MIN_PRIORITY }.start()
     }
 }

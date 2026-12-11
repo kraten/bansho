@@ -80,7 +80,14 @@ object Eraser {
         if (n == 1) {
             return Distance.pointToSegmentSq(x[0], y[0], sweep.x0, sweep.y0, sweep.x1, sweep.y1) <= reachSq
         }
+        // The box the sweep could reach: a piece of the stroke wholly outside it is passed over
+        // without measuring, so a long stroke costs only the few pieces near the eraser.
+        val left = min(sweep.x0, sweep.x1) - reach
+        val right = max(sweep.x0, sweep.x1) + reach
+        val top = min(sweep.y0, sweep.y1) - reach
+        val bottom = max(sweep.y0, sweep.y1) + reach
         for (i in 0 until n - 1) {
+            if (outside(x[i], y[i], x[i + 1], y[i + 1], left, top, right, bottom)) continue
             val d = Distance.segmentToSegmentSq(
                 x[i], y[i], x[i + 1], y[i + 1],
                 sweep.x0, sweep.y0, sweep.x1, sweep.y1,
@@ -108,7 +115,13 @@ object Eraser {
         // capsule is convex, so each straight segment is covered by at most one
         // span, and spans arrive already sorted.
         val erased = ArrayList<FloatArray>()
+        val left = min(sweep.x0, sweep.x1) - reach
+        val right = max(sweep.x0, sweep.x1) + reach
+        val top = min(sweep.y0, sweep.y1) - reach
+        val bottom = max(sweep.y0, sweep.y1) + reach
         for (i in 0 until n - 1) {
+            // Far from the eraser, a piece needs no search at all.
+            if (outside(x[i], y[i], x[i + 1], y[i + 1], left, top, right, bottom)) continue
             val span = coveredSpan(
                 x[i], y[i], x[i + 1], y[i + 1], sweep, reachSq,
             ) ?: continue
@@ -177,6 +190,10 @@ object Eraser {
         val to = if (distanceAt(1f) <= reachSq) 1f else crossing(1f, inside, ::distanceAt, reachSq)
         return floatArrayOf(from, to)
     }
+
+    /** True when segment AB lies wholly to one side of the box: then it cannot come near the sweep. */
+    private fun outside(ax: Float, ay: Float, bx: Float, by: Float, left: Float, top: Float, right: Float, bottom: Float): Boolean =
+        (ax < left && bx < left) || (ax > right && bx > right) || (ay < top && by < top) || (ay > bottom && by > bottom)
 
     /** Bisects between a point outside the capsule and a point inside it. */
     private inline fun crossing(

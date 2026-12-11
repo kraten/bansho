@@ -111,10 +111,9 @@ internal class PageLayer {
             val recording = tail.beginRecording()
             try {
                 recording.clipRect(0f, 0f, page.size.width, page.size.height)
-                painter.drawInk(
-                    recording, page, elements, baseCount, count, pageToScreen, entry.hidden,
-                    includeHighlighters = false,
-                )
+                // A highlighter never lands here: one written since the base was made redoes the base,
+                // because it must multiply into everything beneath it.
+                painter.drawInk(recording, page, elements, baseCount, count, pageToScreen, entry.hidden)
             } finally {
                 tail.endRecording()
             }
