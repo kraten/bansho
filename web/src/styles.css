@@ -1,0 +1,525 @@
+/*
+ * Bansho is clean paper (docs/design.md): white surfaces, near-black ink for
+ * text and icons, one blue for what is chosen, one quiet grey behind the page.
+ * The tones are Android's `LightTones` and `DarkTones`, and the tray keeps its
+ * own colour table, as there. By night the wall, the bars and the tray go
+ * dark; the page stays white, since inks are chosen for paper.
+ */
+:root {
+  color-scheme: light dark;
+  --wall: #f1f1f3;
+  --surface: #ffffff;
+  --line: #e3e4e9;
+  --pressed: #e3e5ec;
+  --ink: #1b1c20;
+  --body: #3f424a;
+  --quiet: #666a75;
+  --accent: #2f6fed;
+  --danger: #d03a2f;
+  --bar-shadow: 0 2px 6px -2px rgb(27 28 32 / 0.16), 0 0 0 1px rgb(27 28 32 / 0.04);
+
+  --tray-panel: #fbfbfc;
+  --tray-border: #e3e2e4;
+  --tray-pool: rgb(0 0 0 / 0.08);
+  --tray-sink: rgb(0 0 0 / 0.07);
+  --tray-shadow: rgb(0 0 0 / 0.14);
+  --dot-edge: rgb(0 0 0 / 0.1);
+  --tray-scale: 1.2;
+
+  --display: ui-serif, "New York", "Iowan Old Style", Georgia, "Times New Roman", serif;
+  --text: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wall: #141413;
+    --surface: #1e1d1b;
+    --line: #393835;
+    --pressed: #383733;
+    --ink: #f1efea;
+    --body: #d2cec7;
+    --quiet: #a29e97;
+    --accent: #7aa5ff;
+    --danger: #ff8f80;
+    --bar-shadow: 0 2px 6px -2px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.04);
+
+    --tray-panel: #282725;
+    --tray-border: #3b3a37;
+    --tray-pool: rgb(255 255 255 / 0.14);
+    --tray-sink: rgb(0 0 0 / 0.32);
+    --tray-shadow: rgb(0 0 0 / 0.5);
+    --dot-edge: rgb(255 255 255 / 0.32);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--wall);
+  color: var(--ink);
+  font: 15px/1.4 var(--text);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---- The page --------------------------------------------------------------------------- */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+
+.stage.panning {
+  cursor: grabbing;
+}
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* While a highlighter is being drawn, it multiplies into the page as it will once it is down. */
+.page-wet.multiply {
+  mix-blend-mode: multiply;
+}
+
+/* ---- The bars over the page's upper corners ------------------------------------------------ */
+
+.bar {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: 46px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--bar-shadow);
+}
+
+.bar-title {
+  left: max(14px, env(safe-area-inset-left));
+  gap: 12px;
+  padding: 0 20px 0 20px;
+  max-width: calc(100vw - 200px);
+}
+
+.bar-title h1 {
+  margin: 0;
+  font: 600 18px/1 var(--display);
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+}
+
+.fact {
+  color: var(--quiet);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar-actions {
+  right: max(14px, env(safe-area-inset-right));
+  gap: 2px;
+  padding: 0 5px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--ink);
+  transition: background-color 150ms ease;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--wall);
+}
+
+.icon-button:active:not(:disabled),
+.icon-button[aria-expanded="true"] {
+  background: var(--pressed);
+}
+
+.icon-button:disabled {
+  color: var(--quiet);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+/* ---- The page's menu ------------------------------------------------------------------------ */
+
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 264px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px -10px rgb(27 28 32 / 0.28), 0 0 0 1px var(--line);
+  transform-origin: top right;
+  animation: menu-open 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes menu-open {
+  from {
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  text-align: left;
+  color: var(--ink);
+}
+
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: var(--wall);
+  outline: none;
+}
+
+.menu-item:disabled {
+  color: var(--quiet);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.menu-item.danger:not(:disabled) {
+  color: var(--danger);
+}
+
+.menu-note {
+  margin: 10px 12px 6px;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* ---- The tray --------------------------------------------------------------------------------- */
+
+.dock {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* The dock spans the width only to centre what is in it: the page beneath still takes the pen. */
+  pointer-events: none;
+}
+
+.dock > * {
+  pointer-events: auto;
+  max-width: 100%;
+}
+
+.tray {
+  position: relative;
+  display: flex;
+  gap: calc(4px * var(--tray-scale));
+  height: calc(64px * var(--tray-scale));
+  padding: 0 calc(12px * var(--tray-scale));
+  border-radius: 16px;
+  background: var(--tray-panel);
+  overflow: hidden;
+  /* Cast down only: the options standing on the tray must stay clean. */
+  box-shadow: 0 6px 14px -6px var(--tray-shadow), 0 2px 4px -2px var(--tray-shadow);
+}
+
+/* A shade along the foot: the tools go down into the tray rather than being cut off at its edge. */
+.tray::after,
+.tray::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tray::after {
+  background: linear-gradient(to bottom, transparent calc(100% - 14px), var(--tray-sink));
+}
+
+/* The edge is drawn last, so the tools standing in the tray are cut cleanly by it. */
+.tray::before {
+  z-index: 2;
+  box-shadow: inset 0 0 0 1px var(--tray-border);
+}
+
+.tool {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: calc(var(--slot) * 1px * var(--tray-scale));
+  height: 100%;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(to bottom, transparent, transparent);
+  transition: background-color 200ms ease;
+}
+
+/* The tool in hand sits in a pool of tone that deepens toward the tray's foot. */
+.tool[aria-checked="true"] {
+  background: linear-gradient(to bottom, transparent, var(--tray-pool));
+}
+
+.tool .art {
+  display: block;
+  line-height: 0;
+  transform: translateY(calc(8px * var(--tray-scale)));
+  transition: transform 300ms cubic-bezier(0.42, 0, 0.58, 1);
+}
+
+.tool .art svg {
+  display: block;
+  width: calc(var(--art-w) * 1px * var(--tray-scale));
+  height: calc(var(--art-h) * 1px * var(--tray-scale));
+  overflow: visible;
+}
+
+/* A tool stands up when it is pointed at or pressed, and stays standing while it is in hand. */
+.tool:hover .art,
+.tool:active .art,
+.tool[aria-checked="true"] .art {
+  transform: translateY(0);
+}
+
+.tool:focus-visible {
+  outline-offset: -3px;
+}
+
+.night-edge {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .night-edge {
+    display: inline;
+  }
+
+  .day-edge {
+    display: none;
+  }
+}
+
+/* ---- The options standing on the tray's upper edge ---------------------------------------- */
+
+.strip {
+  position: relative;
+  z-index: -1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  margin-bottom: 8px;
+  padding: 0 8px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 14px;
+  background: var(--tray-panel);
+  box-shadow: inset 0 0 0 1px var(--tray-border), 0 4px 10px -6px var(--tray-shadow);
+}
+
+.strip.rising {
+  animation: strip-rise 300ms cubic-bezier(0.42, 0, 0.58, 1);
+}
+
+@keyframes strip-rise {
+  from {
+    transform: translateY(calc(100% + 8px));
+  }
+}
+
+.strip-gap {
+  flex: none;
+  width: 2px;
+  height: 22px;
+  margin: 0 8px;
+  border-radius: 1px;
+  background: var(--tray-border);
+}
+
+.option {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--mark);
+  box-shadow: inset 0 0 0 1px var(--dot-edge);
+  transition: box-shadow 150ms ease;
+}
+
+/* The chosen ink is ringed, a hair away, in the tray's own ink, so a dark ink is ringed as clearly as a light one. */
+.option-ink[aria-pressed="true"] .swatch {
+  box-shadow:
+    inset 0 0 0 1px var(--dot-edge),
+    0 0 0 2px var(--tray-panel),
+    0 0 0 4px var(--ink);
+}
+
+/* Pointed at, an ink is ringed faintly; chosen, firmly. */
+.option-ink:hover:not([aria-pressed="true"]) .swatch {
+  box-shadow:
+    inset 0 0 0 1px var(--dot-edge),
+    0 0 0 2px var(--tray-panel),
+    0 0 0 4px var(--tray-border);
+}
+
+.weight {
+  width: var(--d);
+  height: var(--d);
+  border-radius: 50%;
+  background: var(--quiet);
+  opacity: 0.45;
+  transition:
+    opacity 150ms ease,
+    background-color 150ms ease;
+}
+
+.option-size:hover .weight {
+  opacity: 0.8;
+}
+
+.option-size[aria-pressed="true"] .weight {
+  background: var(--ink);
+  opacity: 1;
+}
+
+.ring {
+  width: var(--d);
+  height: var(--d);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--quiet);
+  opacity: 0.55;
+}
+
+.option-size[aria-pressed="true"] .ring {
+  box-shadow: inset 0 0 0 2px var(--ink);
+  opacity: 1;
+}
+
+/* ---- The note at the foot ------------------------------------------------------------------ */
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: min(520px, 100%);
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 10px 20px;
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--bar-shadow);
+}
+
+.toast.rising {
+  animation: toast-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes toast-rise {
+  from {
+    transform: translateY(10px);
+  }
+}
+
+.toast-action {
+  flex: none;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 4px 2px;
+}
+
+@media (max-width: 520px) {
+  .fact {
+    display: none;
+  }
+}
+
+/* Where one row of options would not fit, the inks take a row and the widths the next, so none is cut off. */
+@media (max-width: 640px) {
+  .strip {
+    flex-wrap: wrap;
+    justify-content: center;
+    height: auto;
+    padding: 4px 6px;
+  }
+
+  .strip-gap {
+    flex-basis: 100%;
+    height: 0;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

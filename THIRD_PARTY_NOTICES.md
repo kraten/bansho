@@ -177,10 +177,13 @@ reworked, each under the licence it was given.
 ### Tool tray design and artwork, from AFFiNE
 
 - Files: `android/app/src/main/kotlin/app/bansho/ui/editor/tray/TrayArt.kt`,
-  `android/app/src/main/kotlin/app/bansho/ui/editor/tray/ToolTray.kt`
+  `android/app/src/main/kotlin/app/bansho/ui/editor/tray/ToolTray.kt`, and on
+  the web `web/src/ui/art.ts`, `web/src/ui/tray.ts` and the tray's part of
+  `web/src/styles.css`
 - What was taken: the layout, measurements, colours and behaviour of the tool
   tray, and the pencil, highlighter, eraser and shape drawings, redrawn from
-  the SVG originals as canvas paths. No AFFiNE code is linked or compiled in.
+  the SVG originals as canvas paths on Android and as SVG on the web. No
+  AFFiNE code is linked or compiled in.
 - Source: https://github.com/toeverything/AFFiNE at commit
   `753aae75b3f9125fe0b36efdae5eea426a551153`, directories
   `blocksuite/affine/widgets/edgeless-toolbar`, `blocksuite/affine/gfx/brush`
