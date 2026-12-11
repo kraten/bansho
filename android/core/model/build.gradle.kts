@@ -26,3 +26,10 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.truth)
 }
+
+// The shared vectors in docs/spec/fixtures are read by the tests: a change to them reruns the tests.
+tasks.withType<Test>().configureEach {
+    inputs.dir(rootProject.layout.projectDirectory.dir("../docs/spec/fixtures"))
+        .withPropertyName("sharedFixtures")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

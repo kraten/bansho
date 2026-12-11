@@ -9,7 +9,8 @@ The app they study in should not cost them again every month.
 ## Status
 
 Early. Android comes first, built natively for Samsung tablets and the S Pen.
-iPad, iPhone and web follow, each as a native app on the same document format.
+iPhone and iPad follow as one native app on the same document format; it has
+just started, in [`ios`](ios/README.md). The web comes after.
 
 The Android app builds, and its document logic, storage and every screen are
 covered by automated tests. The writing surface itself still needs its pass on
@@ -39,8 +40,8 @@ What is built on Android:
   [docs/spec/sync-format.md](docs/spec/sync-format.md)
 - Palm rejection, S Pen button as eraser, pen hover preview, two-finger tap to undo
 
-What does not exist yet: the iPad and web apps, audio. See the
-[roadmap](docs/roadmap.md).
+What does not exist yet: a usable iPhone and iPad app, the web app, audio.
+See the [roadmap](docs/roadmap.md).
 
 ## Privacy
 
@@ -136,7 +137,10 @@ when you add `-Proborazzi.test.record=true`.
 | `android/core/data` | Room database, content-addressed file store, PDF import. |
 | `android/app` | The ink canvas, the editor and library screens, export. |
 | `android/mcp` | The connector for Claude: reads and adds to the notebooks in a linked folder. Runs on a computer. |
+| `ios/Bansho` | The iPhone and iPad app, one universal build. Just started: see [ios/README.md](ios/README.md). |
+| `ios/BanshoModel` | The document model as a Swift package, matched to `android/core/model`. |
 | `docs/spec` | The formats every platform must read and write identically: strokes, stickers, text, pictures, the linked folder. |
+| `docs/spec/fixtures` | Shared vectors that the Android and the iPhone and iPad apps both check themselves against. |
 
 More in [docs/architecture.md](docs/architecture.md).
 

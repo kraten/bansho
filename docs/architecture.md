@@ -9,6 +9,12 @@ changing it. Those are specified in `docs/spec` and implemented first in
 `android/core/model`, which is pure Kotlin with no Android in it, so the rules
 are plain to read and port.
 
+The iPhone and iPad app is one universal build in `ios`, with its document
+model ported to a Swift package, `ios/BanshoModel`. The two ports are held
+together by shared vectors in `docs/spec/fixtures`: both test suites read the
+same files and must agree with them byte for byte, so a format cannot drift on
+one platform without a test failing.
+
 ## A stroke is its samples
 
 A stroke is stored as the raw samples the pen produced plus a brush
@@ -149,7 +155,11 @@ random order, and checks they end up with the same library.
 ## Testing
 
 - `core/model`: unit tests for the stroke format (including the vectors in the
-  spec), eraser and lasso geometry, ordering keys, the clock, layout.
+  spec and the shared vectors in `docs/spec/fixtures`), eraser and lasso
+  geometry, ordering keys, the clock, layout.
+- `ios/BanshoModel`: `swift test` checks the Swift port against the same shared
+  vectors. The iOS workflow runs it, and builds the app for the simulators and
+  for devices, whenever `ios` or `docs/spec` changes.
 - `core/data`: the database, the file store, the linked folder, sync between
   simulated devices and the Drive transport against a stand-in for Drive,
   run under Robolectric.

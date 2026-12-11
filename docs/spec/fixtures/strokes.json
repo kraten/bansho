@@ -1,0 +1,88 @@
+{
+  "format": "stroke",
+  "version": 1,
+  "about": "Shared test vectors for docs/spec/stroke-format.md. Every Bansho app must read each valid case's hex into its samples and write the samples back to exactly that hex, and must refuse every invalid case without crashing. Sample values are what the pen gave: compare them after quantising (x and y in 1/100 of a point, pressure in 1/1023 steps after clamping, tilt and orientation in 1/1000 of a radian).",
+  "valid": [
+    {
+      "name": "two samples, no optional channels, tool unknown (the spec's first vector)",
+      "tool": "unknown",
+      "hex": "01 00 02 00 00 00 AC 02 31 08",
+      "samples": [
+        {"x": 0, "y": 0, "t": 0},
+        {"x": 1.5, "y": -0.25, "t": 8}
+      ]
+    },
+    {
+      "name": "one sample with full pressure (the spec's second vector)",
+      "tool": "unknown",
+      "hex": "01 01 01 90 03 D8 04 00 FE 0F",
+      "samples": [
+        {"x": 2, "y": 3, "t": 0, "pressure": 1.0}
+      ]
+    },
+    {
+      "name": "the same sample written with a stylus (the spec's third vector)",
+      "tool": "stylus",
+      "hex": "01 31 01 90 03 D8 04 00 FE 0F",
+      "samples": [
+        {"x": 2, "y": 3, "t": 0, "pressure": 1.0}
+      ]
+    },
+    {
+      "name": "no samples at all",
+      "tool": "unknown",
+      "hex": "01 00 00",
+      "samples": []
+    },
+    {
+      "name": "a stylus stroke with every channel, moving left and up, with deltas that need two and three bytes",
+      "tool": "stylus",
+      "hex": "01 37 04 A4 BC 01 92 D5 03 00 CC 01 A2 0C A8 5F 95 01 DD 02 07 B4 06 1E C7 01 D1 F9 01 D7 E5 03 08 FE 03 A0 06 EB 59 84 E8 07 E4 B3 0A 91 1F FD 0B DF 12 F3 03",
+      "samples": [
+        {"x": 120.5, "y": 300.25, "t": 0, "pressure": 0.1, "tilt": 0.785, "orientation": 6.1},
+        {"x": 119.75, "y": 298.5, "t": 7, "pressure": 0.5, "tilt": 0.8, "orientation": 6.0},
+        {"x": -40.02, "y": -12.34, "t": 15, "pressure": 0.75, "tilt": 1.2, "orientation": 0.25},
+        {"x": 600, "y": 840, "t": 4000, "pressure": 0.0, "tilt": 0.0, "orientation": 0.0}
+      ]
+    },
+    {
+      "name": "halves round toward positive infinity: 0.125 becomes 13 steps, -0.125 becomes -12",
+      "tool": "touch",
+      "hex": "01 20 02 1A 17 00 31 32 01",
+      "samples": [
+        {"x": 0.125, "y": -0.125, "t": 0},
+        {"x": -0.125, "y": 0.125, "t": 1}
+      ]
+    },
+    {
+      "name": "pressure outside 0 to 1 is clamped before it is stored",
+      "tool": "stylus",
+      "hex": "01 31 02 D0 0F D0 0F 00 FE 0F C8 01 00 05 FD 0F",
+      "samples": [
+        {"x": 10, "y": 10, "t": 0, "pressure": 1.4},
+        {"x": 11, "y": 10, "t": 5, "pressure": -0.2}
+      ]
+    },
+    {
+      "name": "a mouse stroke whose time stands still between samples",
+      "tool": "mouse",
+      "hex": "01 10 03 E8 07 E8 07 00 C8 01 00 00 C8 01 00 00",
+      "samples": [
+        {"x": 5, "y": 5, "t": 0},
+        {"x": 6, "y": 5, "t": 0},
+        {"x": 7, "y": 5, "t": 0}
+      ]
+    }
+  ],
+  "invalid": [
+    {"name": "empty input", "hex": "", "why": "input ends early"},
+    {"name": "version 2", "hex": "02 00 00", "why": "unknown version"},
+    {"name": "reserved flag bit 3 set", "hex": "01 08 00", "why": "reserved flag bit"},
+    {"name": "reserved flag bits 6 and 7 set", "hex": "01 C0 00", "why": "reserved flag bit"},
+    {"name": "a count above 1 000 000", "hex": "01 00 C1 84 3D", "why": "count out of range"},
+    {"name": "a count that needs more bytes than are present", "hex": "01 00 05 00 00 00", "why": "count exceeds the data"},
+    {"name": "a pressure value missing at the end", "hex": "01 01 01 00 00 00", "why": "input ends early"},
+    {"name": "a varint longer than 32 bits", "hex": "01 00 01 FF FF FF FF 1F 00 00", "why": "varint longer than 32 bits"},
+    {"name": "bytes left over after the last sample", "hex": "01 00 01 00 00 00 00", "why": "trailing bytes"}
+  ]
+}

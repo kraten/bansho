@@ -32,9 +32,12 @@ Realtime collaboration comes after plain sync is solid.
 
 ## Other platforms
 
-- **iPad and iPhone**, native, on the same document format. The ink geometry
-  must match Android's exactly; the plan is to share the open source C++ core
-  that Jetpack Ink is built on.
+- **iPad and iPhone**, one native app on the same document format, started
+  in `ios`: the project builds for both, and strokes read and write exactly as
+  on Android, checked against the shared vectors in `docs/spec/fixtures`. Next
+  are the other formats, then the library, the editor and sync. The ink
+  geometry must match Android's exactly; the plan is to share the open source
+  C++ core that Jetpack Ink is built on.
 - **Web**, reading the same Google Drive folder, once sync is tried on Android.
 
 ## Later

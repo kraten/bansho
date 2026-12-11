@@ -1,0 +1,61 @@
+name: iOS
+
+# Runs only when the iPhone and iPad app, the shared formats or this file
+# change: macOS runners cost far more minutes than Linux ones.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "docs/spec/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - "docs/spec/**"
+      - ".github/workflows/ios.yml"
+
+# Least privilege: these jobs only read the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      # Every action is pinned to a full commit hash, so a moved tag cannot
+      # change what runs here.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      # The document model, checked against the shared vectors in docs/spec/fixtures.
+      - name: Model tests
+        working-directory: ios/BanshoModel
+        run: swift test
+
+      # One app for iPhone and iPad. Unsigned: signing needs the owner's Apple team.
+      - name: Build for the simulators
+        run: >-
+          xcodebuild -project Bansho.xcodeproj -scheme Bansho
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO build
+
+      - name: Build for devices
+        run: >-
+          xcodebuild -project Bansho.xcodeproj -scheme Bansho
+          -destination 'generic/platform=iOS'
+          CODE_SIGNING_ALLOWED=NO build
