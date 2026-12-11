@@ -1,5 +1,9 @@
 package app.bansho.ui
 
+import app.bansho.ui.editor.tray.WriteToTypeControl
+import app.bansho.ui.editor.tray.LocalWriteToType
+import app.bansho.handwriting.WriteToType
+import androidx.compose.runtime.CompositionLocalProvider
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
@@ -41,6 +45,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.bansho.cutout.Cutouts
 import app.bansho.data.PictureImporter
 import app.bansho.editor.Defaults
 import app.bansho.editor.EditorSession
@@ -170,6 +175,11 @@ class EditorScreenTest {
             log += "pictureFailureRead"
             state = state.copy(pictureFailure = null)
         },
+        removeBackground = { log += "selection:cutout" },
+        dismissCutoutFailure = {
+            log += "cutoutFailureRead"
+            state = state.copy(cutoutFailure = null)
+        },
     )
 
     /** The stickers that ship with the app, read from its assets as on a device. */
@@ -180,24 +190,26 @@ class EditorScreenTest {
             Fixtures.pagePicture(paper, PageSize.A4, seed = pageId.hashCode(), width = 240)
     }
 
-    private fun show(dark: Boolean = false) {
+    private fun show(dark: Boolean = false, write: WriteToTypeControl? = null) {
         val page = Fixtures.pagePicture(paper, PageSize.A4, seed = 7, width = 1100)
         // The app reads these two as it starts, so the tray has them from its first frame. So does the test.
         stickers.art(StickerMarks.FACE)
         stickers.art(StickerMarks.ARROW, Defaults.INK_BLUE)
         compose.setContent {
-            BanshoTheme(dark = dark) {
-                EditorScreen(state, callbacks, thumbnails, stickers) { modifier ->
-                    Box(modifier.background(Tone.Canvas), contentAlignment = Alignment.TopCenter) {
-                        Image(
-                            bitmap = page.asImageBitmap(),
-                            contentDescription = "Page",
-                            contentScale = ContentScale.FillBounds,
-                            modifier = Modifier
-                                .padding(top = 16.dp)
-                                .fillMaxHeight(1.6f)
-                                .aspectRatio(PageSize.A4.width / PageSize.A4.height),
-                        )
+            CompositionLocalProvider(LocalWriteToType provides write) {
+                BanshoTheme(dark = dark) {
+                    EditorScreen(state, callbacks, thumbnails, stickers) { modifier ->
+                        Box(modifier.background(Tone.Canvas), contentAlignment = Alignment.TopCenter) {
+                            Image(
+                                bitmap = page.asImageBitmap(),
+                                contentDescription = "Page",
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier
+                                    .padding(top = 16.dp)
+                                    .fillMaxHeight(1.6f)
+                                    .aspectRatio(PageSize.A4.width / PageSize.A4.height),
+                            )
+                        }
                     }
                 }
             }
@@ -315,6 +327,53 @@ class EditorScreenTest {
         compose.onNodeWithContentDescription("Sharp").performScrollTo().performClick()
         assertThat(state.tools.shapeLook.roundEdges).isFalse()
         captureScreen("editor-panel-shape-styled")
+    }
+
+    @Test
+    fun anyColourCanBeMixedAndGoesIntoTheSlotInUse() {
+        show()
+        compose.onNodeWithContentDescription("Pen").performClick()
+        compose.onNodeWithContentDescription("Tool settings").performClick()
+        compose.onNodeWithContentDescription("Any colour").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Shade").performScrollTo().assertIsDisplayed()
+
+        val slot = state.tools.pen.colorIndex
+        val before = state.tools.pen.colors[slot]
+        // A hue, then a shade of it: the colour goes into the slot in use as the pen lifts.
+        compose.onNodeWithContentDescription("Hue").performTouchInput { click(Offset(width * 0.62f, centerY)) }
+        compose.onNodeWithContentDescription("Shade").performTouchInput { click(Offset(width * 0.8f, height * 0.25f)) }
+        val mixed = state.tools.pen.colors[slot]
+        assertThat(mixed).isNotEqualTo(before)
+        assertThat(mixed).isNotIn(Defaults.PALETTE)
+        captureScreen("editor-panel-any-colour")
+    }
+
+    @Test
+    fun writingToTypeIsTurnedOnOnlyAfterItsNoticeIsAccepted() {
+        val turned = ArrayList<Boolean>()
+        show(write = WriteToTypeControl(WriteToType.State.OFF, "English") { turned += it })
+        compose.onNodeWithContentDescription("Text").performClick()
+        compose.onNodeWithContentDescription("Tool settings").performClick()
+        compose.onNodeWithContentDescription("Write to type").performScrollTo().performClick()
+        // First what it fetches and what Google's reader sends; turning away leaves it off.
+        compose.onNodeWithText("usage diagnostics", substring = true).assertIsDisplayed()
+        captureScreen("editor-write-to-type-notice")
+        compose.onNodeWithText("Not now").performClick()
+        assertThat(turned).isEmpty()
+
+        compose.onNodeWithContentDescription("Write to type").performClick()
+        compose.onNodeWithText("Turn on").performClick()
+        assertThat(turned).containsExactly(true)
+    }
+
+    @Test
+    fun theTrayShapesAndTheirIconsTakeTheBackgroundChosen() {
+        state = state.copy(tools = state.tools.copy(shapeLook = state.tools.shapeLook.copy(fillColor = 0xFFB2F2BB.toInt())))
+        show()
+        compose.onNodeWithContentDescription("Shapes").performClick()
+        compose.onNodeWithContentDescription("Tool settings").performClick()
+        captureScreen("editor-shapes-filled")
+        compose.onNodeWithContentDescription("Background 2").assertIsSelected()
     }
 
     @Test
@@ -597,6 +656,21 @@ class EditorScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w560dp-h800dp-xhdpi")
+    fun theBarsAtTheTopKeepToOneLineDownTo560Wide() {
+        show()
+        val back = compose.onNodeWithContentDescription("Back to library").fetchSemanticsNode().boundsInRoot
+        val where = compose.onNodeWithText("2 of 5").fetchSemanticsNode().boundsInRoot
+        val lasso = compose.onNodeWithContentDescription("Lasso select").fetchSemanticsNode().boundsInRoot
+        val more = compose.onNodeWithContentDescription("Notebook options").fetchSemanticsNode().boundsInRoot
+        val width = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
+        assertThat(lasso.center.y).isWithin(1f).of(back.center.y)
+        assertThat(lasso.left).isGreaterThan(where.right)
+        assertThat(more.right).isAtMost(width)
+        capture("editor-bars-560")
+    }
+
+    @Test
     fun undoRedoAndBack() {
         show()
         compose.onNodeWithContentDescription("Undo").performClick()
@@ -734,7 +808,7 @@ class EditorScreenTest {
             selection = SelectionInfo(left = 900f, top = 40f, right = 1300f, bottom = 200f, count = 1),
         )
         show()
-        val bars = compose.onNodeWithContentDescription("Lasso select").fetchSemanticsNode().boundsInRoot
+        val bars = compose.onNodeWithContentDescription("Undo").fetchSemanticsNode().boundsInRoot
         val done = compose.onNodeWithContentDescription("Done").fetchSemanticsNode().boundsInRoot
         assertThat(done.top).isGreaterThan(bars.bottom)
         captureScreen("editor-selection-near-top")
@@ -956,6 +1030,63 @@ class EditorScreenTest {
             "selection:style:Kind(kind=ELLIPSE)",
             "selection:style:Background(argb=-5908225)",
         ).inOrder()
+    }
+
+    @Test
+    fun aSelectedShapeIsFilledFromTheSelectionBarWhichKeepsClearOfIt() {
+        val shape = SelectionInfo(
+            left = 900f, top = 620f, right = 1300f, bottom = 900f, count = 1,
+            look = SelectionLook(
+                style = VectorStyle(0xFF1C2120.toInt(), roundEdges = true),
+                lines = false,
+                boxes = true,
+                roundable = true,
+                kind = VectorKind.RECTANGLE,
+                lineType = null,
+                startHead = null,
+                endHead = null,
+            ),
+        )
+        state = state.copy(tools = state.tools.copy(tool = Tool.LASSO), selection = shape)
+        show()
+        // The bar sits beside the shape, never over it.
+        val bar = compose.onNodeWithContentDescription("Done").fetchSemanticsNode().boundsInRoot
+        val fill = compose.onNodeWithContentDescription("Fill").fetchSemanticsNode().boundsInRoot
+        val box = androidx.compose.ui.geometry.Rect(shape.left, shape.top, shape.right, shape.bottom)
+        assertThat(bar.overlaps(box)).isFalse()
+        assertThat(fill.overlaps(box)).isFalse()
+        compose.onNodeWithContentDescription("Fill").performClick()
+        captureScreen("editor-selection-fill")
+        compose.onNodeWithContentDescription("Fill 2").performClick()
+        // A pick closes the card, as the colour's does.
+        compose.onNodeWithContentDescription("Fill").performClick()
+        compose.onNodeWithContentDescription("No fill").performClick()
+        assertThat(log).containsExactly(
+            "selection:style:Background(argb=${Defaults.BACKGROUNDS[2]})",
+            "selection:style:Background(argb=0)",
+        ).inOrder()
+    }
+
+    @Test
+    fun aLonePictureCanLoseItsBackground() {
+        state = state.copy(
+            tools = state.tools.copy(tool = Tool.LASSO),
+            selection = SelectionInfo(900f, 520f, 1300f, 820f, count = 1, canRecolour = false, picture = true),
+        )
+        show()
+        capture("editor-selection-picture")
+        compose.onNodeWithContentDescription("Remove background").performClick()
+        assertThat(log).containsExactly("selection:cutout")
+    }
+
+    @Test
+    fun aBackgroundThatCouldNotBeRemovedIsSaidSo() {
+        state = state.copy(cuttingOut = true)
+        show()
+        compose.onNodeWithText("Removing the background").assertIsDisplayed()
+        state = state.copy(cuttingOut = false, cutoutFailure = Cutouts.Failure.NOTHING_FOUND)
+        compose.onNodeWithText("Nothing in this picture stood out from its background.").assertIsDisplayed()
+        captureScreen("editor-cutout-failed")
     }
 
     @Test

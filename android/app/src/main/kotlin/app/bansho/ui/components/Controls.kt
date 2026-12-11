@@ -44,6 +44,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -334,6 +337,8 @@ fun Swatch(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     diameter: Dp = 24.dp,
+    /** Drawn crossed through, standing for no colour at all. */
+    crossed: Boolean = false,
 ) {
     Box(
         modifier = modifier
@@ -354,7 +359,20 @@ fun Swatch(
                 .size(diameter)
                 .background(color, CircleShape)
                 // A hair of edge keeps white and other pale colours from vanishing into the surface.
-                .border(1.dp, Tone.SwatchEdge, CircleShape),
+                .border(1.dp, Tone.SwatchEdge, CircleShape)
+                .drawWithContent {
+                    drawContent()
+                    if (crossed) {
+                        val reach = size.minDimension * 0.32f
+                        drawLine(
+                            Tone.Quiet,
+                            center + Offset(-reach, reach),
+                            center + Offset(reach, -reach),
+                            strokeWidth = 1.5.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                },
         )
     }
 }

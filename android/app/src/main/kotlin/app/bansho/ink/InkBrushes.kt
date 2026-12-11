@@ -45,6 +45,8 @@ internal object InkBrushes {
 
     private val pen: BrushFamily by lazy { StockBrushes.pressurePen() }
     private val ballpoint: BrushFamily by lazy { StockBrushes.marker() }
+    // One stroke of a highlighter is one even wash, however it crosses itself; strokes laid over
+    // one another deepen, as the painter draws each see-through.
     private val highlighter: BrushFamily by lazy { StockBrushes.highlighter(SelfOverlap.DISCARD) }
 
     private fun family(kind: BrushKind): BrushFamily = when (kind) {
@@ -61,31 +63,17 @@ internal object InkBrushes {
         if (spec.kind == BrushKind.HIGHLIGHTER) translucent(spec.colorArgb) else spec.colorArgb
 
     /**
-     * The colour a finished stroke is painted with.
-     *
-     * On light paper a highlighter is painted opaque and multiplied into the
-     * page, so text underneath stays fully dark. The opaque colour is chosen so
-     * that on white paper it matches the translucent wet stroke exactly and the
-     * stroke does not shift when the pen lifts. On dark paper multiplying would
-     * make it vanish, so it stays translucent.
+     * The colour a finished stroke is painted with. A highlighter keeps the
+     * see-through colour it was drawn in, so where another stroke of it
+     * crosses it the colour deepens; on light paper the painter multiplies it
+     * into the page, so words under it stay fully dark. The stroke does not
+     * shift when the pen lifts.
      */
-    fun dryColor(spec: BrushSpec, darkPaper: Boolean): Int = when {
-        spec.kind != BrushKind.HIGHLIGHTER -> spec.colorArgb
-        darkPaper -> translucent(spec.colorArgb)
-        else -> overWhite(spec.colorArgb)
-    }
+    fun dryColor(spec: BrushSpec): Int =
+        if (spec.kind == BrushKind.HIGHLIGHTER) translucent(spec.colorArgb) else spec.colorArgb
 
     private fun translucent(argb: Int): Int =
         ((HIGHLIGHT_ALPHA * 255).roundToInt() shl 24) or (argb and 0x00FFFFFF)
-
-    /** [argb] at [HIGHLIGHT_ALPHA] composited over white, as an opaque colour. */
-    private fun overWhite(argb: Int): Int {
-        fun channel(shift: Int): Int {
-            val c = (argb shr shift) and 0xFF
-            return (c * HIGHLIGHT_ALPHA + 255 * (1 - HIGHLIGHT_ALPHA)).roundToInt().coerceIn(0, 255)
-        }
-        return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
-    }
 
     /** Builds the engine's stroke from stored data, or null when nothing is drawable. */
     fun stroke(spec: BrushSpec, points: StrokePoints): Stroke? {

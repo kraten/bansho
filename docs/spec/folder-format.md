@@ -112,15 +112,15 @@ type:
 | `stroke` | `brush` (`pen`, `ballpoint`, `highlighter`), `color`, `size` (full width in points), `shape` (`line`, `arrow`, `rectangle`, `ellipse`, `triangle`, when drawn as one), `samples` |
 | `text` | `text`, `width` (the box the words wrap in), `height`, `fontSize`, `color`, `font` (a font's id, as in the text format; absent for the plain sans, and an unknown one is read as it), and when true `autoWidth`, `bold`, `italic`, `underline`, `strike`, and `align` (`center` or `end`; absent for start) |
 | `sticker` | `sticker` (`<pack>/<name>`), `width`, `height`, `tint` (absent for none) |
-| `image` | `file` (sha-256 of a file in `files/`), `width`, `height` |
+| `image` | `file` (sha-256 of a file in `files/`), `width`, `height`, and `erased` when something has been erased from it: a list of `{ "radius": r, "points": [[x, y], ...] }` in the picture's own box, oldest first (see [the picture format](text-and-image-format.md)); a damaged entry is passed over |
 | `shape` | `kind` (`rectangle`, `diamond`, `ellipse`, `triangle`, `line`), `width` and `height` for a box or `points` (`[[x, y], ...]`) for a line, `stroke`, `fill` (absent for none), `fillStyle` (`solid`, `hachure`, `cross-hatch`), `strokeWidth`, `strokeStyle` (`solid`, `dashed`, `dotted`), `roughness` (0 to 2), `roundEdges`, `opacity` (0 to 100), `seed`; a line also `lineType` (`straight`, `curved`, `elbow`), `startHead` and `endHead` (`none`, `arrow`, `triangle`, `dot`, `bar`). See [shape-format.md](shape-format.md) |
 | `web` | `kind` (`link`, `card`, `video`), `url`, `title`, `description`, `site`, `image` (sha-256 of a preview picture in `files/`; absent for none), `width`, `height` |
 | `table` | `rows`, `columns`, `columnWidths` (left to right), `rowHeights` (top to bottom), `cells` (`[["a", "b"], ["c", "d"]]`, row by row), `fontSize`, `header` (the first row is headings), `color` |
 
 `samples` is the stroke's samples in the [stroke format](stroke-format.md),
 base64 encoded. Colours are `#AARRGGBB` text; `#RRGGBB` is read as opaque.
-Sizes and coordinates are page points (1/72 inch). Highlighter ink is drawn
-beneath everything else on the page, whatever its `z`. A deleted element needs
+Sizes and coordinates are page points (1/72 inch). Everything, highlighter
+ink included, is drawn in order of `z`, the largest on top. A deleted element needs
 only `id`, `page`, `stamp` and `deleted`.
 
 ## Changes

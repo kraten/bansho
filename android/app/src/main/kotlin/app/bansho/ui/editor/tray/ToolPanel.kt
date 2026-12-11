@@ -28,6 +28,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -82,7 +85,7 @@ private val PanelMargin = 22.dp
 private val PreviewPaper = Color(0xFFFFFFFF)
 private val PreviewDots = Color(0xFFDADCE2)
 private val PanelLabel = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-private val PanelValue = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+internal val PanelValue = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
 
 /** The finest and widest line each tool may be set to, in page points. */
 internal fun Tool.sizeRange(): ClosedFloatingPointRange<Float> = when (this) {
@@ -148,8 +151,14 @@ internal fun ToolPanel(
                                 width = 640.dp,
                             )
                         }
+                        if (tool == Tool.TEXT) {
+                            LocalWriteToType.current?.let { write ->
+                                PanelRule()
+                                WriteToTypeRow(write)
+                            }
+                        }
                         if (tool == Tool.SHAPE) {
-                            ShapeCards(tools.shapeKind) { kind -> setTools { it.copy(shapeKind = kind) } }
+                            ShapeCards(tools.shapeKind, tools.shapeLook.backgroundOrNull()) { kind -> setTools { it.copy(shapeKind = kind) } }
                         }
                         if (tool == Tool.ARROW) {
                             Text(stringResource(R.string.panel_arrow_type), style = PanelLabel, color = Tone.Body)
@@ -417,7 +426,7 @@ private fun PanelRule() {
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = PanelLabel, color = Tone.Body, modifier = Modifier.weight(1f))
         Switch(
@@ -437,12 +446,12 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 
 /** The shapes, as tiles to choose from, like every other choice of a shape's look. */
 @Composable
-private fun ShapeCards(picked: ShapeKind, onPick: (ShapeKind) -> Unit) {
+private fun ShapeCards(picked: ShapeKind, fill: Color?, onPick: (ShapeKind) -> Unit) {
     Tiles(
         options = ShapeKind.entries,
         picked = picked,
         label = { it.label() },
-        glyph = { kind, color -> shapeGlyph(kind, color) },
+        glyph = { kind, color -> shapeGlyph(kind, color, fill) },
         tileWidth = 42.dp,
         onPick = onPick,
     )
@@ -507,6 +516,23 @@ private fun SwapPalette(preset: InkPreset, palette: List<Int>, onSwap: (Int) -> 
                 }
             }
         }
+        AnyColour(current = preset.color, offered = preset.color in palette, onPick = onSwap, dot = 24.dp)
+    }
+}
+
+/**
+ * The way to any colour, under a palette: the hue-ringed dot and its name,
+ * and, once it is opened, the picker, whose colour goes where the palette's would.
+ */
+@Composable
+internal fun AnyColour(current: Int, offered: Boolean, onPick: (Int) -> Unit, dot: androidx.compose.ui.unit.Dp) {
+    var open by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AnyColourDot(current = current, offered = offered, open = open, onClick = { open = !open }, dot = dot)
+            Text(stringResource(R.string.colour_any), style = PanelValue, color = Tone.Body)
+        }
+        if (open) ColourPicker(initial = current, onPick = onPick)
     }
 }
 

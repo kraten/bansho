@@ -665,6 +665,59 @@ object BanshoIcons {
         }
     }
 
+    /** A shape's fill: a box whose lower part is filled, as a glass is, the outline left open above. */
+    val Fill = icon("Fill") {
+        line {
+            moveTo(5.5f, 4f)
+            lineTo(18.5f, 4f)
+            arcTo(1.5f, 1.5f, 0f, false, true, 20f, 5.5f)
+            lineTo(20f, 18.5f)
+            arcTo(1.5f, 1.5f, 0f, false, true, 18.5f, 20f)
+            lineTo(5.5f, 20f)
+            arcTo(1.5f, 1.5f, 0f, false, true, 4f, 18.5f)
+            lineTo(4f, 5.5f)
+            arcTo(1.5f, 1.5f, 0f, false, true, 5.5f, 4f)
+            close()
+        }
+        solid { roundRect(6.5f, 11f, 17.5f, 17.5f, 1f) }
+    }
+
+    /**
+     * A picture's background taken away: the figure kept, solid, standing in front of a frame
+     * that is only dots now, the way the background is only a trace once it is gone.
+     */
+    val Cutout = icon("Cutout") {
+        solid {
+            // The frame, a dot every four units round a square with corners of 3.5, none where
+            // the figure stands on its lower edge.
+            val corner = 4.03f
+            val far = 24f - corner
+            dot(corner, corner, 1f)
+            dot(8f, 3f, 1f)
+            dot(12f, 3f, 1f)
+            dot(16f, 3f, 1f)
+            dot(far, corner, 1f)
+            dot(21f, 8f, 1f)
+            dot(21f, 12f, 1f)
+            dot(21f, 16f, 1f)
+            dot(far, far, 1f)
+            dot(corner, far, 1f)
+            dot(3f, 16f, 1f)
+            dot(3f, 12f, 1f)
+            dot(3f, 8f, 1f)
+            // The figure: a head, and shoulders whose base lies along the dots' outer edge, so
+            // the icon spans 2 to 22 each way and sits centred.
+            dot(12f, 9.8f, 3.2f)
+            moveTo(6.3f, 21f)
+            curveTo(6.3f, 17.2f, 8.9f, 14.8f, 12f, 14.8f)
+            curveTo(15.1f, 14.8f, 17.7f, 17.2f, 17.7f, 21f)
+            arcTo(1f, 1f, 0f, false, true, 16.7f, 22f)
+            horizontalLineTo(7.3f)
+            arcTo(1f, 1f, 0f, false, true, 6.3f, 21f)
+            close()
+        }
+    }
+
     // ---- Arranging: a solid square is what is selected, outlined ones the rest. Where they
     // overlap, what is behind stops short of what is in front, so the stack reads at a glance.
 

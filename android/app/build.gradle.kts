@@ -168,6 +168,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.work.runtime)
     implementation(libs.play.services.auth)
+    // Reads handwriting into a box of words, only once the person turns writing to type on.
+    implementation(libs.mlkit.digital.ink)
+    // Takes the background out of a picture, only once the person agrees; its model comes through Play services.
+    implementation(libs.mlkit.subject.segmentation)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.foundation)

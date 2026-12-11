@@ -7,10 +7,12 @@ import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import app.bansho.data.BanshoData
 import app.bansho.data.linked.LinkedFolder
 import app.bansho.data.sync.CloudSync
+import app.bansho.cutout.Cutouts
 import app.bansho.data.sync.drive.DriveStore
 import app.bansho.export.CoverStore
 import app.bansho.export.PageRasterizer
 import app.bansho.export.PdfExporter
+import app.bansho.handwriting.WriteToType
 import app.bansho.ink.PageItems
 import app.bansho.ink.PdfPageCache
 import app.bansho.pictures.PictureShelf
@@ -57,6 +59,12 @@ class AppContainer(context: Context) {
 
     /** The person's own Google Drive, once they connect it. */
     val drive = GoogleDrive(appContext)
+
+    /** Writing beside a box of words typed into it: off, and ML Kit not started, until the person turns it on. */
+    val writeToType = WriteToType(appContext, settings, scope)
+
+    /** Taking the background out of a picture: ML Kit is not started until the person agrees. */
+    val cutouts = Cutouts(appContext, settings, data.blobs, pictures, scope)
 
     /** Sync with the connected account. Started before housekeeping, which asks it what it may remove. */
     val cloudSync: CloudSync = data.cloudSync(

@@ -64,9 +64,28 @@ needs no account, and goes online only for things you start:
   to anyone else, and Bansho has no server. Disconnecting stops syncing and
   gives back Bansho's access; what is in Drive stays there until you delete
   it (Google Drive settings, Manage apps).
+- **Writing to type, only if you turn it on.** On the text tool's card,
+  Write to type lets you write beside a box of words with the pen and have
+  your writing typed into it. The first time you write beside a box, Bansho
+  asks once whether to turn it on. It is read on your tablet by Google's ML Kit,
+  which Bansho starts only after you turn this on and accept a notice. Turning
+  it on fetches ML Kit's handwriting reader for your language once, about
+  20 MB. While it is on, ML Kit sends Google usage diagnostics: the device
+  model, the app's version, an identifier for this install, the language and
+  timings. Your writing is not sent. It is set on each device and does not
+  sync; turning it off stops ML Kit.
+- **Removing a picture's background, only if you ask.** A picture selected
+  on its own has Remove background. Google's subject finder, part of ML Kit
+  run through Google Play services, finds what the picture is of on your
+  tablet, and the rest is made clear. The first time, Bansho tells you what
+  it uses and asks; Play services then fetches the finder once. While it
+  runs, ML Kit sends Google usage diagnostics like those above. Your picture
+  is not sent. The original is kept, so Undo brings it back.
 
 Nothing else goes online: not storage, not the camera, not the microphone
-are asked for, and there is no analytics.
+are asked for, and Bansho has no analytics of its own (the diagnostics above
+are ML Kit's, and only while writing to type is on or a background is being
+removed).
 
 The other way out is one you open yourself: a linked folder. Bansho then
 keeps a copy of your notebooks in a folder you picked, which Android lets it

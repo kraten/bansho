@@ -4,6 +4,7 @@ import app.bansho.model.Affine
 import app.bansho.model.BrushKind
 import app.bansho.model.BrushSpec
 import app.bansho.model.Ids
+import app.bansho.model.Erasure
 import app.bansho.model.ImageElement
 import app.bansho.model.InputTool
 import app.bansho.model.OrderKey
@@ -60,7 +61,15 @@ class FolderFormatTest {
             stroke(),
             ElementRecord(text, page, 2L, TextElement(text, page, 3L, "Mitochondria\nis the powerhouse", 200f, 40f, 16f, 0xFF2F6FED.toInt(), font = "lora")),
             ElementRecord(sticker, page, 3L, StickerElement(sticker, page, 4L, "arrows/curly", 80f, 40f, tint = 0xFFD03A2F.toInt())),
-            ElementRecord(image, page, 4L, ImageElement(image, page, 5L, hash, 120f, 90f, Affine.scale(2f, 2f))),
+            ElementRecord(
+                image,
+                page,
+                4L,
+                ImageElement(
+                    image, page, 5L, hash, 120f, 90f, Affine.scale(2f, 2f),
+                    erased = listOf(Erasure(floatArrayOf(10f, 12f, 40f, 15.5f), 6f), Erasure(floatArrayOf(80f, 70f), 3f)),
+                ),
+            ),
             ElementRecord(gone, page, 5L, null),
         )
         val back = FolderFormat.decodePage(FolderFormat.encodePage(FolderFormat.PageFile(page, elements)))

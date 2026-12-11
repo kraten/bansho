@@ -73,7 +73,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -249,6 +251,8 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
     BackHandler(enabled = searchOpen && !state.searching) { searchOpen = false }
 
     val shelf = rememberLazyGridState()
+    val density = LocalDensity.current
+    var buttonsWidth by remember { mutableStateOf(PillHeight) }
     val shelfArea = remember { arrayOfNulls<Rect>(1) }
     ShelfAutoScroll(drag, shelf, shelfArea)
     Box(Modifier.fillMaxSize().background(Tone.Surface).onGloballyPositioned { drag.screen = it }) {
@@ -262,26 +266,41 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             val compact = maxWidth < 640.dp
             val gutter = if (compact) 16.dp else 24.dp
+            val searchWidth = min(maxWidth - gutter * 2, 380.dp)
             Shelf(
                 state = state,
                 covers = covers,
                 grid = shelf,
                 gutter = gutter,
+                headRoom = buttonsWidth,
                 on = on,
                 drag = drag.takeIf { carrying },
                 modifier = Modifier.onGloballyPositioned { shelfArea[0] = drag.visibleBounds(it) },
             ) { dialog = it }
-            SearchPill(
-                query = query,
-                open = searchOpen,
-                openWidth = min(maxWidth - gutter * 2, 380.dp),
-                onOpen = { searchOpen = true },
-                onClose = {
-                    query.clearText()
-                    searchOpen = false
-                },
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = HeadTop, end = gutter),
-            )
+            Row(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = HeadTop, end = gutter)
+                    // The greeting shares this line and stays clear of it. An open search may run over it for a moment.
+                    .onSizeChanged { if (!searchOpen) buttonsWidth = with(density) { it.width.toDp() } },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // How sync stands, always in view once an account is connected; it steps aside while searching.
+                if (state.cloud.connected && !searchOpen) {
+                    SyncPill(state.cloud, onClick = { dialog = LibraryDialog.Sync })
+                    Spacer(Modifier.width(10.dp))
+                }
+                SearchPill(
+                    query = query,
+                    open = searchOpen,
+                    openWidth = searchWidth,
+                    onOpen = { searchOpen = true },
+                    onClose = {
+                        query.clearText()
+                        searchOpen = false
+                    },
+                )
+            }
             if (state.canCreate) {
                 CreateButton(on, Modifier.align(Alignment.BottomEnd).padding(end = gutter, bottom = 20.dp)) {
                     dialog = it
@@ -308,26 +327,34 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
 
 // ---- Header -----------------------------------------------------------------------------
 
-/** The gap above the search pill, and the pill's own height: the head keeps this line clear for it. */
+/** The gap above the search pill, and the pill's own height: the greeting sits level with it. */
 private val HeadTop = 8.dp
 private val PillHeight = 48.dp
 
 /**
- * The head of the library, which scrolls away with the shelf: a line left
- * clear for the search pill, a greeting in large type, a line about what is on
- * show, then the chips that choose it (or the way back out of a folder).
+ * The head of the library, which scrolls away with the shelf: a greeting in
+ * large type, level with the buttons floating at the top and kept clear of
+ * them ([headRoom] is how wide they are), a line about what is on show, then
+ * the chips that choose it (or the way back out of a folder).
  */
 @Composable
-private fun Header(state: LibraryUiState, on: LibraryCallbacks, drag: LibraryDrag?, show: (LibraryDialog) -> Unit) {
+private fun Header(
+    state: LibraryUiState,
+    on: LibraryCallbacks,
+    drag: LibraryDrag?,
+    headRoom: Dp,
+    show: (LibraryDialog) -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
-        Spacer(Modifier.height(HeadTop + PillHeight + 10.dp))
-        Text(
-            greeting(),
-            style = BanshoType.Display,
-            color = Tone.Ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        GreetingLine(headRoom) {
+            Text(
+                greeting(),
+                style = BanshoType.Display,
+                color = Tone.Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Text(
             subline(state),
             style = BanshoType.Lead,
@@ -352,6 +379,23 @@ private fun Header(state: LibraryUiState, on: LibraryCallbacks, drag: LibraryDra
             }
             OptionsMenu(state, on, show)
         }
+    }
+}
+
+/**
+ * Places the greeting level with the buttons floating at the top when it fits
+ * beside them, [headRoom] being how wide they are. Where it would not, on a
+ * narrow phone, it drops below them whole rather than being cut short.
+ */
+@Composable
+private fun GreetingLine(headRoom: Dp, greeting: @Composable () -> Unit) {
+    Layout(content = greeting) { measurables, constraints ->
+        val text = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val top = HeadTop.roundToPx()
+        val pill = PillHeight.roundToPx()
+        val beside = constraints.maxWidth - (headRoom + 12.dp).roundToPx()
+        val y = if (text.width <= beside) top + ((pill - text.height) / 2).coerceAtLeast(0) else top + pill + 10.dp.roundToPx()
+        layout(constraints.maxWidth, maxOf(y + text.height, top + pill)) { text.place(0, y) }
     }
 }
 
@@ -748,6 +792,7 @@ private fun Shelf(
     covers: CoverSource,
     grid: LazyGridState,
     gutter: Dp,
+    headRoom: Dp,
     on: LibraryCallbacks,
     drag: LibraryDrag?,
     modifier: Modifier = Modifier,
@@ -765,7 +810,7 @@ private fun Shelf(
         verticalArrangement = Arrangement.spacedBy(CardMetrics.Gap),
     ) {
         item(key = "head", span = { GridItemSpan(maxLineSpan) }, contentType = "head") {
-            Header(state, on, drag, show)
+            Header(state, on, drag, headRoom, show)
         }
         items(state.folders, key = { "f-${it.folder.id}" }, contentType = { "folder" }) { item ->
             val carried = Carried.Folder(item)

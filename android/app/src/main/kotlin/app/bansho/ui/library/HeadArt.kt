@@ -1,6 +1,19 @@
 package app.bansho.ui.library
 
 import android.graphics.Bitmap
+import android.provider.Settings
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalContext
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +39,12 @@ import app.bansho.ui.theme.CoverColors
 import app.bansho.ui.theme.Tone
 import kotlin.random.Random
 
+/**
+ * Where in its drift the wash is held, 0 to 1, for a picture of the screen.
+ * Null lets it drift.
+ */
+internal val LocalWashHeld = staticCompositionLocalOf<Float?> { null }
+
 /** How far down the screen the colour reaches, from the very top. */
 private val HeadWashHeight = 300.dp
 
@@ -43,6 +62,22 @@ private const val MOST_COLOURS = 4
 @Composable
 internal fun HeadArtLayer(colours: List<Color>, scrolledBy: () -> Float) {
     val night = Tone.isDark
+    // The fields drift, slowly enough to be felt more than watched, unless the system's animations are off.
+    val context = LocalContext.current
+    val still = remember(context) {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+    val held = LocalWashHeld.current
+    val drift = if (still || held != null) {
+        null
+    } else {
+        rememberInfiniteTransition(label = "wash").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(DRIFT_MILLIS, easing = LinearEasing)),
+            label = "drift",
+        )
+    }
     Spacer(
         Modifier
             .fillMaxWidth()
@@ -68,9 +103,11 @@ internal fun HeadArtLayer(colours: List<Color>, scrolledBy: () -> Float) {
                     0.94f to Color.Black.copy(alpha = 0.015f),
                     1f to Color.Transparent,
                 )
+                val brushes = fields.map { fieldBrush(it, if (night) 0.30f else 0.42f, night) }
                 onDrawBehind {
-                    val strength = if (night) 0.30f else 0.42f
-                    fields.forEach { drawField(it, strength, night) }
+                    // Read here, so the drift redraws the wash and recomposes nothing.
+                    val turn = (drift?.value ?: held ?: 0f) * 2f * PI.toFloat()
+                    fields.forEachIndexed { index, field -> drawField(field, brushes[index], turn, index) }
                     drawRect(grain, alpha = if (night) 0.035f else 0.045f)
                     drawRect(fade, blendMode = BlendMode.DstIn)
                 }
@@ -143,9 +180,9 @@ private fun CacheDrawScope.fieldsFor(colours: List<Color>): List<Field> {
 /** By night a colour is lifted toward the ink, so it glows rather than muddies the dark. */
 private fun Color.liftedForNight(): Color = lerp(this, Color.White, 0.35f)
 
-private fun DrawScope.drawField(field: Field, strength: Float, night: Boolean) {
+private fun fieldBrush(field: Field, strength: Float, night: Boolean): Brush {
     val colour = if (night) field.colour.liftedForNight() else field.colour
-    val brush = Brush.radialGradient(
+    return Brush.radialGradient(
         0f to colour.copy(alpha = strength),
         0.25f to colour.copy(alpha = strength * 0.86f),
         0.45f to colour.copy(alpha = strength * 0.60f),
@@ -156,8 +193,26 @@ private fun DrawScope.drawField(field: Field, strength: Float, night: Boolean) {
         center = field.centre,
         radius = field.radiusX,
     )
-    scale(1f, field.radiusY / field.radiusX, pivot = field.centre) {
-        drawCircle(brush, field.radiusX, field.centre)
+}
+
+/** One full drift of the wash: long, so it is felt more than watched. */
+private const val DRIFT_MILLIS = 32_000
+
+/**
+ * Draws a field where the drift has carried it at [turn], a full circle per
+ * drift. Each field sways across and bobs on a beat of its own, out of step
+ * with its neighbours, and breathes a little stronger and weaker; every motion
+ * is a whole number of waves per drift, so the loop has no seam.
+ */
+private fun DrawScope.drawField(field: Field, brush: Brush, turn: Float, index: Int) {
+    val step = index * 1.9f
+    val across = sin(turn + step) * size.width * 0.035f
+    val down = cos(turn * 2f + step) * 10.dp.toPx()
+    val breath = 0.9f + 0.1f * sin(turn + step + 1.2f)
+    translate(across, down) {
+        scale(1f, field.radiusY / field.radiusX, pivot = field.centre) {
+            drawCircle(brush, field.radiusX, field.centre, alpha = breath)
+        }
     }
 }
 

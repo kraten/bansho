@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import app.bansho.ui.editor.tray.AnyColour
+import app.bansho.ui.editor.tray.PanelValue
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,8 +74,10 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import app.bansho.R
+import app.bansho.cutout.Cutouts
 import app.bansho.data.PictureImporter
 import app.bansho.editor.Defaults
+import app.bansho.model.VectorStyle
 import app.bansho.editor.EditorSession
 import app.bansho.editor.FingerMode
 import app.bansho.editor.StyleEdit
@@ -147,6 +151,10 @@ internal data class EditorUiState(
     val focused: Boolean = false,
     /** True while the preview of a web address being added is fetched. */
     val fetchingPreview: Boolean = false,
+    /** True while a picture's background is being taken out. */
+    val cuttingOut: Boolean = false,
+    /** Why the last background could not be taken out, until that has been read. */
+    val cutoutFailure: Cutouts.Failure? = null,
 )
 
 /** Everything the editor chrome can ask for. */
@@ -184,6 +192,9 @@ internal class EditorCallbacks(
     /** Opens the system's picker to bring a picture onto the page in view. */
     val addPicture: () -> Unit = {},
     val dismissPictureFailure: () -> Unit = {},
+    /** Take the background out of the picture selected alone. */
+    val removeBackground: () -> Unit = {},
+    val dismissCutoutFailure: () -> Unit = {},
     /** Adds a web address to the page in view: as a link, or with a preview of the page (a video, for YouTube). */
     val addWeb: (url: String, preview: Boolean) -> Unit = { _, _ -> },
     /** Adds an empty table of so many rows and columns to the page in view. */
@@ -227,6 +238,8 @@ internal fun EditorScreen(
                     SaveFailedNotice(Modifier.align(Alignment.TopCenter).padding(top = barReach))
                 } else if (state.fetchingPreview) {
                     FetchingNote(Modifier.align(Alignment.TopCenter).padding(top = barReach))
+                } else if (state.cuttingOut) {
+                    FetchingNote(Modifier.align(Alignment.TopCenter).padding(top = barReach), R.string.cutout_working)
                 }
                 if (state.zoomPercent != 100 && !state.focused) {
                     // Beside the tray where the screen is wide enough for both, otherwise above it.
@@ -342,6 +355,19 @@ internal fun EditorScreen(
                 },
             ),
             onClose = on.dismissPictureFailure,
+        )
+    }
+    state.cutoutFailure?.let { reason ->
+        Notice(
+            title = stringResource(R.string.cutout_failed_title),
+            body = stringResource(
+                when (reason) {
+                    Cutouts.Failure.MISSING -> R.string.cutout_missing
+                    Cutouts.Failure.NOTHING_FOUND -> R.string.cutout_nothing
+                    Cutouts.Failure.UNAVAILABLE -> R.string.cutout_unavailable
+                },
+            ),
+            onClose = on.dismissCutoutFailure,
         )
     }
 }
@@ -646,21 +672,19 @@ private fun SelectionBar(
     var open by remember { mutableStateOf<SelectionCard?>(null) }
     val density = LocalDensity.current
     val margin = with(density) { 10.dp.roundToPx() }
-    // Above the selection when there is room under the bars at the top, otherwise below it when
-    // there is room over the tray, otherwise just under the bars: never over them.
-    val topLimit = topReserve + margin
-    val bottomLimit = canvas.height - bottomReserve - margin
-    val above = selection.top.roundToInt() - size.height - margin
-    val below = selection.bottom.roundToInt() + margin
-    val y = when {
-        above >= topLimit -> above
-        below + size.height <= bottomLimit -> below
-        else -> topLimit
-    }
-    val x = ((selection.left + selection.right) / 2f - size.width / 2f).roundToInt()
-    val bar = IntOffset(
-        x.coerceIn(margin, (canvas.width - size.width - margin).coerceAtLeast(margin)),
-        y.coerceIn(topLimit, (bottomLimit - size.height).coerceAtLeast(topLimit)),
+    // Beside the selection, over as little of it as can be, and never over the bars or the tray.
+    val bar = selectionBarSpot(
+        selection = IntRect(
+            selection.left.roundToInt(),
+            selection.top.roundToInt(),
+            selection.right.roundToInt(),
+            selection.bottom.roundToInt(),
+        ),
+        bar = size,
+        canvas = canvas,
+        topLimit = topReserve + margin,
+        bottomLimit = canvas.height - bottomReserve - margin,
+        margin = margin,
     )
     Box(Modifier.offset { bar }.onSizeChanged { size = it }) {
         Row(
@@ -706,9 +730,12 @@ private fun SelectionBar(
             }
             // Shapes and lines have a look of their own to change, as their tools offer.
             if (selection.look != null) BarButton(BanshoIcons.Tune, stringResource(R.string.selection_style), { open = SelectionCard.STYLE })
+            // A shape's fill, a touch away as its outline's colour is, not only inside its style.
+            if (selection.look?.boxes == true) BarButton(BanshoIcons.Fill, stringResource(R.string.selection_fill), { open = SelectionCard.FILL })
             // Colour is for ink and line art. With only pictures in hand there is nothing it could change.
             if (selection.canRecolour) BarButton(BanshoIcons.Colour, stringResource(R.string.selection_colour), { open = SelectionCard.COLOUR })
             if (selection.table != null) BarButton(BanshoIcons.Table, stringResource(R.string.selection_table), { open = SelectionCard.TABLE })
+            if (selection.picture) BarButton(BanshoIcons.Cutout, stringResource(R.string.selection_remove_background), on.removeBackground)
             BarButton(BanshoIcons.Link, stringResource(R.string.selection_link), { open = SelectionCard.LINK }, active = selection.link != null)
             BarButton(BanshoIcons.ToFront, stringResource(R.string.selection_arrange), { open = SelectionCard.ARRANGE })
             BarButton(BanshoIcons.Copy, stringResource(R.string.selection_duplicate), on.duplicateSelection)
@@ -763,6 +790,10 @@ private fun SelectionBar(
                             open = null
                             on.recolorSelection(argb)
                         }
+                        SelectionCard.FILL -> FillCard(selection.look?.style) { argb ->
+                            open = null
+                            on.restyleSelection(StyleEdit.Background(argb))
+                        }
                         SelectionCard.LINK -> LinkCard(selection.link, pages) { link ->
                             open = null
                             on.linkSelection(link)
@@ -794,7 +825,7 @@ private fun SelectionBar(
 }
 
 /** The cards that open from the selection bar. */
-private enum class SelectionCard { STYLE, COLOUR, ARRANGE, LINK, TABLE, FONT }
+private enum class SelectionCard { STYLE, COLOUR, FILL, ARRANGE, LINK, TABLE, FONT }
 
 /**
  * Where a card about a selection goes in a window: beside the selection,
@@ -816,10 +847,64 @@ internal fun besideSelection(window: IntSize, selection: IntRect, card: IntSize,
     return IntOffset(x.coerceAtLeast(0), y)
 }
 
+/**
+ * The fills a selected shape can take: none, the five washes the shape tool
+ * offers, then the whole palette and any colour at all.
+ */
+@Composable
+private fun FillCard(look: VectorStyle?, onFill: (Int) -> Unit) {
+    val current = look?.takeIf { it.hasFill }?.fillColor
+    Column(Modifier.width(IntrinsicSize.Max).padding(horizontal = 6.dp, vertical = 2.dp)) {
+        SectionLabel(stringResource(R.string.selection_fill), Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp))
+        // No fill stands on a row of its own, named as Any colour is, so the swatches below keep five columns.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Swatch(
+                color = Tone.Surface,
+                selected = current == null,
+                label = stringResource(R.string.fill_none),
+                onClick = { onFill(0) },
+                crossed = true,
+            )
+            Text(stringResource(R.string.fill_none), Modifier.padding(start = 4.dp), style = PanelValue, color = Tone.Body)
+        }
+        Row {
+            Defaults.BACKGROUNDS.drop(1).forEachIndexed { index, argb ->
+                Swatch(
+                    color = Color(argb),
+                    selected = current == argb,
+                    label = stringResource(R.string.fill_colour, index + 1),
+                    onClick = { onFill(argb) },
+                )
+            }
+        }
+        Defaults.PALETTE.chunked(5).forEachIndexed { row, colours ->
+            Row {
+                colours.forEachIndexed { column, argb ->
+                    Swatch(
+                        color = Color(argb),
+                        selected = current == argb,
+                        label = stringResource(R.string.tool_palette_colour, row * 5 + column + 1),
+                        onClick = { onFill(argb) },
+                    )
+                }
+            }
+        }
+        Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            AnyColour(
+                current = current ?: Defaults.BACKGROUNDS[3],
+                offered = current == null || current in Defaults.BACKGROUNDS || current in Defaults.PALETTE,
+                onPick = onFill,
+                dot = 22.dp,
+            )
+        }
+    }
+}
+
 /** A grid of colours to choose from, five to a row, for the menu on the selection bar. */
 @Composable
 private fun Palette(colors: List<Int>, onChoose: (Int) -> Unit) {
-    Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+    // As wide as the rows of colours, so the colour picker under them matches.
+    Column(Modifier.width(IntrinsicSize.Max).padding(horizontal = 6.dp, vertical = 2.dp)) {
         SectionLabel(
             stringResource(R.string.tool_colour_choose),
             Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp),
@@ -835,6 +920,9 @@ private fun Palette(colors: List<Int>, onChoose: (Int) -> Unit) {
                     )
                 }
             }
+        }
+        Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            AnyColour(current = Defaults.INK_BLUE, offered = true, onPick = onChoose, dot = 22.dp)
         }
     }
 }
@@ -881,14 +969,14 @@ private fun ZoomNote(zoomPercent: Int, onReset: () -> Unit, modifier: Modifier =
 }
 
 @Composable
-private fun FetchingNote(modifier: Modifier = Modifier) {
+private fun FetchingNote(modifier: Modifier = Modifier, words: Int = R.string.insert_fetching) {
     Box(
         modifier
             .padding(12.dp)
             .background(Tone.Ink, Corners.Control)
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
-        Text(stringResource(R.string.insert_fetching), style = BanshoType.Body, color = Tone.Canvas)
+        Text(stringResource(words), style = BanshoType.Body, color = Tone.Canvas)
     }
 }
 

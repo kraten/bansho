@@ -91,7 +91,7 @@ fun BanshoRoot(container: AppContainer) {
                         factory = EditorViewModel.factory(container, notebookId),
                     )
                     BackHandler { openNotebook = null }
-                    EditorRoute(editor, container.pdfPages, container.stickers, onBack = { openNotebook = null })
+                    EditorRoute(editor, container.pdfPages, container.stickers, container.writeToType, container.cutouts, onBack = { openNotebook = null })
                 }
             }
         }

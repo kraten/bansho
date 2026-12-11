@@ -67,10 +67,25 @@ or whose words run past 20000 bytes.
 
 | Bytes | Field | Meaning |
 | --- | --- | --- |
-| 1 | version | always 1 |
+| 1 | version | 1, or 2 for a picture something has been erased from |
 | 4 | width | the box the picture fills |
 | 4 | height | the same |
 | 64 | blob | the SHA-256 of the picture file, as 64 lower case hex digits |
+| 4 | count | version 2 only: how many erasures follow, 1 or more |
+
+Each erasure, in version 2:
+
+| Bytes | Field | Meaning |
+| --- | --- | --- |
+| 4 | radius | how far the eraser cleared to either side, in the picture's own box units |
+| 4 | points | how many points follow, 1 or more |
+| 8 each | x, y | the eraser's path through the picture's own box, from (0, 0) to (width, height) |
+
+An erasure clears the picture along its path, a stroke `2 × radius` wide with
+round ends; one point clears a dot. Erasures are kept with the picture, oldest
+first, and the picture's file is never changed: a copy of the same file on
+another page is untouched, and undoing erasing only takes erasures away. A
+picture keeps at most 20000 points of erasing in all.
 
 The picture itself is a file in the blob store, named by its hash, as an
 imported PDF is. It is drawn to fill the box from (0, 0) to (width, height).
@@ -78,8 +93,11 @@ A picture whose file carries an orientation tag is turned upright as the tag
 says before it is drawn.
 
 The hash becomes a file name, so a reader refuses anything that is not exactly
-64 characters of `0`-`9` and `a`-`f`. It also refuses a length other than 73
-bytes, another version, and sizes that are not finite and above zero.
+64 characters of `0`-`9` and `a`-`f`. It also refuses bytes left over or
+missing, another version, sizes that are not finite and above zero, and an
+erasure with no points, a radius that is not finite and above zero, a point
+that is not finite, or more points of erasing than a picture keeps. A picture
+nothing has been erased from is written as version 1, as it always was.
 
 A picture whose file is missing is kept and drawn as an empty frame, so it can
 still be found and taken away. A file stays in the store while any page's
@@ -109,4 +127,10 @@ A picture with the hash `ab` repeated 32 times, in a box 200 by 150:
 
 ```
 01 43480000 43160000 6162...6162   (the 64 hash characters as ASCII)
+```
+
+The same picture with one erasure, a dot at (10, 20) cleared 5 to either side:
+
+```
+02 43480000 43160000 6162...6162 00000001 40a00000 00000001 41200000 41a00000
 ```

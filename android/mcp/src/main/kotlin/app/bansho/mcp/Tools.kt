@@ -224,8 +224,8 @@ class Tools(private val notes: Notes, private val zone: ZoneId = ZoneId.systemDe
             name = "arrange",
             title = "Arrange",
             description = "Moves things back or forth in the stack of what is on a page: to the front, one step " +
-                "forward past the next thing they overlap, one step backward, or to the back. Highlighter ink is " +
-                "always drawn beneath everything else, wherever it stands in the stack.",
+                "forward past the next thing they overlap, one step backward, or to the back. Highlighter ink keeps " +
+                "its place in the stack like anything else, so a highlight sent to the front tints what it covers.",
             schema = schema(
                 required = listOf(
                     "notebook" to notebookArg(),

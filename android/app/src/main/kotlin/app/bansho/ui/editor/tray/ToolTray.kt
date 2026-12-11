@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -116,6 +118,7 @@ import app.bansho.editor.Tool
 import app.bansho.editor.ToolState
 import app.bansho.model.LineType
 import app.bansho.model.ShapeKind
+import app.bansho.model.VectorStyle
 import app.bansho.stickers.StickerSource
 import app.bansho.ui.icons.BanshoIcons
 import app.bansho.ui.theme.Tone
@@ -438,7 +441,7 @@ private fun TrayBody(
                 EraserArt()
             }
         }
-        ShapesTool(picked = tools.tool == Tool.SHAPE, kind = tools.shapeKind, onPick = pickShape)
+        ShapesTool(picked = tools.tool == Tool.SHAPE, kind = tools.shapeKind, fill = trayShapeFill(tools.shapeLook), onPick = pickShape)
         StandingTool(Tool.TEXT.label(), tools.tool == Tool.TEXT, { pick(Tool.TEXT) }, width = TextSlotWidth) {
             // Set a little left of the middle: the slot keeps the gap to the print beyond it.
             TextKeyArt(Color(tools.text.color), Modifier.offset(x = (-5).dp))
@@ -560,7 +563,7 @@ private const val HOVER_LIFT = 0.55f
  *   was touched between the shapes.
  */
 @Composable
-private fun ShapesTool(picked: Boolean, kind: ShapeKind, onPick: (ShapeKind?) -> Unit) {
+private fun ShapesTool(picked: Boolean, kind: ShapeKind, fill: Color, onPick: (ShapeKind?) -> Unit) {
     val density = LocalDensity.current.density
     var hovered by remember { mutableIntStateOf(-1) }
     var pressed by remember { mutableIntStateOf(-1) }
@@ -630,7 +633,7 @@ private fun ShapesTool(picked: Boolean, kind: ShapeKind, onPick: (ShapeKind?) ->
                 }
             },
     ) {
-        ShapesArt(lifts[0].value, lifts[1].value, lifts[2].value, front, Modifier.fillMaxSize())
+        ShapesArt(lifts[0].value, lifts[1].value, lifts[2].value, front, Modifier.fillMaxSize(), fill)
         // Each shape is named for a screen reader at a spot where it shows whichever of the
         // three is raised in front. Touches fall through to the slot.
         val marks = listOf(
@@ -810,7 +813,7 @@ private fun ToolMenu(tool: Tool, tools: ToolState, setTools: ((ToolState) -> Too
         Tool.PEN, Tool.BALLPOINT, Tool.HIGHLIGHTER, Tool.SHAPE, Tool.TEXT, Tool.ARROW -> {
             val preset = tools.preset(tool) ?: return
             if (tool == Tool.SHAPE) {
-                ShapeKinds(tools.shapeKind) { kind -> setTools { it.copy(shapeKind = kind) } }
+                ShapeKinds(tools.shapeKind, tools.shapeLook.backgroundOrNull()) { kind -> setTools { it.copy(shapeKind = kind) } }
                 MenuDivider()
             }
             if (tool == Tool.ARROW) {
@@ -1088,6 +1091,8 @@ private fun PalettePopup(colors: List<Int>, current: Int, onChoose: (Int) -> Uni
         Box(Modifier.padding(PopupMargin)) {
             Column(
                 Modifier
+                    // As wide as the palette's rows, so the colour picker under them matches.
+                    .width(IntrinsicSize.Max)
                     .castTrayShadow(8.dp, onlyBelowTop = false)
                     .background(TrayColors.Panel, RoundedCornerShape(8.dp))
                     .drawWithContent {
@@ -1122,6 +1127,7 @@ private fun PalettePopup(colors: List<Int>, current: Int, onChoose: (Int) -> Uni
                         }
                     }
                 }
+                AnyColour(current = current, offered = current in colors, onPick = onChoose, dot = 22.dp)
             }
         }
     }
@@ -1171,23 +1177,55 @@ private fun MenuGlyph(label: String, picked: Boolean, onClick: () -> Unit, draw:
 }
 
 @Composable
-private fun ShapeKinds(picked: ShapeKind, onPick: (ShapeKind) -> Unit) {
+private fun ShapeKinds(picked: ShapeKind, fill: Color?, onPick: (ShapeKind) -> Unit) {
     Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         for (kind in ShapeKind.entries) {
             val chosen = kind == picked
             MenuGlyph(kind.label(), chosen, { onPick(kind) }) {
-                shapeGlyph(kind, if (chosen) TrayColors.IconPrimary else TrayColors.Icon)
+                shapeGlyph(kind, if (chosen) TrayColors.IconPrimary else TrayColors.Icon, fill)
             }
         }
     }
 }
 
-/** Each shape as a line drawing on a 20 unit square. */
-internal fun DrawScope.shapeGlyph(kind: ShapeKind, color: Color) {
+/** The background new or chosen shapes are filled with, or null for none. */
+internal fun VectorStyle.backgroundOrNull(): Color? = if (hasFill) Color(fillColor).copy(alpha = 1f) else null
+
+/**
+ * Each shape as a line drawing on a 20 unit square. With a [fill], the closed
+ * shapes are filled with it, as the shapes they stand for will be.
+ */
+internal fun DrawScope.shapeGlyph(kind: ShapeKind, color: Color, fill: Color? = null) {
     val unit = size.width / 20f
     val weight = 1.5f * unit
     val stroke = Stroke(weight, cap = StrokeCap.Round, join = StrokeJoin.Round)
     fun at(x: Float, y: Float) = Offset(x * unit, y * unit)
+    if (fill != null) {
+        when (kind) {
+            ShapeKind.RECTANGLE -> drawRoundRect(fill, at(2.75f, 4.75f), Size(14.5f * unit, 10.5f * unit), CornerRadius(1.5f * unit))
+            ShapeKind.ELLIPSE -> drawOval(fill, at(2.5f, 4.25f), Size(15f * unit, 11.5f * unit))
+            ShapeKind.TRIANGLE -> drawPath(
+                Path().apply {
+                    moveTo(10f * unit, 3.5f * unit)
+                    lineTo(17.25f * unit, 16f * unit)
+                    lineTo(2.75f * unit, 16f * unit)
+                    close()
+                },
+                fill,
+            )
+            ShapeKind.DIAMOND -> drawPath(
+                Path().apply {
+                    moveTo(10f * unit, 2.75f * unit)
+                    lineTo(17.25f * unit, 10f * unit)
+                    lineTo(10f * unit, 17.25f * unit)
+                    lineTo(2.75f * unit, 10f * unit)
+                    close()
+                },
+                fill,
+            )
+            ShapeKind.LINE, ShapeKind.ARROW -> Unit
+        }
+    }
     when (kind) {
         ShapeKind.LINE -> drawLine(color, at(3.5f, 16.5f), at(16.5f, 3.5f), weight, StrokeCap.Round)
         ShapeKind.ARROW -> {

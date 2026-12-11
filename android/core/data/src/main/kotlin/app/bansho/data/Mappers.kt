@@ -196,6 +196,7 @@ private fun ElementRow.toImage(transform: Affine): ImageElement? {
         width = stored.width.coerceIn(ImageElement.MIN_SIDE, ImageElement.MAX_SIDE),
         height = stored.height.coerceIn(ImageElement.MIN_SIDE, ImageElement.MAX_SIDE),
         transform = transform,
+        erased = stored.erased,
     )
 }
 
@@ -320,7 +321,7 @@ internal fun Element.toRow(stamp: Long): ElementRow = when (this) {
         td = transform.d,
         te = transform.e,
         tf = transform.f,
-        payload = ImageCodec.encode(blob, width, height),
+        payload = ImageCodec.encode(blob, width, height, erased),
         link = link,
         stamp = stamp,
     )

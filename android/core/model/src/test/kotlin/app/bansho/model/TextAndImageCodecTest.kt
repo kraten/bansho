@@ -82,6 +82,9 @@ class TextAndImageCodecTest {
             .isEqualTo("0242c8000041a0000041400000030000" + "4869")
         assertThat(hex(ImageCodec.encode("ab".repeat(32), 200f, 150f)))
             .isEqualTo("014348000043160000" + "6162".repeat(32))
+        // The same picture with a dot at (10, 20) erased, 5 to either side.
+        assertThat(hex(ImageCodec.encode("ab".repeat(32), 200f, 150f, listOf(Erasure(floatArrayOf(10f, 20f), 5f)))))
+            .isEqualTo("024348000043160000" + "6162".repeat(32) + "00000001" + "40a00000" + "00000001" + "41200000" + "41a00000")
     }
 
     @Test

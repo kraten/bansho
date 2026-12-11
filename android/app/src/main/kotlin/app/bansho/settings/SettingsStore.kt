@@ -131,6 +131,34 @@ class SettingsStore(private val context: Context, private val synced: SyncedSett
         context.settingsDataStore.edit { prefs -> prefs[APPEARANCE] = appearance.id }
     }
 
+    /**
+     * Whether writing beside a box of words types into it. Chosen on each
+     * device, never synced: turning it on brings Google's handwriting reader
+     * onto that device.
+     */
+    val writeToType: Flow<Boolean> = context.settingsDataStore.data.map { prefs -> prefs[WRITE_TO_TYPE] == true }
+
+    suspend fun saveWriteToType(on: Boolean) {
+        context.settingsDataStore.edit { prefs -> prefs[WRITE_TO_TYPE] = on }
+    }
+
+    /** Whether this device has already been asked, the first time the pen wrote beside a box of words. */
+    val writeToTypeAsked: Flow<Boolean> = context.settingsDataStore.data.map { prefs -> prefs[WRITE_TO_TYPE_ASKED] == true }
+
+    suspend fun saveWriteToTypeAsked() {
+        context.settingsDataStore.edit { prefs -> prefs[WRITE_TO_TYPE_ASKED] = true }
+    }
+
+    /**
+     * Whether the person agreed, on this device, to Google's subject finder
+     * taking the background out of pictures. Never synced.
+     */
+    val cutoutsAllowed: Flow<Boolean> = context.settingsDataStore.data.map { prefs -> prefs[CUTOUTS_ALLOWED] == true }
+
+    suspend fun saveCutoutsAllowed() {
+        context.settingsDataStore.edit { prefs -> prefs[CUTOUTS_ALLOWED] = true }
+    }
+
     suspend fun savePageFlow(flow: PageFlow) = edit { prefs -> prefs[PAGE_FLOW] = flow.id }
 
     /** Locks a notebook for reading only, or opens it for writing again. */
@@ -225,6 +253,9 @@ class SettingsStore(private val context: Context, private val synced: SyncedSett
         private val COVER = intPreferencesKey("new_cover")
         private val PAGE_FLOW = stringPreferencesKey("page_flow")
         private val APPEARANCE = stringPreferencesKey("appearance")
+        private val WRITE_TO_TYPE = booleanPreferencesKey("write_to_type")
+        private val WRITE_TO_TYPE_ASKED = booleanPreferencesKey("write_to_type_asked")
+        private val CUTOUTS_ALLOWED = booleanPreferencesKey("cutouts_allowed")
         private val LOCKED = stringSetPreferencesKey("locked_notebooks")
         private const val MAX_ID_LENGTH = 64
 

@@ -74,9 +74,8 @@ class PageRenderer(private val files: (hash: String) -> ByteArray?) {
             g.fill(java.awt.geom.Rectangle2D.Float(0f, 0f, page.size.width, page.size.height))
             page.pdf?.let { drawPdf(g, it.blobHash, it.pageIndex, page, scale) }
             drawRuling(g, page)
-            // As in the app, highlighter ink lies beneath everything else on the page.
-            val (marker, ink) = elements.partition { it is StrokeElement && it.brush.kind == BrushKind.HIGHLIGHTER }
-            for (element in marker + ink) {
+            // As in the app, everything in stacking order, highlighter ink included: the newest lies on top.
+            for (element in elements) {
                 g.transform = onPage
                 g.transform(element.transform.toAwt())
                 when (element) {
@@ -229,11 +228,31 @@ class PageRenderer(private val files: (hash: String) -> ByteArray?) {
         val bytes = files(picture.blob)
         val image = bytes?.let { runCatching { ImageIO.read(it.inputStream()) }.getOrNull() }
             ?: return missing(g, 0f, 0f, picture.width, picture.height, "picture")
-        g.drawImage(
-            image,
-            AffineTransform.getScaleInstance(picture.width.toDouble() / image.width, picture.height.toDouble() / image.height),
-            null,
-        )
+        val toBox = AffineTransform.getScaleInstance(picture.width.toDouble() / image.width, picture.height.toDouble() / image.height)
+        if (picture.erased.isEmpty()) {
+            g.drawImage(image, toBox, null)
+            return
+        }
+        // As in the app: the picture cleared where the eraser has been, so what is beneath shows.
+        val clearedImage = java.awt.image.BufferedImage(image.width, image.height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        val paint = clearedImage.createGraphics()
+        try {
+            paint.drawImage(image, 0, 0, null)
+            paint.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            paint.composite = AlphaComposite.Clear
+            paint.transform(AffineTransform.getScaleInstance(image.width / picture.width.toDouble(), image.height / picture.height.toDouble()))
+            for (erasure in picture.erased) {
+                val path = Path2D.Float()
+                path.moveTo(erasure.points[0], erasure.points[1])
+                if (erasure.pointCount == 1) path.lineTo(erasure.points[0], erasure.points[1])
+                for (i in 1 until erasure.pointCount) path.lineTo(erasure.points[2 * i], erasure.points[2 * i + 1])
+                paint.stroke = BasicStroke(erasure.radius * 2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+                paint.draw(path)
+            }
+        } finally {
+            paint.dispose()
+        }
+        g.drawImage(clearedImage, toBox, null)
     }
 
     /** A shape or a line, from the same hand-drawn geometry the app draws. */

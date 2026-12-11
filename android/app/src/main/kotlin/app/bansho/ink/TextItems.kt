@@ -2,6 +2,7 @@ package app.bansho.ink
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.text.LineBreaker
 import android.text.Layout
@@ -47,6 +48,21 @@ internal class ImageItem(override val model: ImageElement, val bitmap: Bitmap?) 
 
     override fun duplicated(id: String, pageId: String, z: Long, transform: Affine): ImageItem =
         ImageItem(model.copy(id = id, pageId = pageId, z = z, transform = transform), bitmap)
+
+    /** The same picture with more of it erased. Its pixels are shared. */
+    fun erased(model: ImageElement): ImageItem = ImageItem(model, bitmap)
+
+    /** Where the eraser has been, as paths in the picture's own box, worked out once. */
+    val erasures: List<Pair<Path, Float>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        model.erased.map { erasure ->
+            val path = Path()
+            path.moveTo(erasure.points[0], erasure.points[1])
+            // One point clears a dot: a line of no length, drawn with round ends.
+            if (erasure.pointCount == 1) path.lineTo(erasure.points[0], erasure.points[1])
+            for (i in 1 until erasure.pointCount) path.lineTo(erasure.points[2 * i], erasure.points[2 * i + 1])
+            path to erasure.radius
+        }
+    }
 }
 
 /**

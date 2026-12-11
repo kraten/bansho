@@ -163,6 +163,15 @@ class LibraryScreenTest {
     }
 
     @Test
+    @Config(qualifiers = PHONE)
+    fun onAPhoneTheGreetingKeepsClearOfTheButtonsBesideIt() {
+        val status = CloudSync.Status(account = "student@gmail.com", problem = CloudSync.Problem.OFFLINE)
+        show(Fixtures.populated.copy(cloud = status))
+        compose.onNodeWithText("Offline").assertIsDisplayed()
+        capture("library-phone-sync")
+    }
+
+    @Test
     fun tabsSwitchSections() {
         show(Fixtures.populated)
         compose.onNodeWithText("All").assertIsSelected()
@@ -426,12 +435,13 @@ class LibraryScreenTest {
         show(Fixtures.populated)
         compose.onNodeWithContentDescription("Library options").performClick()
         compose.onNodeWithText("Open-source licences").performClick()
-        // The notices come from the copy built into the app, word for word.
+        // The notices come from the copy built into the app, word for word: the fonts first,
+        // the drawings adapted from other projects at the end, out of sight until scrolled to.
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("Copyright (c) 2022-present TOEVERYTHING", substring = true)
-                .fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Fonts for typed words").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Bansho is licensed under the GNU AGPL v3.0", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Tool tray design and artwork, from AFFiNE").assertDoesNotExist()
         captureScreen("library-licences")
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Open-source licences").assertDoesNotExist()
@@ -503,49 +513,87 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun aConnectedAccountShowsHowSyncStands() {
+    fun aConnectedAccountShowsHowSyncStandsAtTheTop() {
         val status = CloudSync.Status(
             account = "student@gmail.com",
             lastSync = System.currentTimeMillis() - 5 * 60_000L,
-            waitingFiles = 2,
             space = DriveSpace(used = 3_400_000_000L, limit = 16_106_127_360L),
         )
         show(Fixtures.populated.copy(cloud = status))
-        compose.onNodeWithContentDescription("Library options").performClick()
-        compose.onNodeWithText("Sync").performClick()
+        captureScreen("library-sync-mark")
+        compose.onNodeWithContentDescription("Sync: Synced 5 minutes ago").performClick()
         compose.onNodeWithText("student@gmail.com").assertIsDisplayed()
-        compose.onNodeWithText("Up to date, synced", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("2 pictures and PDFs wait for Wi-Fi").assertIsDisplayed()
+        compose.onNodeWithText("Synced 5 minutes ago").assertIsDisplayed()
+        // Nothing waits on the person, so there is nothing to do but close it or stop syncing.
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+        compose.onNodeWithText("Send now").assertDoesNotExist()
         captureScreen("library-sync")
-        compose.onNodeWithText("Sync now").performClick()
         compose.onNodeWithText("Disconnect").performClick()
         compose.onNodeWithText("Stop syncing?").assertIsDisplayed()
         captureScreen("library-sync-stop")
         compose.onNodeWithText("Disconnect").performClick()
-        assertThat(log).containsExactly("syncNow", "disconnectDrive").inOrder()
+        assertThat(log).containsExactly("disconnectDrive")
     }
 
     @Test
-    fun aSyncUnderWayCountsWhatItSends() {
+    fun picturesWaitingForWifiCanBeSentNow() {
+        val status = CloudSync.Status(
+            account = "student@gmail.com",
+            lastSync = System.currentTimeMillis() - 5 * 60_000L,
+            waitingFiles = 2,
+        )
+        show(Fixtures.populated.copy(cloud = status))
+        compose.onNodeWithContentDescription("Sync: 2 pictures and PDFs wait for Wi-Fi").performClick()
+        compose.onNodeWithText("Send now").performClick()
+        assertThat(log).containsExactly("syncNow")
+    }
+
+    @Test
+    fun aSyncUnderWaySaysSo() {
         val status = CloudSync.Status(
             account = "student@gmail.com",
             syncing = true,
             progress = Progress(Progress.Phase.SENDING, done = 120, total = 840),
         )
         show(Fixtures.populated.copy(cloud = status), dark = true)
-        compose.onNodeWithContentDescription("Library options").performClick()
-        compose.onNodeWithText("Sync").performClick()
-        compose.onNodeWithText("Sending changes, 121 of 840").assertIsDisplayed()
+        captureScreen("library-sync-mark-syncing-dark")
+        compose.onNodeWithContentDescription("Sync: Syncing…").performClick()
+        compose.onNodeWithText("Syncing…").assertIsDisplayed()
         captureScreen("library-sync-sending-dark")
+    }
+
+    @Test
+    fun beingOfflineShowsAtTheTopAndCanBeRetried() {
+        val status = CloudSync.Status(
+            account = "student@gmail.com",
+            lastSync = System.currentTimeMillis() - 60 * 60_000L,
+            problem = CloudSync.Problem.OFFLINE,
+        )
+        show(Fixtures.populated.copy(cloud = status))
+        compose.onNodeWithText("Offline").assertIsDisplayed()
+        captureScreen("library-sync-mark-offline")
+        compose.onNodeWithText("Offline").performClick()
+        compose.onNodeWithText("Offline. Syncs when you are back online").assertIsDisplayed()
+        compose.onNodeWithText("Try again").performClick()
+        assertThat(log).containsExactly("syncNow")
+    }
+
+    @Test
+    fun searchingPutsTheSyncMarkAway() {
+        val status = CloudSync.Status(account = "student@gmail.com", lastSync = System.currentTimeMillis())
+        show(Fixtures.populated.copy(cloud = status))
+        compose.onNodeWithContentDescription("Sync: Synced just now").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNodeWithContentDescription("Sync: Synced just now").assertDoesNotExist()
     }
 
     @Test
     fun aSyncThatNeedsSigningInAgainOffersIt() {
         val status = CloudSync.Status(account = "student@gmail.com", problem = CloudSync.Problem.SIGN_IN)
         show(Fixtures.populated.copy(cloud = status), dark = true)
-        compose.onNodeWithContentDescription("Library options").performClick()
-        compose.onNodeWithText("Sync").performClick()
-        compose.onNodeWithText("Google needs you to sign in again.").assertIsDisplayed()
+        captureScreen("library-sync-mark-sign-in-dark")
+        compose.onNodeWithText("Sign in").performClick()
+        compose.onNodeWithText("Sign in again to keep syncing").assertIsDisplayed()
         captureScreen("library-sync-sign-in-dark")
         compose.onNodeWithText("Sign in again").performClick()
         assertThat(log).containsExactly("connectDrive")

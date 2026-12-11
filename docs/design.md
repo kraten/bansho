@@ -92,8 +92,10 @@ A page of cards under a wash of their own colours.
   before the first card, so no two libraries look alike and the wash changes
   as the shelf does; an empty shelf has moss and slate blue. By night the
   colours are lifted toward the ink and laid thinner, so they glow rather than
-  muddy the dark. It belongs to the page: it slides away with the shelf, at
-  half its pace.
+  muddy the dark. The fields drift: each sways across and bobs on a beat of its
+  own over a 32 second loop, slow enough to be felt more than watched, and
+  holds still when the system's animations are off. It belongs to the page: it
+  slides away with the shelf, at half its pace.
 - **The greeting.** The time of day in the display face, with one line under
   it: a word of welcome at the top of the library, a fact anywhere else (how
   many notebooks a folder holds, what a search found, how long the trash
@@ -174,6 +176,28 @@ thumbnails over the editor.
   monospace, handwriting, display), so they work offline and in a PDF. Each
   is listed in its own face after a sample of its letters; the menu above the
   tray, the text card and a selected box's Font all open the same list.
+- **Write to type**, by the owner's wish: with a box open, the pen writing
+  anywhere beside it is shown faintly in blue and, a moment after it lifts,
+  read and typed into the box at the cursor, a space put between words; a
+  quick tap beside the box still ends the typing. It is read on the tablet by
+  Google's ML Kit, the owner's choice over the keyboard's own handwriting. It
+  is off until turned on on the text card, which first shows, in the card,
+  what it fetches (the reader for the device's language, about 20 MB) and
+  what ML Kit sends Google (usage diagnostics, not the writing); only an
+  agreement turns it on. By the owner's wish it is also offered once, the
+  first time the pen writes beside an open box: the same notice, as a dialog,
+  and asked only that once per device, whatever the answer. It is set per device and never syncs, and until it
+  is on ML Kit does not start: its own start at launch is taken out of the
+  app's manifest.
+- **Resizing settles where it is worth settling**, by the owner's wish. A
+  picture, a sticker or anything else upright, pulled by its corner, lands its
+  far edges on the page's edges and its half-inch margins and on the edges of
+  the things around it, or takes the width or height of one of them; a line
+  across the page, or a dashed frame round the thing matched, shows which. A
+  box of words pulled by its corner lands on the letter sizes the text tool
+  offers, its size shown in a small tag beside the corner; pulled by a side,
+  its width lands on the same lines or another box's width. Handwriting is
+  never a target, and a turned selection never snaps.
 - **Pictures.** A photograph print in the tray opens the system's picker; the
   picture chosen arrives on the page in view, at most a little over half the
   page across, selected so it can be placed at once. Photographs stand upright
@@ -226,14 +250,31 @@ consistent.
   gently; turned straight or elbowed, it drops its bends), the arrowheads, the
   stroke colour, background and fill, width, line style, sloppiness, edges
   and opacity. Each change is one undo step. What the selected ones do not
-  share shows with nothing picked.
+  share shows with nothing picked. The bar stands beside the selection,
+  above it when there is room, else below or to a side, so it never covers
+  what it acts on; only a selection filling the screen has it at the top.
+- **Remove background**, by the owner's wish, on the bar of a picture
+  selected alone: Google's subject finder (ML Kit, through Play services)
+  finds what the picture is of, on the tablet, and the rest turns clear. The
+  result is a new picture file in the same box, keeping any erasing, so Undo
+  brings back the original. Before the first use, a notice says what Play
+  services fetches and what ML Kit sends Google (usage diagnostics, not the
+  picture); the agreement is kept per device and never syncs. A picture with
+  nothing standing out, or no Play services, is told so and left as it was.
 - **Layers**, by the owner's wish: the selection bar's Arrange brings a
   selection to the front, forward, backward or to the back. Forward and
   backward step past the next thing the selection overlaps, so on a page of
   many strokes every step can be seen. A selection at rest is drawn in its
   place in the stack, so the change shows at once; it is lifted over
-  everything only while it is dragged. Highlighter ink still lies beneath all
-  other ink, wherever it stands.
+  everything only while it is dragged. Highlighter ink takes its place in the
+  stack like anything else, by the owner's wish, so the newest thing is always
+  on top: a highlighter laid over a shape tints it. A highlighter is
+  see-through, and on light paper it is multiplied into what is beneath it, so
+  words under it stay fully dark. Going over the same place again with a new
+  stroke deepens the colour, as a real highlighter does; one stroke, by the
+  owner's wish, is an even wash however it crosses itself. The eraser always takes only
+  the part of a highlight it passes over, a highlight being long; pen strokes
+  follow the eraser's Whole stroke or Precise setting.
 - **The page alone**, by the owner's wish: a tap beside the pages puts every
   control away (the bars rise out of sight, the tray sinks), and any tap brings
   them back. While they are away a finger only moves the page, so its tap is
@@ -244,14 +285,26 @@ consistent.
 - A button at the end of that strip opens the tool's settings card: a picture
   of the line it will draw, thickness to a fine degree, its colours with the
   whole palette to swap them from, and whatever is particular to the tool.
+  Every palette ends in a dot ringed in every hue, by the owner's wish: it opens
+  a picker for any colour at all (a field of one hue's shades, the hues
+  beneath, the colour's code), and what is mixed there goes where the
+  palette's colour would, as the pen lifts. The shapes in the tray, the shape
+  buttons and the fill buttons take the background colour chosen for shapes.
+  A selected shape's bar has Fill beside its Colour, by the owner's wish: no
+  fill, the five washes, the whole palette and any colour, a touch away.
 - The lasso, undo and redo sit in the bar at the top right, by the owner's
   wish, beside the paper and the lock; on a narrow screen on a line of their
   own under it. The tray holds only what draws or goes on the page. The
-  lasso, by the owner's wish, is the one way to pick things up: a tap picks up
-  the thing under it (a stroke of ink by its ink, a line by itself, anything
-  else by its box), and a loop drawn round things picks them up. There is no
-  separate hand: fingers move the page whatever tool is in hand. Touched
-  again, the lasso is put down and the tool held before comes back.
+  lasso picks things up: a tap picks up the thing under it (a stroke of ink by
+  its ink, a line by itself, anything else by its box), and a loop drawn round
+  things picks them up. Other tools pick things up too, by the owner's wish:
+  with a shape or a line in hand a tap on a thing selects it, since a tap draws
+  nothing; with a pen or the highlighter, resting the pen on a thing for a
+  moment selects it, and keeping it down carries it, while a quick tap still
+  writes a dot, so a full stop inside a box or a table stays a full stop.
+  Handwriting is left to the lasso. There is no separate hand: fingers move
+  the page whatever tool is in hand. Touched again, the lasso is put down and
+  the tool held before comes back.
 - The last things in the tray are not tools to hold but things to add, in
   this order by the owner's wish: a picture, links, videos and tables, then
   stickers and arrows. Each opens a
@@ -302,6 +355,18 @@ the app under that licence (see `THIRD_PARTY_NOTICES.md`). A sticker is drawn fr
 lines and curves, never from pixels, so it stays sharp at any zoom and in an
 exported PDF.
 
+- The eraser, by the owner's wish, takes only what it passes over from
+  everything but handwriting, in either of its modes (Whole stroke and
+  Precise say how it treats pen strokes): a highlight, a drawn shape or line,
+  a picture. Where it crosses a shape's lines, the shape becomes ink in its
+  own colour and width (its outline, its dashes, its hachure, its arrowheads),
+  and that ink is cut like any stroke; a solid fill cannot be cut, so it stays
+  beneath as a shape of its own with no outline, and rubbing inside a fill
+  without touching a line leaves it alone. A picture is cleared where the
+  eraser goes, so what is beneath shows; the clearing is kept beside the
+  picture, never baked into its file, so it can be undone. The eraser gathers
+  what the pen reports and erases once a frame, so rubbing long highlights
+  does not lag.
 - A sticker is not ink. The eraser passes over it. It is moved, sized, turned,
   copied and removed through a selection: draw the lasso round its middle, or tap it
   with the lasso.

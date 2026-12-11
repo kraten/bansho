@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.withTranslation
 import app.bansho.model.PaperTemplate
+import app.bansho.model.VectorStyle
 import app.bansho.ui.theme.Tone
 import kotlin.math.abs
 
@@ -289,7 +291,20 @@ internal fun EraserArt(modifier: Modifier = Modifier) {
 
 // ---- Shapes ---------------------------------------------------------------------------
 
+/** The shapes' own colour, while the shape tool has no background colour chosen. */
 private val ShapeYellow = Color(0xFFFCD34D)
+
+/** Colours this pale would melt into the white tray, so they get an edge of their own deeper tone. */
+private const val PALE_SHAPE = 0.8f
+
+/** What the tray's shapes are painted in: the background new shapes will have, or their own yellow. */
+internal fun trayShapeFill(look: VectorStyle): Color =
+    if (look.hasFill) Color(look.fillColor).copy(alpha = 1f) else ShapeYellow
+
+private fun DrawScope.paintShape(path: Path, fill: Color) {
+    drawPath(path, fill)
+    if (fill.luminance() > PALE_SHAPE) drawPath(path, lerp(fill, Color.Black, 0.18f), style = Stroke(1.2f))
+}
 private val trianglePath = pathOf("M0.8 49.2L31 0.8L61.2 49.2H0.8Z")
 
 /** The three shapes of the tray, in the order they stand: square behind, circle, triangle in front. */
@@ -359,12 +374,20 @@ internal object ShapeStand {
 }
 
 /**
- * The three shapes, standing in their slot. Each has its own lift, from
+ * The three shapes, standing in their slot, in the background colour new
+ * shapes will be filled with. Each has its own lift, from
  * 0 at rest to 1 when it is raised, and [front] names the one drawn over the
  * others (or -1 to leave them as they stand).
  */
 @Composable
-internal fun ShapesArt(square: Float, circle: Float, triangle: Float, front: Int, modifier: Modifier = Modifier) {
+internal fun ShapesArt(
+    square: Float,
+    circle: Float,
+    triangle: Float,
+    front: Int,
+    modifier: Modifier = Modifier,
+    fill: Color = ShapeYellow,
+) {
     Canvas(modifier) {
         val unit = 1.dp.toPx()
         clipRect(left = -10f * unit, right = size.width + 10f * unit) {
@@ -385,18 +408,18 @@ internal fun ShapesArt(square: Float, circle: Float, triangle: Float, front: Int
                                     addRoundRect(RoundRect(Rect(0.5f, 0.5f, side - 0.5f, side - 0.5f), CornerRadius(4.5f)))
                                 }
                                 castShadow(path, shadow, deviation = 2.5f)
-                                drawPath(path, ShapeYellow)
+                                paintShape(path, fill)
                             }
                             // Circle, 48 across.
                             SHAPE_CIRCLE -> translate(ShapeStand.CIRCLE_LEFT, ShapeStand.circleTop(circle)) {
                                 val path = Path().apply { addOval(Rect(0.5f, 0.5f, 47.5f, 47.5f)) }
                                 castShadow(path, shadow, deviation = 2.5f)
-                                drawPath(path, ShapeYellow)
+                                paintShape(path, fill)
                             }
                             // Triangle, 62 by 50.
                             else -> translate(ShapeStand.TRIANGLE_LEFT, ShapeStand.triangleTop(triangle)) {
                                 castShadow(trianglePath, shadow, deviation = 2.5f)
-                                drawPath(trianglePath, ShapeYellow)
+                                paintShape(trianglePath, fill)
                             }
                         }
                     }
@@ -585,8 +608,9 @@ private fun DrawScope.linkCard() {
 
 private val LinkPreview = Color(0xFFE4EFFA)
 private val LinkMark = Color(0xFF1E7FD0)
-private val LinkWords = Color(0xFF3F424A)
-private val LinkWordsQuiet = Color(0xFFB9BCC4)
+// The words are tonal steps of the card's own blue, not ink: a sketch of a card, not its text.
+private val LinkWords = Color(0xFF9DB8D6)
+private val LinkWordsQuiet = Color(0xFFD0DDEA)
 
 /**
  * A table card cut from its sheet: a grid of cells with its heading row
@@ -632,13 +656,16 @@ private fun DrawScope.tableCard() {
         // A word in each heading.
         for (column in 0 until columns) {
             val x = grid.left + cellWidth * column + 3f
-            drawRoundRect(LinkWords, Offset(x, grid.top + cellHeight / 2f - 1.3f), Size(cellWidth - 7f, 2.6f), CornerRadius(1.3f))
+            drawRoundRect(TableWords, Offset(x, grid.top + cellHeight / 2f - 1.3f), Size(cellWidth - 7f, 2.6f), CornerRadius(1.3f))
         }
     }
 }
 
 private val TableHead = Color(0xFFDCE9F6)
 private val TableRule = Color(0xFFB4C9DD)
+
+/** The heading words: a deeper step of the heading's blue. */
+private val TableWords = Color(0xFF8DAED0)
 
 private fun DrawScope.print() {
     val width = 50f

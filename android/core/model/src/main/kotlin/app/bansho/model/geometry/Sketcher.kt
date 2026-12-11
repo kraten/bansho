@@ -492,7 +492,25 @@ object Sketcher {
      * page with [radius], touches the element: its outline, or the inside of a
      * shape with a background. A shape is never cut; it goes whole.
      */
-    fun touches(element: VectorElement, x0: Float, y0: Float, x1: Float, y1: Float, radius: Float): Boolean {
+    fun touches(element: VectorElement, x0: Float, y0: Float, x1: Float, y1: Float, radius: Float): Boolean =
+        touches(element, x0, y0, x1, y1, radius, inside = true)
+
+    /**
+     * True when the sweep crosses the shape's lines, not merely its filled
+     * inside: what the precise eraser cuts.
+     */
+    fun touchesLines(element: VectorElement, x0: Float, y0: Float, x1: Float, y1: Float, radius: Float): Boolean =
+        touches(element, x0, y0, x1, y1, radius, inside = false)
+
+    private fun touches(
+        element: VectorElement,
+        x0: Float,
+        y0: Float,
+        x1: Float,
+        y1: Float,
+        radius: Float,
+        inside: Boolean,
+    ): Boolean {
         val inverse = element.transform.inverse() ?: return false
         val reach = radius + element.style.strokeWidth / 2f
         val steps = max(1, ceil(hypot(x1 - x0, y1 - y0) / max(radius * 0.5f, 0.5f)).toInt()).coerceAtMost(200)
@@ -502,7 +520,7 @@ object Sketcher {
             val py = y0 + (y1 - y0) * t
             val lx = inverse.mapX(px, py)
             val ly = inverse.mapY(px, py)
-            if (distanceTo(element, lx, ly) <= reach || insideFilled(element, lx, ly)) return true
+            if (distanceTo(element, lx, ly) <= reach || (inside && insideFilled(element, lx, ly))) return true
         }
         return false
     }

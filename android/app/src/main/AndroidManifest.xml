@@ -1,13 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-        Bansho asks for one permission: INTERNET, used only when the user adds
-        a web address with a preview (the page's title and picture are fetched
-        once and kept with the note). A YouTube video plays in the YouTube app
-        or the browser, not in this one. Nothing else goes online: notes stay on the device, and files are
-        picked through the system document picker. (AndroidX merges in one
-        app-private permission for non-exported receivers; nothing else.)
+        Bansho asks for one permission of its own: INTERNET, used when the user
+        adds a web address with a preview (the page's title and picture are
+        fetched once and kept with the note), when they turn on Google Drive
+        sync, when they turn on writing to type (Google's handwriting reader is
+        fetched once), and when they first remove a picture's background
+        (Play services fetches Google's subject finder once). A YouTube video plays in the YouTube app or the
+        browser, not in this one. Notes stay on the device unless sync is on,
+        and files are picked through the system document picker.
+
+        Libraries merge in more, none of which asks the user: WorkManager, which
+        runs sync in the background, adds WAKE_LOCK, RECEIVE_BOOT_COMPLETED and
+        FOREGROUND_SERVICE; ML Kit adds ACCESS_NETWORK_STATE; AndroidX adds one
+        app-private permission for non-exported receivers.
     -->
     <uses-permission android:name="android.permission.INTERNET" />
 
@@ -44,5 +52,16 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!--
+            Google's ML Kit would start with the app through this provider. It is
+            removed: ML Kit is started by hand, only after the person turns
+            writing to type on, or agrees to remove a picture's background, and
+            accepts what it sends.
+        -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
     </application>
 </manifest>

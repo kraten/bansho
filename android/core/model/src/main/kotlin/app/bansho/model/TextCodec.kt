@@ -118,44 +118,77 @@ object TextCodec {
 
 /**
  * Binary encoding of what an [ImageElement] stores besides its place on the
- * page, version 1. Specified in `docs/spec/text-and-image-format.md`.
+ * page. Specified in `docs/spec/text-and-image-format.md`. A picture nothing
+ * has been erased from is written as version 1, as it always was; one with
+ * erasures, as version 2.
  *
  * ```
- * byte   version   always 1
+ * byte   version   1, or 2
  * int32  width     the bits of an IEEE 754 single, big-endian; page points
  * int32  height    the same
- * bytes  blob      ASCII, to the end: 64 lower case hex digits
+ * bytes  blob      ASCII: 64 lower case hex digits
+ * int32  count     version 2 only: how many erasures follow
+ *   int32  radius  the bits of a single; in the picture's own units
+ *   int32  points  how many points
+ *   int32 x, int32 y per point, the bits of singles
  * ```
  */
 object ImageCodec {
-    const val VERSION = 1
+    const val VERSION = 2
     private const val HEADER = 9
     private const val HASH_LENGTH = 64
 
-    class Decoded(val blob: String, val width: Float, val height: Float)
+    class Decoded(val blob: String, val width: Float, val height: Float, val erased: List<Erasure> = emptyList())
 
-    fun encode(blob: String, width: Float, height: Float): ByteArray {
+    fun encode(blob: String, width: Float, height: Float, erased: List<Erasure> = emptyList()): ByteArray {
         require(ImageElement.isValidHash(blob)) { "not a picture hash" }
-        val bytes = ByteArray(HEADER + HASH_LENGTH)
-        bytes[0] = VERSION.toByte()
-        Bytes.putInt(bytes, 1, width.toRawBits())
-        Bytes.putInt(bytes, 5, height.toRawBits())
-        for (i in blob.indices) bytes[HEADER + i] = blob[i].code.toByte()
-        return bytes
+        require(erased.sumOf { it.pointCount } <= ImageElement.MAX_ERASED_POINTS) { "too much erasing" }
+        val out = Bytes.Writer()
+        out.byte(if (erased.isEmpty()) 1 else 2)
+        out.float(width)
+        out.float(height)
+        for (c in blob) out.byte(c.code)
+        if (erased.isNotEmpty()) {
+            out.int(erased.size)
+            for (erasure in erased) {
+                out.float(erasure.radius)
+                out.int(erasure.pointCount)
+                for (value in erasure.points) out.float(value)
+            }
+        }
+        return out.toByteArray()
     }
 
     /** @throws MalformedElementException when the bytes are not a picture this version can read. */
     fun decode(bytes: ByteArray): Decoded {
-        if (bytes.size != HEADER + HASH_LENGTH) throw MalformedElementException("${bytes.size} bytes")
-        if (bytes[0].toInt() != VERSION) throw MalformedElementException("unknown version ${bytes[0]}")
-        val width = Float.fromBits(Bytes.getInt(bytes, 1))
-        val height = Float.fromBits(Bytes.getInt(bytes, 5))
+        val read = Bytes.Reader(bytes)
+        val version = read.byte()
+        if (version != 1 && version != 2) throw MalformedElementException("unknown version $version")
+        val width = read.float()
+        val height = read.float()
         if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f) {
             throw MalformedElementException("a box of $width by $height")
         }
-        val blob = String(CharArray(HASH_LENGTH) { (bytes[HEADER + it].toInt() and 0xFF).toChar() })
+        val blob = String(CharArray(HASH_LENGTH) { read.byte().toChar() })
         if (!ImageElement.isValidHash(blob)) throw MalformedElementException("not a picture hash")
-        return Decoded(blob, width, height)
+        val erased = ArrayList<Erasure>()
+        if (version == 2) {
+            val count = read.int()
+            if (count < 1 || count > ImageElement.MAX_ERASED_POINTS) throw MalformedElementException("$count erasures")
+            var total = 0
+            repeat(count) {
+                val radius = read.float()
+                val points = read.int()
+                total += points
+                if (points < 1 || total > ImageElement.MAX_ERASED_POINTS) throw MalformedElementException("$total points erased")
+                if (!radius.isFinite() || radius <= 0f) throw MalformedElementException("an erasure $radius wide")
+                val values = FloatArray(points * 2) { read.float() }
+                if (!values.all { it.isFinite() }) throw MalformedElementException("an erasure off the page")
+                erased += Erasure(values, radius)
+            }
+        }
+        read.end()
+        return Decoded(blob, width, height, erased)
     }
 }
 

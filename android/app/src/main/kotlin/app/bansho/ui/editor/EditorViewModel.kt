@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.bansho.AppContainer
+import app.bansho.cutout.Cutouts
 import app.bansho.data.PictureImporter
 import app.bansho.data.web.WebPreviews
 import app.bansho.editor.EditorSession
@@ -176,6 +177,33 @@ internal class EditorViewModel(
 
     fun dismissPictureFailure() {
         pictureFailure = null
+    }
+
+    /** True while a picture's background is being taken out. */
+    var cuttingOut by mutableStateOf(false)
+        private set
+
+    var cutoutFailure by mutableStateOf<Cutouts.Failure?>(null)
+        private set
+
+    /** Takes the background out of the picture in [hash]'s file, and hands the new file to [replace]. */
+    fun cutOut(hash: String, replace: (hash: String, bitmap: Bitmap) -> Unit) {
+        if (cuttingOut) return
+        cuttingOut = true
+        viewModelScope.launch {
+            try {
+                when (val result = container.cutouts.cutOut(hash)) {
+                    is Cutouts.Result.Cut -> replace(result.hash, result.bitmap)
+                    is Cutouts.Result.Failed -> cutoutFailure = result.reason
+                }
+            } finally {
+                cuttingOut = false
+            }
+        }
+    }
+
+    fun dismissCutoutFailure() {
+        cutoutFailure = null
     }
 
     /** True while the preview of a web address being added is fetched. */

@@ -19,6 +19,9 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,6 +36,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -113,6 +117,7 @@ internal sealed interface LookEdit {
 @Composable
 internal fun LookOptions(state: LookState, onEdit: (LookEdit) -> Unit) {
     val look = state.look
+    var anyBackground by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (state.lines) {
             Section(stringResource(R.string.panel_arrowheads)) {
@@ -136,6 +141,19 @@ internal fun LookOptions(state: LookState, onEdit: (LookEdit) -> Unit) {
                             },
                         ) { onEdit(LookEdit.Background(argb)) }
                     }
+                    AnyColourDot(
+                        current = look.fillColor,
+                        offered = !look.hasFill || look.fillColor in Defaults.BACKGROUNDS,
+                        open = anyBackground,
+                        onClick = { anyBackground = !anyBackground },
+                        dot = 30.dp,
+                    )
+                }
+                if (anyBackground) {
+                    ColourPicker(
+                        initial = if (look.hasFill) look.fillColor else Defaults.BACKGROUNDS[3],
+                        onPick = { onEdit(LookEdit.Background(it)) },
+                    )
                 }
             }
             if (look.hasFill) {
@@ -144,7 +162,7 @@ internal fun LookOptions(state: LookState, onEdit: (LookEdit) -> Unit) {
                         options = listOf(FillStyle.HACHURE, FillStyle.CROSS_HATCH, FillStyle.SOLID),
                         picked = look.fillStyle,
                         label = { fillLabel(it) },
-                        glyph = { fill, color -> fillGlyph(fill, color) },
+                        glyph = { fill, color -> fillGlyph(fill, color, Color(look.fillColor).copy(alpha = 1f)) },
                     ) { onEdit(LookEdit.Fill(it)) }
                 }
             }
@@ -246,7 +264,7 @@ internal fun SelectionStyle(look: SelectionLook, onEdit: (StyleEdit) -> Unit) {
                     options = BoxShapes.map { it.first }.toList<VectorKind?>(),
                     picked = look.kind,
                     label = { kind -> BoxShapes.firstOrNull { it.first == kind }?.second?.label().orEmpty() },
-                    glyph = { kind, color -> BoxShapes.firstOrNull { it.first == kind }?.let { shapeGlyph(it.second, color) } },
+                    glyph = { kind, color -> BoxShapes.firstOrNull { it.first == kind }?.let { shapeGlyph(it.second, color, look.style.backgroundOrNull()) } },
                     tileWidth = 52.dp,
                 ) { kind -> if (kind != null) onEdit(StyleEdit.Kind(kind)) }
             }
@@ -276,6 +294,12 @@ internal fun SelectionStyle(look: SelectionLook, onEdit: (StyleEdit) -> Unit) {
                         }
                     }
                 }
+                AnyColour(
+                    current = look.style.strokeColor,
+                    offered = look.style.strokeColor in Defaults.PEN.colors,
+                    onPick = { onEdit(StyleEdit.Stroke(it)) },
+                    dot = 24.dp,
+                )
             }
         }
         LookOptions(
@@ -609,15 +633,20 @@ private fun DrawScope.edgesGlyph(round: Boolean, color: Color) {
     drawPath(corner, color, style = glyphStroke(2f))
 }
 
-private fun DrawScope.fillGlyph(fill: FillStyle, color: Color) {
+/**
+ * A way of filling, drawn in the [background] colour it will fill with: solid,
+ * or lines of it a shade deeper, so pale washes still show on the tile.
+ */
+private fun DrawScope.fillGlyph(fill: FillStyle, color: Color, background: Color) {
     val box = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(u(5f), u(5f), u(19f), u(19f), CornerRadius(u(2.5f)))) }
+    val lines = lerp(background, Color.Black, 0.22f)
     when (fill) {
-        FillStyle.SOLID -> drawPath(box, color)
+        FillStyle.SOLID -> drawPath(box, background)
         else -> clipPath(box) {
             var x = -24f
             while (x < 24f) {
-                drawLine(color, at(x, 24f), at(x + 24f, 0f), u(1.2f))
-                if (fill == FillStyle.CROSS_HATCH) drawLine(color, at(x, 0f), at(x + 24f, 24f), u(1.2f))
+                drawLine(lines, at(x, 24f), at(x + 24f, 0f), u(1.4f))
+                if (fill == FillStyle.CROSS_HATCH) drawLine(lines, at(x, 0f), at(x + 24f, 24f), u(1.4f))
                 x += 4.2f
             }
         }

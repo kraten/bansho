@@ -208,6 +208,8 @@ data class ImageElement(
     val height: Float,
     override val transform: Affine = Affine.IDENTITY,
     override val link: String? = null,
+    /** Where the eraser has cleared the picture, oldest first. The picture's file is never changed. */
+    val erased: List<Erasure> = emptyList(),
 ) : Element {
     override val bounds: Bounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         Bounds(0f, 0f, width, height).transformed(transform)
@@ -216,6 +218,9 @@ data class ImageElement(
     companion object {
         const val MIN_SIDE = 1f
         const val MAX_SIDE = 4000f
+
+        /** At most this many points of erasing are kept on one picture, all its erasures together. */
+        const val MAX_ERASED_POINTS = 20_000
 
         /** Hashes become file names, so only exactly 64 lower case hex digits are ever accepted. */
         fun isValidHash(hash: String): Boolean = hash.length == 64 && hash.all { it in '0'..'9' || it in 'a'..'f' }

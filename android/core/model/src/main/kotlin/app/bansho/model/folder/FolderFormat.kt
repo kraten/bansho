@@ -6,6 +6,7 @@ import app.bansho.model.BrushSpec
 import app.bansho.model.Element
 import app.bansho.model.FillStyle
 import app.bansho.model.Ids
+import app.bansho.model.Erasure
 import app.bansho.model.ImageElement
 import app.bansho.model.LineHead
 import app.bansho.model.LineType
@@ -373,6 +374,25 @@ object FolderFormat {
                 put("file", element.blob)
                 put("width", element.width)
                 put("height", element.height)
+                if (element.erased.isNotEmpty()) {
+                    put(
+                        "erased",
+                        JsonArray(
+                            element.erased.map { erasure ->
+                                JsonObject(
+                                    mapOf(
+                                        "radius" to JsonPrimitive(erasure.radius),
+                                        "points" to JsonArray(
+                                            List(erasure.pointCount) { i ->
+                                                JsonArray(listOf(JsonPrimitive(erasure.points[2 * i]), JsonPrimitive(erasure.points[2 * i + 1])))
+                                            },
+                                        ),
+                                    ),
+                                )
+                            },
+                        ),
+                    )
+                }
             }
             is WebElement -> {
                 put("type", TYPE_WEB)
@@ -505,6 +525,7 @@ object FolderFormat {
                 width = obj.float("width")?.coerceIn(ImageElement.MIN_SIDE, ImageElement.MAX_SIDE) ?: return null,
                 height = obj.float("height")?.coerceIn(ImageElement.MIN_SIDE, ImageElement.MAX_SIDE) ?: return null,
                 transform = transform,
+                erased = readErased(obj),
             )
             TYPE_SHAPE -> readShape(obj, id, pageId, z, transform) ?: return null
             TYPE_WEB -> readWeb(obj, id, pageId, z, transform) ?: return null
@@ -574,6 +595,30 @@ object FolderFormat {
             height = obj.float("height")?.coerceIn(WebElement.MIN_SIDE, WebElement.MAX_SIDE) ?: return null,
             transform = transform,
         )
+    }
+
+    /**
+     * Where a picture has been erased. A damaged erasure is passed over, and
+     * erasing past the most a picture keeps is left out: the picture itself
+     * is still read.
+     */
+    private fun readErased(obj: JsonObject): List<Erasure> {
+        val erased = ArrayList<Erasure>()
+        var total = 0
+        for (item in obj.array("erased")) {
+            val erasure = item as? JsonObject ?: continue
+            val radius = erasure.float("radius")?.takeIf { it.isFinite() && it > 0f } ?: continue
+            val points = (erasure["points"] as? JsonArray)?.flatMap { point ->
+                val pair = point as? JsonArray ?: return@flatMap emptyList()
+                val x = (pair.getOrNull(0) as? JsonPrimitive)?.floatOrNull?.takeIf { it.isFinite() } ?: return@flatMap emptyList()
+                val y = (pair.getOrNull(1) as? JsonPrimitive)?.floatOrNull?.takeIf { it.isFinite() } ?: return@flatMap emptyList()
+                listOf(x, y)
+            } ?: continue
+            if (points.isEmpty() || total + points.size / 2 > ImageElement.MAX_ERASED_POINTS) continue
+            total += points.size / 2
+            erased += Erasure(points.toFloatArray(), radius)
+        }
+        return erased
     }
 
     private fun readTable(obj: JsonObject, id: String, pageId: String, z: Long, transform: Affine): TableElement? {
