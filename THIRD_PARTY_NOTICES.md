@@ -12,7 +12,8 @@ following work by others.
   google/fonts collection (https://github.com/google/fonts)
 - Licence: SIL Open Font License, Version 1.1, for every family. Some keep a
   Reserved Font Name, named in their line below. The files are shipped as
-  Google Fonts serves them, not changed here, under their own names.
+  Google Fonts serves them, not changed here, under their own names. The web
+  client serves the same files, unchanged, as `fonts/<id>.ttf` in its build.
 
 - Open Sans: Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)
 - Lato: Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic (team@latofonts.com) with Reserved Font Name "Lato"
@@ -211,8 +212,9 @@ reworked, each under the licence it was given.
 
 ### How shapes are sketched, from rough.js and Excalidraw
 
-- Files: `android/core/model/src/main/kotlin/app/bansho/model/geometry/Sketcher.kt`
-  follows the way rough.js draws a hand-drawn line, ellipse and curve (its
+- Files: `android/core/model/src/main/kotlin/app/bansho/model/geometry/Sketcher.kt`,
+  and its port on the web, `web/src/model/sketcher.ts` and `web/src/ink/drawShape.ts`,
+  follow the way rough.js draws a hand-drawn line, ellipse and curve (its
   constants and random number generator included); the shape options and the
   light background colours follow Excalidraw's.
 - rough.js: Copyright (c) 2019 Preet Shihn. Excalidraw: Copyright (c) 2020
@@ -231,3 +233,6 @@ reworked, each under the licence it was given.
   repository marks these drawings as third-party.
 - Imported by `tools/import_affine_stickers.py`, which records what was left
   out (AFFiNE's own logo, one leftover working file) and what was renamed.
+- The web client serves the same files, unchanged, as
+  `stickers/<pack>/<sticker>.svg` in its build, and reads the same
+  `index.json` into its script when it is built.

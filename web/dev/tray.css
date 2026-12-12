@@ -1,0 +1,36 @@
+/* A page to try the tray on: the editor's grey canvas with a ruled sheet on it, as the Android renders show. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--tone-canvas, #f1f1f3);
+  font-family: system-ui, sans-serif;
+}
+
+#host {
+  position: fixed;
+  inset: 0;
+}
+
+.dev-sheet {
+  position: absolute;
+  top: 15px;
+  bottom: 0;
+  left: 50%;
+  width: 524px;
+  margin-left: -261px;
+  background-color: #fff;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 62px, #d8d8db 62px 63px, transparent 63px 84px);
+  background-position: 0 14px;
+}
+
+.dev-log {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  max-width: 300px;
+  font: 12px/16px ui-monospace, monospace;
+  color: var(--tone-quiet, #666a75);
+  white-space: pre-wrap;
+}

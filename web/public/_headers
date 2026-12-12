@@ -1,9 +1,10 @@
 # Response headers for Cloudflare Pages, which reads this file from the
 # build's output folder. The content security policy lets the page load only
-# its own files and reach no server at all: connect-src 'none' is how the
-# browser itself holds the promise that nothing goes online.
+# its own files, and reach only YouTube's two addresses for a video's title
+# and picture, fetched once when a YouTube address is added to a page. The
+# browser itself holds the promise that nothing else goes online.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src https://www.youtube.com https://i.ytimg.com
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
@@ -11,3 +12,6 @@
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+/fonts/*
+  Cache-Control: public, max-age=604800

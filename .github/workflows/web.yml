@@ -1,17 +1,20 @@
 name: Web
 
-# Runs only when the web client, the shared formats or this file change.
+# Runs only when the web client, the shared formats, the fonts the web serves
+# from the Android app, or this file change.
 on:
   push:
     branches: [main]
     paths:
       - "web/**"
       - "docs/spec/**"
+      - "android/app/src/main/res/font/**"
       - ".github/workflows/web.yml"
   pull_request:
     paths:
       - "web/**"
       - "docs/spec/**"
+      - "android/app/src/main/res/font/**"
       - ".github/workflows/web.yml"
 
 # Least privilege: these jobs only read the repository.

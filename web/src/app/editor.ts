@@ -1,11 +1,22 @@
-import type { PageFile, StrokeElement } from "../model/pageFile";
+import type { PageElement, PageFile } from "../model/pageFile";
 
 const UNDO_LIMIT = 200;
 
+/** An element as it is about to be added: it is given its place on top when it lands. */
+export type NewElement = PageElement extends infer E ? (E extends PageElement ? Omit<E, "z"> : never) : never;
+
 /**
- * The open page and its history. Every change replaces the page with a new
- * one, so undo is a stack of pages: strokes are never changed in place, and
- * a page costs only its list of references to keep.
+ * Where a page's changes are recorded for undo, when it is one page of a
+ * notebook: the notebook keeps one history for all its pages, as Android's
+ * `EditorSession` does. Given the page as it was and as it now is.
+ */
+export type HistoryRecorder = (before: PageFile, after: PageFile) => void;
+
+/**
+ * One page and its changes. Every change replaces the page with a new one,
+ * so undo is a stack of pages: elements are never changed in place, and a
+ * page costs only its list of references to keep. A page of a notebook hands
+ * each change to the notebook's history; a page alone keeps its own.
  */
 export class Editor {
   private current: PageFile;
@@ -13,8 +24,18 @@ export class Editor {
   private readonly redoStack: PageFile[] = [];
   private readonly listeners = new Set<(page: PageFile) => void>();
 
-  constructor(page: PageFile) {
+  constructor(
+    page: PageFile,
+    private readonly history: HistoryRecorder | null = null,
+  ) {
     this.current = page;
+  }
+
+  /** Puts the page as it was or will be, from the notebook's history: no step is recorded. */
+  restore(page: PageFile): void {
+    if (page === this.current) return;
+    this.current = page;
+    this.notify();
   }
 
   get page(): PageFile {
@@ -33,29 +54,54 @@ export class Editor {
     this.listeners.add(listener);
   }
 
-  /** Puts a new stroke on top of everything. */
-  addStroke(stroke: Omit<StrokeElement, "z">): void {
-    const z = this.current.strokes.reduce((top, s) => Math.max(top, s.z + 1), 0);
-    this.commit({ ...this.current, strokes: [...this.current.strokes, { ...stroke, z }] }, this.current);
+  /** The z that puts an element above everything on the page. */
+  nextZ(page: PageFile = this.current): number {
+    return page.elements.reduce((top, e) => Math.max(top, e.z + 1), 0);
+  }
+
+  /** Puts new elements on top of everything, in the order given, as one step. */
+  add(...elements: NewElement[]): void {
+    if (elements.length === 0) return;
+    let z = this.nextZ();
+    const placed = elements.map((element) => ({ ...element, z: z++ }) as PageElement);
+    this.commit({ ...this.current, elements: [...this.current.elements, ...placed] }, this.current);
+  }
+
+  /** Swaps elements for new versions of themselves, by id, as one step. */
+  update(elements: readonly PageElement[]): void {
+    const page = withChanges(this.current, new Set(), elements);
+    if (page !== this.current) this.commit(page, this.current);
+  }
+
+  /** Takes elements away, as one step. */
+  remove(ids: ReadonlySet<string>): void {
+    const page = withChanges(this.current, ids, []);
+    if (page !== this.current) this.commit(page, this.current);
   }
 
   /**
-   * Takes strokes away while the eraser moves, without a step in the history
-   * for each: {@link endErasing} records the whole sweep as one.
+   * Changes the page while a gesture is under way (an eraser sweep, a
+   * selection being moved), without a step in the history for each move:
+   * {@link endLive} records the whole gesture as one. Elements in `changed`
+   * replace those with the same id, or are added where none has it.
    */
-  eraseLive(ids: ReadonlySet<string>): void {
-    if (ids.size === 0) return;
-    const strokes = this.current.strokes.filter((s) => !ids.has(s.id));
-    if (strokes.length === this.current.strokes.length) return;
-    this.current = { ...this.current, strokes };
+  live(removed: ReadonlySet<string>, changed: readonly PageElement[]): void {
+    const page = withChanges(this.current, removed, changed);
+    if (page === this.current) return;
+    this.current = page;
     this.notify();
   }
 
-  /** Records an eraser sweep that began on `before`, if it took anything away. */
-  endErasing(before: PageFile): void {
-    if (before.strokes.length === this.current.strokes.length) return;
+  /** Records a gesture that began on `before`, if it changed anything. */
+  endLive(before: PageFile): void {
+    if (before === this.current) return;
     this.push(before);
     this.notify();
+  }
+
+  /** Puts back the page a gesture began on, recording nothing: the gesture is called off. */
+  abandonLive(before: PageFile): void {
+    this.restore(before);
   }
 
   replace(page: PageFile): void {
@@ -79,12 +125,16 @@ export class Editor {
   }
 
   private commit(page: PageFile, before: PageFile): void {
-    this.push(before);
     this.current = page;
+    this.push(before);
     this.notify();
   }
 
   private push(before: PageFile): void {
+    if (this.history) {
+      this.history(before, this.current);
+      return;
+    }
     this.undoStack.push(before);
     if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
     this.redoStack.length = 0;
@@ -93,4 +143,31 @@ export class Editor {
   private notify(): void {
     for (const listener of this.listeners) listener(this.current);
   }
+}
+
+/** The page with some elements taken away and others put in, by id; the same page when nothing changes. */
+function withChanges(page: PageFile, removed: ReadonlySet<string>, changed: readonly PageElement[]): PageFile {
+  if (removed.size === 0 && changed.length === 0) return page;
+  const byId = new Map(changed.map((e) => [e.id, e] as const));
+  let touched = false;
+  const elements: PageElement[] = [];
+  for (const element of page.elements) {
+    if (removed.has(element.id)) {
+      touched = true;
+      continue;
+    }
+    const next = byId.get(element.id);
+    if (next) {
+      byId.delete(element.id);
+      if (next !== element) touched = true;
+      elements.push(next);
+    } else {
+      elements.push(element);
+    }
+  }
+  for (const added of byId.values()) {
+    touched = true;
+    elements.push(added);
+  }
+  return touched ? { ...page, elements } : page;
 }

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Bansho: every element and every paper</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color: #1b1c20;
+        background: #e9eaee;
+      }
+      body {
+        margin: 0;
+        padding: 32px 40px 64px;
+      }
+      h1 {
+        font-size: 22px;
+        font-weight: 600;
+        margin: 0 0 4px;
+      }
+      h2 {
+        font-size: 16px;
+        font-weight: 600;
+        margin: 40px 0 12px;
+      }
+      p {
+        margin: 0;
+        color: #5b5f69;
+        font-size: 14px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px;
+        align-items: flex-start;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        font-size: 12px;
+        color: #5b5f69;
+        margin-top: 6px;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Every element and every paper</h1>
+    <p>Drawn by the web's own painters, to compare with Android's renders.</p>
+    <main id="boards"></main>
+    <script type="module" src="./elements.ts"></script>
+  </body>
+</html>
