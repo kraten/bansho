@@ -159,6 +159,22 @@ class SettingsStore(private val context: Context, private val synced: SyncedSett
         context.settingsDataStore.edit { prefs -> prefs[CUTOUTS_ALLOWED] = true }
     }
 
+    /** Whether the person put away the empty library's offer to bring notebooks over, on this device. Never synced. */
+    val driveOfferDismissed: Flow<Boolean> =
+        context.settingsDataStore.data.map { prefs -> prefs[DRIVE_OFFER_DISMISSED] == true }
+
+    suspend fun saveDriveOfferDismissed() {
+        context.settingsDataStore.edit { prefs -> prefs[DRIVE_OFFER_DISMISSED] = true }
+    }
+
+    /** Whether the person put away the library's suggestion to sync, on this device. Never synced. */
+    val syncSuggestionDismissed: Flow<Boolean> =
+        context.settingsDataStore.data.map { prefs -> prefs[SYNC_SUGGESTION_DISMISSED] == true }
+
+    suspend fun saveSyncSuggestionDismissed() {
+        context.settingsDataStore.edit { prefs -> prefs[SYNC_SUGGESTION_DISMISSED] = true }
+    }
+
     suspend fun savePageFlow(flow: PageFlow) = edit { prefs -> prefs[PAGE_FLOW] = flow.id }
 
     /** Locks a notebook for reading only, or opens it for writing again. */
@@ -256,6 +272,8 @@ class SettingsStore(private val context: Context, private val synced: SyncedSett
         private val WRITE_TO_TYPE = booleanPreferencesKey("write_to_type")
         private val WRITE_TO_TYPE_ASKED = booleanPreferencesKey("write_to_type_asked")
         private val CUTOUTS_ALLOWED = booleanPreferencesKey("cutouts_allowed")
+        private val SYNC_SUGGESTION_DISMISSED = booleanPreferencesKey("sync_suggestion_dismissed")
+        private val DRIVE_OFFER_DISMISSED = booleanPreferencesKey("drive_offer_dismissed")
         private val LOCKED = stringSetPreferencesKey("locked_notebooks")
         private const val MAX_ID_LENGTH = 64
 
