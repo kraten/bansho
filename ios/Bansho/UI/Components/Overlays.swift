@@ -1,42 +1,65 @@
 import SwiftUI
 
-/// The coordinate space of the app's root view. Menus and dialogs are laid
-/// over the whole window in it, as Compose lays its popups in a window of
+/// The coordinate space of the app's root view. Menus, cards and dialogs are
+/// laid over the whole window in it, as Compose lays its popups in a window of
 /// their own, so they look the same wherever they are opened from.
 let rootSpace = "bansho.root"
 
-/// What floats over the whole window: at most one menu and one dialog at a
-/// time. Put in the environment by `OverlayHost`'s owner, the app's root.
+/// Where a popup goes: given the control it belongs to and the window, both in
+/// `rootSpace`, and the popup's own measured size, the popup's top left
+/// corner. The same question Compose's `PopupPositionProvider` answers, so
+/// Android's placements port line for line.
+typealias PopupPlacement = @MainActor (_ anchor: CGRect, _ window: CGSize, _ content: CGSize) -> CGPoint
+
+/// What floats over the whole window: popups (menus, the cards that open from
+/// the tray and the selection bar, palettes), stacked in the order they were
+/// opened, and at most one dialog over them all.
 @MainActor
 @Observable
 final class Overlays {
-    struct MenuPresentation {
+    struct Popup: Identifiable {
         let id: UUID
-        /// The control the menu hangs from, in `rootSpace`.
+        /// The control the popup belongs to, in `rootSpace`.
         var anchor: CGRect
-        /// Which edge of the control the menu lines up with.
-        var edge: HorizontalEdge
-        /// How far below the control the card starts (Android's `DpOffset(0, 6)`).
-        var gap: CGFloat
-        var minWidth: CGFloat
+        var place: PopupPlacement
+        /// A touch outside closes it, as a focusable Compose popup does. A
+        /// popup that is part of the page (the tray's strip) leaves touches be.
+        var dismissOnOutside: Bool
         var content: () -> AnyView
         var onDismiss: () -> Void
     }
 
-    struct DialogPresentation {
+    struct Dialog {
         let id: UUID
         var maxWidth: CGFloat
         var content: () -> AnyView
         var onDismiss: () -> Void
     }
 
-    var menu: MenuPresentation?
-    var dialog: DialogPresentation?
+    var popups: [Popup] = []
+    var dialog: Dialog?
 
-    func dismissMenu() {
-        guard let menu else { return }
-        self.menu = nil
-        menu.onDismiss()
+    func show(_ popup: Popup) {
+        popups.removeAll { $0.id == popup.id }
+        popups.append(popup)
+    }
+
+    func update(id: UUID, anchor: CGRect) {
+        guard let index = popups.firstIndex(where: { $0.id == id }), popups[index].anchor != anchor else { return }
+        popups[index].anchor = anchor
+    }
+
+    /// Closes the popup and every popup opened from it after it.
+    func dismiss(id: UUID) {
+        guard let index = popups.firstIndex(where: { $0.id == id }) else { return }
+        let closing = popups[index...].reversed()
+        popups.removeSubrange(index...)
+        for popup in closing { popup.onDismiss() }
+    }
+
+    func dismissTopPopup() {
+        guard let top = popups.last else { return }
+        dismiss(id: top.id)
     }
 
     func dismissDialog() {
@@ -46,19 +69,19 @@ final class Overlays {
     }
 }
 
-private struct DismissMenuKey: EnvironmentKey {
+private struct DismissPopupKey: EnvironmentKey {
     static let defaultValue: @MainActor () -> Void = {}
 }
 
 extension EnvironmentValues {
-    /// Closes the menu the view is in. `BanshoMenuItem` calls it after its action.
+    /// Closes the popup (a menu, a card) the view is in. `BanshoMenuItem` calls it after its action.
     var dismissMenu: @MainActor () -> Void {
-        get { self[DismissMenuKey.self] }
-        set { self[DismissMenuKey.self] = newValue }
+        get { self[DismissPopupKey.self] }
+        set { self[DismissPopupKey.self] = newValue }
     }
 }
 
-/// Lays the menu and the dialog in force over the window. Placed once, over
+/// Lays the popups and the dialog in force over the window. Placed once, over
 /// the root view, which names `rootSpace`.
 struct OverlayHost: View {
     @Environment(Overlays.self) private var overlays
@@ -66,15 +89,16 @@ struct OverlayHost: View {
     var body: some View {
         GeometryReader { window in
             ZStack(alignment: .topLeading) {
-                if let menu = overlays.menu {
-                    // A touch anywhere outside the card closes it, as a Compose popup does.
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture { overlays.dismissMenu() }
-                        .ignoresSafeArea()
-                    MenuCard(menu: menu, window: window.frame(in: .named(rootSpace)))
-                        .environment(\.dismissMenu, { overlays.dismissMenu() })
-                        .id(menu.id)
+                ForEach(Array(overlays.popups.enumerated()), id: \.element.id) { index, popup in
+                    if index == overlays.popups.count - 1, popup.dismissOnOutside {
+                        // A touch anywhere outside the topmost popup closes it.
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { overlays.dismiss(id: popup.id) }
+                            .ignoresSafeArea()
+                    }
+                    PlacedPopup(popup: popup, window: window.size)
+                        .environment(\.dismissMenu, { overlays.dismiss(id: popup.id) })
                 }
                 if let dialog = overlays.dialog {
                     Tone.scrim
@@ -91,44 +115,42 @@ struct OverlayHost: View {
     }
 }
 
-/// The white card of a menu, placed under its control and kept inside the window.
-private struct MenuCard: View {
-    let menu: Overlays.MenuPresentation
-    let window: CGRect
+/// A popup measured, then put where its placement says.
+private struct PlacedPopup: View {
+    let popup: Overlays.Popup
+    let window: CGSize
     @State private var size: CGSize = .zero
 
     var body: some View {
-        let margin: CGFloat = 8
-        var x = menu.edge == .leading ? menu.anchor.minX : menu.anchor.maxX - size.width
-        x = min(max(x, window.minX + margin), window.maxX - size.width - margin)
-        var y = menu.anchor.maxY + menu.gap
-        if y + size.height > window.maxY - margin, menu.anchor.minY - menu.gap - size.height > window.minY + margin {
-            // No room below: open upwards from the control instead.
-            y = menu.anchor.minY - menu.gap - size.height
-        }
-        return ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 0) { menu.content() }
-                .padding(.vertical, 8)
-                .frame(minWidth: menu.minWidth, alignment: .leading)
-                .fixedSize(horizontal: true, vertical: false)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(maxHeight: max(120, window.height - 2 * margin))
-        .fixedSize(horizontal: true, vertical: true)
-        .background(Tone.surface, in: RoundedRectangle(cornerRadius: Corners.card))
-        .overlay(RoundedRectangle(cornerRadius: Corners.card).strokeBorder(Tone.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: Corners.card))
-        // Material's menu shadow at 8 dp elevation: deeper than a bar's.
-        .shadow(color: Tone.shadow, radius: 8, x: 0, y: 4)
-        .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { size = $0 })
-        .offset(x: x, y: y)
-        .opacity(size == .zero ? 0.001 : 1)
+        let origin = size == .zero ? CGPoint(x: -10_000, y: -10_000) : popup.place(popup.anchor, window, size)
+        popup.content()
+            .fixedSize()
+            .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { size = $0 })
+            .offset(x: origin.x, y: origin.y)
     }
 }
 
 extension View {
+    /// Opens a popup from this view while `isPresented` is true, placed by
+    /// `place` against this view's frame.
+    func banshoPopup<Content: View>(
+        isPresented: Binding<Bool>,
+        dismissOnOutside: Bool = true,
+        place: @escaping PopupPlacement,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        modifier(PopupAnchor(
+            isPresented: isPresented,
+            dismissOnOutside: dismissOnOutside,
+            place: place,
+            content: { AnyView(content()) }
+        ))
+    }
+
     /// Hangs a Bansho menu from this view while `isPresented` is true, as
-    /// Android's `BanshoMenu` hangs from its anchor.
+    /// Android's `BanshoMenu` hangs from its anchor: a white card with a
+    /// hairline edge and a soft shadow, 6 below the control, lined up with one
+    /// of its edges, opening upwards when there is no room below.
     func banshoMenu<Content: View>(
         isPresented: Binding<Bool>,
         edge: HorizontalEdge = .leading,
@@ -136,7 +158,9 @@ extension View {
         minWidth: CGFloat = 200,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
-        modifier(MenuAnchor(isPresented: isPresented, edge: edge, gap: gap, minWidth: minWidth, content: { AnyView(content()) }))
+        banshoPopup(isPresented: isPresented, place: MenuPlacement.below(edge: edge, gap: gap)) {
+            MenuCard(minWidth: minWidth, content: content)
+        }
     }
 
     /// Shows a dialog over the whole window while `isPresented` is true.
@@ -149,11 +173,43 @@ extension View {
     }
 }
 
-private struct MenuAnchor: ViewModifier {
+enum MenuPlacement {
+    /// Below the control, lined up with its leading or trailing edge, kept 8 in
+    /// from the window's sides; above it when it does not fit below.
+    static func below(edge: HorizontalEdge, gap: CGFloat) -> PopupPlacement {
+        { anchor, window, size in
+            let margin: CGFloat = 8
+            var x = edge == .leading ? anchor.minX : anchor.maxX - size.width
+            x = min(max(x, margin), max(margin, window.width - size.width - margin))
+            var y = anchor.maxY + gap
+            if y + size.height > window.height - margin, anchor.minY - gap - size.height >= margin {
+                y = anchor.minY - gap - size.height
+            }
+            return CGPoint(x: x, y: max(margin, y))
+        }
+    }
+}
+
+/// The white card of a menu: 16 corners, a hairline, Material's 8 dp shadow.
+struct MenuCard<Content: View>: View {
+    var minWidth: CGFloat = 200
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content() }
+            .padding(.vertical, 8)
+            .frame(minWidth: minWidth, alignment: .leading)
+            .background(Tone.surface, in: RoundedRectangle(cornerRadius: Corners.card))
+            .overlay(RoundedRectangle(cornerRadius: Corners.card).strokeBorder(Tone.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: Corners.card))
+            .background(RoundedRectangle(cornerRadius: Corners.card).fill(Tone.surface).shadow(color: Tone.shadow, radius: 8, x: 0, y: 4))
+    }
+}
+
+private struct PopupAnchor: ViewModifier {
     @Binding var isPresented: Bool
-    let edge: HorizontalEdge
-    let gap: CGFloat
-    let minWidth: CGFloat
+    let dismissOnOutside: Bool
+    let place: PopupPlacement
     let content: () -> AnyView
     @Environment(Overlays.self) private var overlays
     @State private var frame: CGRect = .zero
@@ -161,20 +217,22 @@ private struct MenuAnchor: ViewModifier {
 
     func body(content view: Content) -> some View {
         view
-            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(rootSpace)) }) { frame = $0 }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(rootSpace)) }) { new in
+                frame = new
+                if isPresented { overlays.update(id: id, anchor: new) }
+            }
             .onChange(of: isPresented, initial: true) { _, shown in
                 if shown {
-                    id = UUID()
-                    let mine = id
-                    overlays.menu = .init(
-                        id: mine, anchor: frame, edge: edge, gap: gap, minWidth: minWidth,
+                    overlays.show(.init(
+                        id: id, anchor: frame, place: place, dismissOnOutside: dismissOnOutside,
                         content: content,
                         onDismiss: { isPresented = false }
-                    )
-                } else if overlays.menu?.id == id {
-                    overlays.menu = nil
+                    ))
+                } else {
+                    overlays.dismiss(id: id)
                 }
             }
+            .onDisappear { if isPresented { isPresented = false } }
     }
 }
 
@@ -188,7 +246,6 @@ private struct DialogAnchor: ViewModifier {
     func body(content view: Content) -> some View {
         view.onChange(of: isPresented, initial: true) { _, shown in
             if shown {
-                id = UUID()
                 overlays.dialog = .init(id: id, maxWidth: maxWidth, content: content, onDismiss: { isPresented = false })
             } else if overlays.dialog?.id == id {
                 overlays.dialog = nil

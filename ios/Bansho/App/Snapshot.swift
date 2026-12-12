@@ -48,6 +48,11 @@ enum Snapshot {
                 let wanted = CGSize(width: size[0], height: size[1])
                 scene.sizeRestrictions?.minimumSize = wanted
                 scene.sizeRestrictions?.maximumSize = wanted
+                #if targetEnvironment(macCatalyst)
+                // No title bar over the app, so the window shows what a tablet's screen would.
+                scene.titlebar?.titleVisibility = .hidden
+                scene.titlebar?.toolbar = nil
+                #endif
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {

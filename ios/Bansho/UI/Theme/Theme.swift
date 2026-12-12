@@ -132,9 +132,12 @@ extension View {
     /// The shadow a floating thing casts: straight down, soft, and faint
     /// (Android's `floatShadow`: 4 down, a 14 blur, `Tone.shadow`).
     ///
-    /// Android blurs with a mask filter whose radius is the blur; a SwiftUI
-    /// shadow radius is about half of that for the same spread.
+    /// Android blurs with a mask filter of radius r, a Gaussian of sigma
+    /// 0.57735 r + 0.5 pixels; a SwiftUI shadow's radius is that sigma.
     func floatShadow(drop: CGFloat = 4, blur: CGFloat = 14, color: Color = Tone.shadow) -> some View {
-        shadow(color: color, radius: blur / 2, x: 0, y: drop)
+        shadow(color: color, radius: androidBlur(blur), x: 0, y: drop)
     }
 }
+
+/// The SwiftUI shadow radius that matches an Android `BlurMaskFilter` radius in dp.
+func androidBlur(_ radius: CGFloat) -> CGFloat { radius * 0.57735 + 0.25 }
