@@ -158,7 +158,7 @@ struct NewNotebookDialog: View {
                 SectionLabel(S.dialogPaper)
                 HStack(spacing: 12) {
                     ForEach(PaperTemplate.allCases, id: \.self) { option in
-                        PaperChoice(template: option, tone: tone, selected: option == template) { template = option }
+                        LibraryPaperChoice(template: option, tone: tone, selected: option == template) { template = option }
                     }
                 }
             }
@@ -221,7 +221,7 @@ struct WeightedRow: Layout {
 }
 
 /// A small sheet showing a paper pattern, with its name under it.
-struct PaperChoice: View {
+struct LibraryPaperChoice: View {
     let template: PaperTemplate
     let tone: PaperTone
     let selected: Bool

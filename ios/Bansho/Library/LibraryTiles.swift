@@ -675,26 +675,3 @@ private enum TimeWords {
     }()
 }
 
-/// Human names for the paper tones and patterns, shared by the dialogs.
-extension PaperTone {
-    var label: String {
-        switch self {
-        case .white: S.toneWhite
-        case .ivory: S.toneIvory
-        case .mist: S.toneMist
-        case .night: S.toneNight
-        }
-    }
-}
-
-extension PaperTemplate {
-    var label: String {
-        switch self {
-        case .blank: S.paperBlank
-        case .ruled: S.paperRuled
-        case .grid: S.paperGrid
-        case .dots: S.paperDots
-        case .cornell: S.paperCornell
-        }
-    }
-}
