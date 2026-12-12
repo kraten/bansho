@@ -8,10 +8,12 @@ app does, screen for screen.
 It is local first. There are no accounts of Bansho's and no analytics:
 notebooks are kept in this browser's own storage (IndexedDB) and leave it only
 as a PDF you share yourself, or, if you turn sync on, for a hidden folder in
-your own Google Drive, the one the Android app syncs with. Until you do, the
-page talks to no server at all. The deployed site enforces this with a content
-security policy (`public/_headers`) that lets the page reach Google's sign-in
-and Drive's API and nothing else.
+your own Google Drive, the one the Android app syncs with. The page goes
+online for exactly two things the person starts: that sync, once it is turned
+on, and a YouTube video's title and picture, fetched once when a YouTube
+address is added. The deployed site enforces this with a content security
+policy (`public/_headers`) that lets the page reach Google's sign-in, Drive's
+API and those two YouTube addresses, and nothing else.
 
 ## What it does today
 
@@ -67,12 +69,16 @@ and Drive's API and nothing else.
 ## What it leaves out, and why
 
 - **Previews of web pages.** Android fetches a page once to show its title and
-  picture; the web goes online for nothing, so a link is a line of linked
-  words, a link asked for with a preview is a card showing its address, and a
-  YouTube address is a video card without its still.
+  picture. A browser may not read other sites' pages, so on the web a link is
+  a line of linked words and a link asked for with a preview is a card showing
+  its address. YouTube is the exception: it lets a browser read a video's
+  description and picture, so a YouTube address becomes a video card with its
+  title, channel and still, fetched once as it is added and kept with the
+  notebook, as on Android. Besides sync, that is the only time the web goes
+  online.
 - **Taking a picture's background out.** Android uses Google's subject finder
-  on the device; there is no such thing in a browser that stays offline, so
-  the button is not shown.
+  on the device; there is no such thing in a browser, so the button is not
+  shown.
 - **Writing to type** (Android reads handwriting with Google's recogniser) and
   **PDF import**, for the same reason and because neither has been ported.
 - **Snapping** while sizing or turning: the guides Android shows when a

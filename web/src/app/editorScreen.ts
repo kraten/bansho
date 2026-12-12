@@ -10,6 +10,7 @@ import { EditorChrome, editorBarReach, hideTip, trayShown, type EditorChromeStat
 import { drawElement } from "../ink/draw";
 import { drawPaper, isDarkTone } from "../ink/paper";
 import { newImage, newSticker, newTable, newWebCard, youTubeId } from "../ink/place";
+import { fetchVideoPreview } from "../ink/previews";
 import { closeAllPopups, mountTray, TOOL_KEYS, type Tray } from "../tray";
 import type { LibraryStore } from "../store/types";
 import { h } from "../ui/dom";
@@ -57,6 +58,8 @@ export class EditorScreen {
   private flow: PageFlow = loadFlow();
   private exportState: ExportState = { kind: "idle" };
   private pictureFailure: PictureFailure | null = null;
+  /** True while a video's title and picture are fetched. */
+  private fetchingPreview = false;
   /** The tool held before the lasso was picked up from the bar, to go back to when it is put down. */
   private beforeLasso: Tool = "pen";
   private destroyed = false;
@@ -322,7 +325,7 @@ export class EditorScreen {
       pageFlow: this.flow,
       typing: keyboardUp,
       focused: this.focused,
-      fetchingPreview: false,
+      fetchingPreview: this.fetchingPreview,
       cuttingOut: false,
       pictureFailure: this.pictureFailure,
       cutoutFailure: null,
@@ -419,14 +422,52 @@ export class EditorScreen {
     if (sticker) this.surface.place(spot.page, sticker);
   }
 
+  /**
+   * Puts a web address on the page, as Android's `addWeb` does. A YouTube
+   * address is a video: its title, channel and picture are fetched once, now
+   * (the note "Getting the preview" shows meanwhile), and the picture is kept
+   * with the notebook. Any other address is a link: a browser may not read
+   * other sites' pages, so the web fetches no preview for them.
+   */
   private placeWeb(url: string, preview: boolean): void {
-    const spot = this.surface.placeAt();
-    const page = spot ? this.session.pages[spot.page] : null;
-    if (!spot || !page) return;
-    // Nothing here goes online, so no preview is fetched: a YouTube address is a video, a preview asked for is a card.
-    const kind = youTubeId(url) ? "video" : preview ? "card" : "link";
-    const card = newWebCard(url, "", spot, page.record, { kind });
-    if (card) this.surface.place(spot.page, card);
+    const video = youTubeId(url);
+    if (!video) {
+      const spot = this.surface.placeAt();
+      const page = spot ? this.session.pages[spot.page] : null;
+      if (!spot || !page) return;
+      const card = newWebCard(url, "", spot, page.record, { kind: preview ? "card" : "link" });
+      if (card) this.surface.place(spot.page, card);
+      return;
+    }
+    if (this.fetchingPreview) return;
+    this.fetchingPreview = true;
+    this.refresh();
+    void (async () => {
+      try {
+        const found = await fetchVideoPreview(video);
+        let image: string | null = null;
+        if (found.picture) {
+          try {
+            image = await this.session.store.putBlob(found.picture, "image/jpeg");
+          } catch {
+            // The card still plays without its picture.
+          }
+        }
+        const spot = this.surface.placeAt();
+        const page = spot ? this.session.pages[spot.page] : null;
+        if (!spot || !page) return;
+        const card = newWebCard(url, found.title, spot, page.record, {
+          kind: "video",
+          description: found.channel,
+          site: "youtube.com",
+          image,
+        });
+        if (card) this.surface.place(spot.page, card);
+      } finally {
+        this.fetchingPreview = false;
+        this.refresh();
+      }
+    })();
   }
 
   private placeTable(rows: number, columns: number): void {

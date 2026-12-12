@@ -46,11 +46,12 @@ Realtime collaboration comes after plain sync is solid.
   against the shared vectors in `docs/spec/fixtures`), one undo history for a
   notebook, sharing as a PDF made in the browser, and sync through the same
   Google Drive folder as the other apps, proven against stores Android and the
-  iPad wrote. It goes online only for sync, once turned on, so it fetches no
-  previews of web pages and cannot take a picture's background out. Next are
-  trying sync against a real Google account, a quieter way to renew Google's
-  access than a tap after each hour (the browser has no Play services to do
-  it), snapping while sizing, and deploying to Cloudflare Pages.
+  iPad wrote. It goes online only for sync, once turned on, and to fetch a
+  YouTube video's title and picture as it is added; it fetches no previews of
+  other web pages and cannot take a picture's background out. Next are trying
+  sync against a real Google account, a quieter way to renew Google's access
+  than a tap after each hour (the browser has no Play services to do it),
+  snapping while sizing, and deploying to Cloudflare Pages.
 
 ## Later
 

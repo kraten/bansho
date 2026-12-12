@@ -82,10 +82,12 @@ numbers per stroke, not its samples.
 `web` is plain TypeScript, built by Vite into static files for any static host
 (Cloudflare Pages is the plan; see `web/README.md`). It is local first: a
 library of notebooks kept in the browser's IndexedDB (`web/src/store`), with
-the linked folder's record fields and hybrid-clock stamps, no account, no
-analytics, and no network until the person turns sync on. The deployed site's
-content security policy lets the page reach Google's sign-in and Drive's API
-and nothing else.
+the linked folder's record fields and hybrid-clock stamps, no account and no
+analytics. It goes online for exactly two things the person starts: Google
+Drive sync, once they turn it on, and a YouTube video's title and picture,
+fetched once when a YouTube address is added, as Android does. The deployed
+site's content security policy lets the page reach Google's sign-in, Drive's
+API and those two YouTube addresses, and no other server.
 
 Sync on the web (`web/src/sync`) is Android's, ported: the same store in the
 person's Drive app data folder, the same files (`records.ts`, `format.ts`,
