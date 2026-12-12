@@ -9,12 +9,18 @@ changing it. Those are specified in `docs/spec` and implemented first in
 `android/core/model`, which is pure Kotlin with no Android in it, so the rules
 are plain to read and port.
 
+The iPhone and iPad app is one universal build in `ios`, with its document
+model ported to a Swift package, `ios/BanshoModel`. The two ports are held
+together by shared vectors in `docs/spec/fixtures`: both test suites read the
+same files and must agree with them byte for byte, so a format cannot drift on
+one platform without a test failing.
+
 ## A stroke is its samples
 
 A stroke is stored as the raw samples the pen produced plus a brush
 description. The visible outline is regenerated from those on every device.
-Three constants pin that regeneration down so it cannot drift between devices
-or zoom levels:
+Three constants pin that regeneration down so it cannot drift between zoom
+levels, or between devices on the same platform:
 
 - the page unit is one point, 1/72 inch
 - the ink engine is told one unit is 1/72 inch long, whatever the screen
@@ -22,8 +28,18 @@ or zoom levels:
   what is on screen was generated from the same numbers that are on disk
 
 On Android the outline is generated and drawn by Jetpack Ink
-(`androidx.ink`). Its geometry core is open source C++, which is the planned
-route for iOS and web to match it exactly.
+(`androidx.ink`).
+
+On iPhone and iPad it is drawn by PencilKit, Apple's own pen library, by the
+owner's choice: it gives the Apple Pencil its best feel and the least lag for
+far less code. The file is the same on both. The saved samples are turned
+into PencilKit strokes to be drawn, and a PencilKit stroke is turned back into
+samples to be saved, so a note moves freely between the apps. What can differ
+is the drawn line itself: its taper, smoothing and how pressure sets its width
+are each engine's own, so the same stroke looks a little different on Android
+and on an iPad. PencilKit draws only ink; shapes, text, pictures, stickers and
+tables are drawn by the app in its own layer. The web is still open; Jetpack
+Ink's open source C++ core is one route there.
 
 ## Local first, then synced
 
@@ -149,7 +165,11 @@ random order, and checks they end up with the same library.
 ## Testing
 
 - `core/model`: unit tests for the stroke format (including the vectors in the
-  spec), eraser and lasso geometry, ordering keys, the clock, layout.
+  spec and the shared vectors in `docs/spec/fixtures`), eraser and lasso
+  geometry, ordering keys, the clock, layout.
+- `ios/BanshoModel`: `swift test` checks the Swift port against the same shared
+  vectors. The iOS workflow runs it, and builds the app for the simulators and
+  for devices, whenever `ios` or `docs/spec` changes.
 - `core/data`: the database, the file store, the linked folder, sync between
   simulated devices and the Drive transport against a stand-in for Drive,
   run under Robolectric.

@@ -75,6 +75,22 @@ class LauncherIconTest {
         sheet.captureRoboImage("build/outputs/roborazzi/launcher-icon-large.png")
     }
 
+    /**
+     * The same icon for the iPhone and iPad app: the middle 72 units, square and
+     * uncut, 1024 across, since iOS cuts its own corners. Copied, without its
+     * alpha channel, to ios/Bansho/Assets.xcassets/AppIcon.appiconset/AppIcon.png.
+     */
+    @Test
+    fun theAppleIconIsTheSameMarkUncut() {
+        val size = 1024
+        val sheet = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        drawIcon(Canvas(sheet), 0f, 0f, size.toFloat(), { side -> Path().apply { addRect(0f, 0f, side, side, Path.Direction.CW) } }, themed = false)
+        // iOS wants it opaque: every pixel is covered.
+        assertThat(Color.alpha(sheet.getPixel(0, 0))).isEqualTo(255)
+        assertThat(Color.alpha(sheet.getPixel(size - 1, size - 1))).isEqualTo(255)
+        sheet.captureRoboImage("build/outputs/roborazzi/apple-icon-1024.png")
+    }
+
     @Test
     fun theSplashTileStaysWhollyInsideTheCircleTheSystemKeeps() {
         // Android 12 and later draw the splash icon 288 dp across and keep only its middle circle of 192 dp.

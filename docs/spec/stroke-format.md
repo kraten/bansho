@@ -6,7 +6,9 @@ device is redrawn identically on another.
 
 The reference implementation is
 `android/core/model/src/main/kotlin/app/bansho/model/StrokeCodec.kt`, and the
-test vectors at the end of this document are checked by its unit tests.
+test vectors at the end of this document are checked by its unit tests. More
+vectors, valid and invalid, are in `fixtures/strokes.json`; every app checks
+itself against them (see `fixtures/README.md`).
 
 ## What is stored
 
