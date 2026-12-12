@@ -6,10 +6,12 @@ Bansho needs one Google Cloud project, owned by whoever publishes the app. The
 project costs nothing and holds no one's notes: it only tells Google which
 apps may ask for the app data folder.
 
-No client id, key or secret is built into the app or kept in this
-repository. Google recognises the Android app by its package name and the
-certificate it is signed with. Until the project below exists, tapping
-**Connect Google Drive** says that Google does not know this copy of Bansho.
+No key or secret is built into the apps or kept in this repository. Google
+recognises the Android app by its package name and the certificate it is
+signed with. The iPhone and iPad app carries the client id of its own OAuth
+client, given at build time and kept out of the repository (section 4).
+Until the project below exists, connecting says that Google does not know
+this copy of Bansho.
 
 ## 1. The project
 
@@ -59,13 +61,25 @@ The second one asks for the release key's password.
 Nothing from these clients needs to go into the app. A build signed with a
 registered certificate can connect a few minutes after the client is created.
 
-## 4. Later: iPhone, iPad and the web
+## 4. iPhone, iPad and the web
 
-Add clients to the same project, so they see the same app data folder:
+Add clients to the same project, so they see the same app data folder.
 
-- **iOS**: an OAuth client of type iOS, with the app's bundle id.
-- **Web**: an OAuth client of type Web application, with the site's address
-  as an authorised JavaScript origin, using the same scope.
+**iOS**: in **Credentials**, **Create credentials**, **OAuth client ID**, type
+**iOS**, bundle id `app.bansho`. Put the client id it shows in
+`ios/Config/Sync.local.xcconfig`, which git ignores:
+
+```
+GOOGLE_IOS_CLIENT_ID = 1234567890-abc.apps.googleusercontent.com
+```
+
+The app signs in with the system's sign-in sheet and PKCE; an iOS client has
+no secret, and its redirect, the client id reversed
+(`com.googleusercontent.apps.1234567890-abc:/oauthredirect`), needs no URL
+type in the app. See `ios/README.md`.
+
+**Web**: an OAuth client of type Web application, with the site's address
+as an authorised JavaScript origin, using the same scope.
 
 ## What Google sees
 

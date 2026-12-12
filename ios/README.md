@@ -16,7 +16,9 @@ are what the iOS screens are set beside.
 | `Bansho/Library` | The home page: the library of notebooks and folders. |
 | `Bansho/Editor` | The editor: its bars, the tool tray (`Tray`), the cards that open from them (`Panels`), the selection bar, the session (pages, undo, saving) and the canvas (`Canvas`). |
 | `Bansho/Stickers` | The sticker shelf: AFFiNE's four packs, read from their SVG files. |
-| `BanshoModel` | A Swift package. Its `BanshoModel` library is the document model, with no UI and no rendering, and must match `android/core/model` byte for byte. Its `BanshoPencil` library turns Bansho strokes into PencilKit strokes and back. Both are tested on the Mac. |
+| `Bansho/Sync` | Google Drive sync in the app: `CloudSync` (when to sync, and how it stands), `GoogleDrive` (signing in), the settings that sync, and the background refresh. |
+| `Config` | `Sync.xcconfig`, where the Google client id comes in (see "Google Drive sync"). |
+| `BanshoModel` | A Swift package. Its `BanshoModel` library is the document model, with no UI and no rendering, and must match `android/core/model` byte for byte; it also keeps the library on the device. Its `BanshoPencil` library turns Bansho strokes into PencilKit strokes and back. Its `BanshoSync` library is the sync engine and Google Drive's store. All three are tested on the Mac. |
 
 ## Building
 
@@ -101,5 +103,78 @@ the reference. The Swift package ports it and is checked against the same
 vectors as Android, in `docs/spec/fixtures`, and against Android's own tests:
 when the two disagree, Swift is wrong.
 
-Not yet on iPhone and iPad: Google Drive sync, writing to type and taking a
-picture's background out (Android does both with Google's ML Kit).
+Not yet on iPhone and iPad: writing to type and taking a picture's
+background out (Android does both with Google's ML Kit).
+
+## Google Drive sync
+
+The iPhone and iPad sync with Android and the web through the person's own
+Google Drive, exactly as `docs/spec/sync-format.md` says and Android does: the
+same files in Drive's hidden app data folder, the same engine step for step
+(`BanshoModel/Sources/BanshoSync/SyncEngine.swift`, a port of Android's
+`SyncEngine.kt`), the same settings under the same names. Sync runs a few
+seconds after each change, every minute while the app is on screen, when the
+person asks, as the app is left, and from a background refresh that iOS runs
+when it chooses. Pictures and PDFs wait for a connection that is not metered
+unless the person asks.
+
+### What the owner sets up
+
+The app signs in with its own OAuth client, of type iOS, in the same Google
+Cloud project as the Android app, so both see the same app data folder
+(`docs/google-drive-setup.md` sets the project up):
+
+1. In the Google Cloud console, **Credentials**, **Create credentials**,
+   **OAuth client ID**, choose **iOS** and enter the bundle id `app.bansho`
+   (Debug and Release use the same one).
+2. Put its client id in `ios/Config/Sync.local.xcconfig`, which git ignores,
+   as one line:
+   `GOOGLE_IOS_CLIENT_ID = 1234567890-abc.apps.googleusercontent.com`
+3. Build. The id reaches the app as `BanshoGoogleClientID` in its Info.plist.
+
+Google sends the person back to the client id reversed,
+`com.googleusercontent.apps.1234567890-abc:/oauthredirect`. The system's
+sign-in sheet (`ASWebAuthenticationSession`) catches that itself, so no URL
+type needs registering. Without the file the app still builds, and the Sync
+dialog and the offer say plainly that sync is not set up in this copy. While
+the consent screen is in **Testing**, only its listed test users can connect.
+
+Signing in uses the system's sheet with PKCE, not Google's GoogleSignIn
+package: there is nothing to add to the project, the only access asked for is
+Drive's app data folder, and every step but the sheet itself is tested on the
+Mac.
+
+### Privacy
+
+- Nothing goes online until the person connects an account. There is no
+  Bansho server: the app talks only to Google's sign-in, token and Drive
+  addresses.
+- The only access asked for is `https://www.googleapis.com/auth/drive.appdata`,
+  a folder only Bansho can see, which counts toward the person's Google
+  storage. Bansho cannot see anything else in their Drive.
+- The access token stays in memory. The refresh token is kept in the
+  Keychain, for this device only (`AfterFirstUnlockThisDeviceOnly`), so a
+  backup never carries it to another device. Disconnecting gives the access
+  back to Google and deletes it.
+- The device's own id and where it stands with the store are kept in
+  Application Support, left out of backups, so a restored backup never
+  writes as another device.
+- The files in Drive are not encrypted by Bansho (as on Android, see "Not in
+  version 1" in the sync spec). The account's email address is shown in the
+  Sync dialog and kept on the device, nowhere else.
+
+### How it is tested
+
+- `BanshoModel/Tests/BanshoSyncTests`: Android's `SyncEngineTest` with
+  simulated devices, a random three-device run included; Android's
+  `DriveStoreTest` against a stand-in for Drive's REST API; the sign-in, token
+  and transport code against stand-ins; the store's files and gzip.
+- `docs/spec/fixtures/sync`: a store written by Android's engine that the iOS
+  tests read into exactly the library Android holds, byte for byte, and the
+  same store after an iPad joined and wrote into it, which Android's
+  `SharedStoreTest` reads into exactly what the iPad holds.
+- `BANSHO_SCENE=sync-checks` runs the app's own part: the settings that sync,
+  and the editor's saving, which never takes away what another device added.
+
+Not tried here: a real sign-in and a round trip through a real Drive, and the
+background refresh on a device.
