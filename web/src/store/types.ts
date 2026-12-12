@@ -1,16 +1,17 @@
 /*
  * The library as the web keeps it: folders, notebooks and pages, with the
  * fields and names of the linked-folder format's records
- * (`docs/spec/folder-format.md`), so that syncing with Google Drive later is a
+ * (`docs/spec/folder-format.md`), so that syncing with Google Drive is a
  * matter of moving these records, not of translating them. Every record
  * carries the hybrid-clock stamp of its last change, as a decimal string.
  *
  * This file is the contract between the store and the screens: the screens
  * import these types and the `LibraryStore` interface, never the store's
- * insides.
+ * insides. `LibrarySync` is the contract between the store and sync.
  */
 
 import type { PageFile } from "../model/pageFile";
+import type { Changes, ElementRec, FolderRec, NotebookRec, PageRec, SettingRec } from "../sync/records";
 
 export type PaperTemplate = "blank" | "ruled" | "grid" | "dots" | "cornell";
 export const PAPER_TEMPLATES: readonly PaperTemplate[] = ["blank", "ruled", "grid", "dots", "cornell"];
@@ -98,7 +99,8 @@ export interface NewNotebook {
 /**
  * The library on this device. Every method that changes something stamps
  * the records it writes and tells the listeners. All of it lives in the
- * browser's IndexedDB; nothing goes online.
+ * browser's IndexedDB; only sync, once the person turns it on, takes it
+ * anywhere else.
  */
 export interface LibraryStore {
   snapshot(): Promise<LibrarySnapshot>;
@@ -138,10 +140,92 @@ export interface LibraryStore {
 
   /** What is on a page, in the page file's shape. */
   loadPage(id: string): Promise<PageFile>;
-  /** Keeps what is on a page; the notebook's `changed` moves on. */
-  savePage(id: string, page: PageFile): Promise<void>;
+  /**
+   * Keeps what is on a page; the notebook's `changed` moves on. Given `base`,
+   * the page as it was when the editor last read or saved it, only what
+   * changed since `base` is written, element by element, over what is kept:
+   * an element another device changed in the meantime is never written over
+   * with the copy the editor held.
+   */
+  savePage(id: string, page: PageFile, base?: PageFile): Promise<void>;
 
   /** Files pages use (pictures, PDFs), by the SHA-256 of their bytes in lower case hex. */
   putBlob(bytes: Uint8Array, type: string): Promise<string>;
   blob(hash: string): Promise<Blob | null>;
+}
+
+/** What arrived from other devices: which notebooks, pages and settings changed. */
+export interface Incoming {
+  /** Notebooks whose own row, pages or ink changed. */
+  readonly notebooks: ReadonlySet<string>;
+  /** Pages whose ink changed. */
+  readonly pages: ReadonlySet<string>;
+  /** Notebooks whose list of pages changed: a page added, removed, moved or re-papered. */
+  readonly pageLists: ReadonlySet<string>;
+  /** Settings that changed, by their name in the sync store. */
+  readonly settings: ReadonlySet<string>;
+}
+
+export function incomingIsEmpty(incoming: Incoming): boolean {
+  return incoming.notebooks.size === 0 && incoming.pages.size === 0 && incoming.pageLists.size === 0 && incoming.settings.size === 0;
+}
+
+/** A row leaving this device: a record, or an element this app cannot read, which is only marked sent. */
+export type OutRecord =
+  | { readonly kind: "setting"; readonly record: SettingRec }
+  | { readonly kind: "folder"; readonly record: FolderRec }
+  | { readonly kind: "notebook"; readonly record: NotebookRec }
+  | { readonly kind: "page"; readonly record: PageRec }
+  | { readonly kind: "element"; readonly record: ElementRec }
+  | { readonly kind: "unreadable"; readonly id: string; readonly stamp: bigint };
+
+/** A row that was sent, at the version that was sent. */
+export interface SentRow {
+  readonly kind: "setting" | "folder" | "notebook" | "page" | "element";
+  readonly id: string;
+  readonly stamp: bigint;
+}
+
+/**
+ * What sync needs of the library (Android's `SyncDao`): the rows changed here
+ * and not sent, a way to mark them sent without losing a change made in
+ * between, every row for a snapshot, applying rows from other devices with
+ * the newest stamp winning, the files pages use, and the settings that sync.
+ *
+ * A row changed on this device carries no `by` until it is sent; a row
+ * brought in keeps the device that made it.
+ */
+export interface LibrarySync extends Pick<LibraryStore, "putBlob" | "blob"> {
+  /** How many rows wait to be sent. */
+  unsentCount(): Promise<number>;
+  /** Every row changed here and not sent: settings, folders, notebooks, pages, then elements. */
+  unsent(): AsyncIterable<OutRecord>;
+  /** Marks rows sent, each only if it has not changed again since it was read; a row with no `by` takes `device`. */
+  markSent(rows: readonly SentRow[], device: string): Promise<void>;
+  /** Every row this device holds, deletions included, for a snapshot. */
+  everything(): AsyncIterable<OutRecord>;
+  /**
+   * Writes every record that wins over the row held, all at once. A row
+   * changed here counts as made by `self`; a record that does not say who
+   * made it counts as made by `fallback`.
+   */
+  apply(changes: Changes, self: string, fallback: string): Promise<Incoming>;
+  /** Every stored file something live uses: a page's PDF, a picture, a card's preview. */
+  liveFiles(): Promise<Set<string>>;
+  /** The hashes of every stored file this device has. */
+  blobHashes(): Promise<Set<string>>;
+  /** A fresh stamp from the library's clock. */
+  nextStamp(): Promise<bigint>;
+  /** Marks every row unsent: a store this device has not written to before must hear of all of it. */
+  resendAll(): Promise<void>;
+  /** From now on deletions are kept, sent or not, since another device may hold the rows they delete. */
+  markShared(): Promise<void>;
+  /** Records settings the person changed here, null meaning back to the default. */
+  recordSettings(changes: ReadonlyMap<string, string | null>): Promise<void>;
+  /** Records settings chosen before sync, stamped below any change made anywhere; names already recorded are left alone. */
+  seedSettings(values: ReadonlyMap<string, string>): Promise<void>;
+  /** The recorded values of `keys`, null for one gone back to its default or never recorded. */
+  settingValues(keys: Iterable<string>): Promise<Map<string, string | null>>;
+  /** Tells `listener` what arrived from other devices, here or in another tab. */
+  onIncoming(listener: (incoming: Incoming) => void): () => void;
 }
