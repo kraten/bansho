@@ -68,16 +68,16 @@ In **Credentials**, **Create credentials**, **OAuth client ID**, type
 folder:
 
 - **Authorised JavaScript origins**: every address the site is served from
-  (its Cloudflare Pages address, `https://<project>.pages.dev`, and any custom
+  (the live site, `https://bansho.kratenhq.workers.dev`, and any custom
   domain), and `http://localhost:5173` for working on it. No redirect address
   is needed: the site signs in with Google Identity Services' token model.
 - The scope is the one already on the consent screen,
   `https://www.googleapis.com/auth/drive.appdata`.
 
 Unlike Android, the site needs the client's id, which is not a secret: set it
-as `VITE_GOOGLE_CLIENT_ID` in `web/.env.local` to work on the site, and in the
-Cloudflare Pages project's environment variables for the deployed site, then
-deploy again so the build picks it up (see `web/README.md`). A build without
+as `VITE_GOOGLE_CLIENT_ID` in `web/.env.local`, which the build reads, both to
+work on the site and to put it up: build and deploy again so the live site
+picks it up (see "Deploy it" in `web/README.md`). A build without
 it says that sync is not set up on that copy, and never reaches Google.
 
 ## 5. iPhone and iPad

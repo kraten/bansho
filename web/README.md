@@ -152,7 +152,7 @@ that sync is not set up on that copy, and never reaches Google.
    **APIs and services**, **Credentials**, **Create credentials**,
    **OAuth client ID**, type **Web application**.
 2. Under **Authorised JavaScript origins**, add every address the site is
-   served from: the Cloudflare Pages address (`https://<project>.pages.dev`),
+   served from: the live site, `https://bansho.kratenhq.workers.dev`,
    any custom domain, and `http://localhost:5173` for working on it
    (`npm run dev`); add `http://localhost:4173` too to try a build with
    `npm run preview`. No redirect address is needed.
@@ -165,9 +165,9 @@ that sync is not set up on that copy, and never reaches Google.
    - working on it: a file `web/.env.local` (never committed) holding
      `VITE_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com`, then
      `npm run dev`;
-   - on Cloudflare Pages: **Settings**, **Variables and secrets**, add
-     `VITE_GOOGLE_CLIENT_ID` for Production (and Preview, if previews should
-     sync), then deploy again, since it is read when the site is built.
+   - for the live site: build with the id set (in `web/.env.local`, or
+     `VITE_GOOGLE_CLIENT_ID=<id> npm run build`), then deploy again (see
+     "Deploy it"), since it is read when the site is built.
 
 ## How it is made, and why
 
@@ -254,42 +254,40 @@ npm run build
 
 This checks the types, then writes the site to `web/dist`: plain files with
 relative paths, which work from any folder of any static host. To look at the
-build under the same headers Cloudflare Pages will send, content security
-policy included:
+build under the same headers Cloudflare sends, content security policy
+included:
 
 ```bash
 npm run preview
 ```
 
-## Deploy it to Cloudflare Pages
+## Deploy it
 
-Nothing is deployed from this repository yet; this is how to do it once there
-is a Cloudflare account to deploy to.
-
-In the Cloudflare dashboard, create a Pages project connected to this
-repository, with:
-
-| Setting | Value |
-| --- | --- |
-| Framework preset | None |
-| Root directory | `web` |
-| Build command | `npm run build` |
-| Build output directory | `dist` |
-| Environment variables | `NODE_VERSION` = `22`, and `VITE_GOOGLE_CLIENT_ID` for sync (see "Setting sync up") |
-
-`public/_headers` is copied into `dist`, and Pages sends those headers with
-every page.
-
-Or from a computer, with Cloudflare's own command line tool, after a build:
+The site is live at **https://bansho.kratenhq.workers.dev**. Cloudflare Pages
+is now part of Cloudflare Workers, so it is served as a Worker named `bansho`
+with static assets and no code of its own: `wrangler.jsonc` points it at the
+build in `dist/`, and Cloudflare sends the headers in `public/_headers`
+(copied into `dist/` by the build) with every file, content security policy
+included. Nothing is deployed on its own: to put a new build up, from this
+folder, with Cloudflare's command line tool signed in to the account:
 
 ```bash
-npx wrangler pages deploy dist --project-name bansho
+npm run build
 ```
 
-The first run asks you to sign in to Cloudflare in the browser.
+```bash
+npx wrangler@4 deploy
+```
+
+The first run on a computer asks you to sign in to Cloudflare in the browser.
+The build needs the whole repository, since it serves the Android app's fonts
+and stickers. To build on every push instead, connect the `bansho` Worker to
+this repository in the Cloudflare dashboard (Workers Builds) with the root
+directory `web`, the build command `npm run build`, and `VITE_GOOGLE_CLIENT_ID`
+as a build variable for sync.
 
 ## What comes next
 
 Trying sync against a real Google account and Drive (it is tested against
 stand-ins for Google and Drive, and against stores Android and the iPad
-wrote), and deploying to Cloudflare Pages. See `docs/roadmap.md`.
+wrote). See `docs/roadmap.md`.

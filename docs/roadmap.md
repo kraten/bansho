@@ -50,8 +50,8 @@ Realtime collaboration comes after plain sync is solid.
   YouTube video's title and picture as it is added; it fetches no previews of
   other web pages and cannot take a picture's background out. Next are trying
   sync against a real Google account, a quieter way to renew Google's access
-  than a tap after each hour (the browser has no Play services to do it),
-  snapping while sizing, and deploying to Cloudflare Pages.
+  than a tap after each hour (the browser has no Play services to do it), and
+  snapping while sizing. It is live at https://bansho.kratenhq.workers.dev.
 
 ## Later
 

@@ -80,7 +80,8 @@ numbers per stroke, not its samples.
 ## The web client
 
 `web` is plain TypeScript, built by Vite into static files for any static host
-(Cloudflare Pages is the plan; see `web/README.md`). It is local first: a
+(live on Cloudflare, as a Worker serving static assets; see `web/README.md`).
+It is local first: a
 library of notebooks kept in the browser's IndexedDB (`web/src/store`), with
 the linked folder's record fields and hybrid-clock stamps, no account and no
 analytics. It goes online for exactly two things the person starts: Google
