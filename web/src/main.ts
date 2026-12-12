@@ -10,7 +10,9 @@ import { EditorScreen } from "./app/editorScreen";
 import { setBlobSource } from "./ink/pictures";
 import { applyAppearance, loadAppearance, mountLibrary } from "./library";
 import { createLibraryStore } from "./store/libraryStore";
-import type { LibraryStore } from "./store/types";
+import type { LibraryStore, LibrarySync } from "./store/types";
+import { CloudSync } from "./sync/cloud";
+import { setSettingsRecorder } from "./sync/settings";
 import { h } from "./ui/dom";
 
 const root = document.getElementById("app")!;
@@ -34,7 +36,10 @@ function sameScreen(a: Route | null, b: Route): boolean {
   return a.screen === "library" || (b.screen === "notebook" && a.id === b.id);
 }
 
-function show(store: LibraryStore): void {
+/** Sync with Google Drive: dormant, and offline, until the person connects an account. */
+let cloud: CloudSync | null = null;
+
+function show(store: LibraryStore & LibrarySync): void {
   const route = routeOf(location.hash);
   if (sameScreen(wanted, route)) return;
   wanted = route;
@@ -61,16 +66,22 @@ function show(store: LibraryStore): void {
           },
         },
         route.page,
+        (listener) => store.onIncoming(listener),
       );
       document.title = "Bansho";
       screen = { route, destroy: () => editor.destroy() };
     } else {
-      const library = mountLibrary(root, store, {
-        openNotebook: (id) => {
-          history.pushState({ fromLibrary: true }, "", `#/notebook/${id}/1`);
-          show(store);
+      const library = mountLibrary(
+        root,
+        store,
+        {
+          openNotebook: (id) => {
+            history.pushState({ fromLibrary: true }, "", `#/notebook/${id}/1`);
+            show(store);
+          },
         },
-      });
+        cloud,
+      );
       document.title = "Bansho";
       screen = { route, destroy: () => library.destroy() };
     }
@@ -80,7 +91,7 @@ function show(store: LibraryStore): void {
 async function start(): Promise<void> {
   // The theme chosen in the library's menu is put in force before anything is drawn.
   applyAppearance(loadAppearance());
-  let store: LibraryStore;
+  let store: LibraryStore & LibrarySync;
   try {
     store = await createLibraryStore();
   } catch (error) {
@@ -95,6 +106,10 @@ async function start(): Promise<void> {
   }
   // Pictures on pages are read from the library's files.
   setBlobSource((hash) => store.blob(hash));
+  // Settings the person changes are stamped in the library, to sync if they ever turn sync on.
+  setSettingsRecorder((changes) => void store.recordSettings(changes).catch(() => undefined));
+  cloud = new CloudSync({ library: store });
+  cloud.start();
   window.addEventListener("hashchange", () => show(store));
   window.addEventListener("popstate", () => show(store));
   show(store);

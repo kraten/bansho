@@ -1,9 +1,11 @@
 # Response headers for Cloudflare Pages, which reads this file from the
 # build's output folder. The content security policy lets the page load only
-# its own files and reach no server at all: connect-src 'none' is how the
-# browser itself holds the promise that nothing goes online.
+# its own files, and reach only Google, for sync: Google's sign-in script and
+# its sign-in frame at accounts.google.com, and Drive's API at
+# www.googleapis.com. Nothing else can be reached, and the app reaches Google
+# only once the person turns sync on.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; frame-src https://accounts.google.com; connect-src https://www.googleapis.com https://accounts.google.com
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff

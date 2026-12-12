@@ -78,3 +78,22 @@ export function isDark(): boolean {
   if (chosen === "light") return false;
   return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
 }
+
+/** Which offers to sync the person has put away, in this browser. Never synced. */
+const OFFER_KEYS = { "bring-over": "bansho.syncOffer.bringOver", "keep-everywhere": "bansho.syncOffer.keepEverywhere" } as const;
+
+export function syncOfferDismissed(kind: keyof typeof OFFER_KEYS): boolean {
+  try {
+    return localStorage.getItem(OFFER_KEYS[kind]) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function dismissSyncOffer(kind: keyof typeof OFFER_KEYS): void {
+  try {
+    localStorage.setItem(OFFER_KEYS[kind], "true");
+  } catch {
+    // Offered again next time.
+  }
+}

@@ -17,32 +17,18 @@ import { NotebookSession, type PageEntry } from "./notebook";
 import { exportPdf } from "./pdf";
 import { Surface, pageOfLink } from "./surface";
 import { TOOLS, colorOf, loadStoredTools, sizeOf, storeTools, type Tool, type ToolState } from "./tools";
+import { loadFlow, loadLocked, saveFlow, setLocked } from "./notebookPrefs";
+import type { Incoming } from "../store/types";
+import { changingSettings, onSettingsArrived } from "../sync/settings";
 
 /** The largest picture brought in, as on Android. */
 const PICTURE_MAX_BYTES = 40 * 1024 * 1024;
-const FLOW_KEY = "bansho.pageFlow";
 
 export interface EditorScreenActions {
   /** The way back to the library. */
   back(): void;
   /** The page in view changed, counted from one, so the address can keep it. */
   pageShown(page: number): void;
-}
-
-function loadFlow(): PageFlow {
-  try {
-    return localStorage.getItem(FLOW_KEY) === "horizontal" ? "horizontal" : "vertical";
-  } catch {
-    return "vertical";
-  }
-}
-
-function saveFlow(flow: PageFlow): void {
-  try {
-    localStorage.setItem(FLOW_KEY, flow);
-  } catch {
-    // A preference not kept loses nothing written.
-  }
 }
 
 /** Whether the app is drawn dark just now: by its own choice, or the system's. */
@@ -82,8 +68,11 @@ export class EditorScreen {
     notebookId: string,
     private readonly actions: EditorScreenActions,
     private readonly startPage = 0,
+    /** What arrives from other devices, when the library syncs. */
+    arrivals?: (listener: (incoming: Incoming) => void) => () => void,
   ) {
     this.tools = loadStoredTools();
+    this.locked = loadLocked().has(notebookId);
     this.session = new NotebookSession(notebookId, store);
     this.stage = h("main", { class: "stage", "aria-label": "Pages. Write with a pen, a mouse or a finger." });
     this.element = h("div", { class: "editor-screen" }, this.stage);
@@ -113,7 +102,7 @@ export class EditorScreen {
       stylus: () => {
         if (this.tools.stylusSeen) return;
         this.tools.stylusSeen = true;
-        storeTools(this.tools);
+        changingSettings(() => storeTools(this.tools));
       },
       openLink: (link) => this.openLink(link),
       playVideo: (card) => {
@@ -170,6 +159,7 @@ export class EditorScreen {
         restyleSelection: (edit) => this.surface.restyleSelection(edit),
         setLocked: (locked) => {
           this.locked = locked;
+          changingSettings(() => setLocked(notebookId, locked));
           if (locked) this.closeTrayMenus();
           this.surface.viewChanged();
           this.refresh();
@@ -177,7 +167,7 @@ export class EditorScreen {
         setPageFlow: (flow) => {
           if (flow === this.flow) return;
           this.flow = flow;
-          saveFlow(flow);
+          changingSettings(() => saveFlow(flow));
           this.surface.flowChanged();
           this.refresh();
         },
@@ -227,6 +217,16 @@ export class EditorScreen {
         state: () => this.refresh(),
       }),
     );
+    // What another device changes in this notebook shows here; its settings come into force.
+    if (arrivals) {
+      this.cleanups.push(
+        arrivals((incoming) => {
+          if (!incoming.notebooks.has(notebookId)) return;
+          this.session.bringIn(incoming.pages, incoming.pageLists.has(notebookId), () => this.typing || this.surface.selectionInfo() !== null);
+        }),
+      );
+    }
+    this.cleanups.push(onSettingsArrived(() => this.takeInSettings()));
     this.listenKeys();
     const flush = (): void => void this.session.flush();
     const hidden = (): void => {
@@ -336,8 +336,29 @@ export class EditorScreen {
 
   // ---- Tools, undo, pages ---------------------------------------------------------------------
 
+  /** Settings changed on another device: the pens, the page flow and this notebook's lock follow. The tool in hand stays. */
+  private takeInSettings(): void {
+    if (this.destroyed) return;
+    const fresh = loadStoredTools();
+    Object.assign(this.tools, { ...fresh, tool: this.tools.tool, stylusSeen: this.tools.stylusSeen || fresh.stylusSeen });
+    const flow = loadFlow();
+    if (flow !== this.flow) {
+      this.flow = flow;
+      this.surface.flowChanged();
+    }
+    const locked = loadLocked().has(this.session.notebookId);
+    if (locked !== this.locked) {
+      this.locked = locked;
+      if (locked) this.closeTrayMenus();
+      this.surface.viewChanged();
+    }
+    this.surface.toolChanged();
+    this.tray.refresh();
+    this.refresh();
+  }
+
   private toolsChanged(refreshTray = true): void {
-    storeTools(this.tools);
+    changingSettings(() => storeTools(this.tools));
     this.surface.toolChanged();
     if (refreshTray) this.tray.refresh();
     this.refresh();

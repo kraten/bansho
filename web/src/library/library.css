@@ -1238,6 +1238,272 @@
   color: var(--tone-body);
 }
 
+/* ---- Sync ---------------------------------------------------------------------------- */
+
+/* The mark beside search once an account is connected: the same floating pill as search. */
+.lib-sync-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  min-width: 48px;
+  margin-right: 10px;
+  padding: 0 12px;
+  border-radius: var(--corner-pill);
+  background: var(--tone-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--tone-line),
+    0 4px 17px var(--tone-shadow);
+  color: var(--tone-ink);
+}
+
+.lib-sync-mark--word {
+  padding-right: 18px;
+}
+
+.lib-sync-mark[data-look="trouble"] {
+  color: var(--tone-danger);
+}
+
+.lib-sync-mark[data-look="offline"] {
+  color: var(--tone-body);
+}
+
+.lib-sync-mark:active {
+  background: var(--tone-field);
+}
+
+.lib-sync-mark:focus-visible {
+  box-shadow:
+    inset 0 0 0 2px var(--tone-ink),
+    0 4px 17px var(--tone-shadow);
+}
+
+.lib-top-buttons--searching > .lib-sync-mark {
+  display: none;
+}
+
+.lib-sync-mark-word {
+  font: var(--type-action);
+  white-space: nowrap;
+}
+
+.lib-sync-glyph {
+  display: inline-flex;
+  flex: none;
+  width: var(--glyph);
+  height: var(--glyph);
+}
+
+.lib-sync-glyph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* While a sync runs, the arc keeps turning round its faint ring. */
+.lib-sync-glyph--syncing .lib-orbit-arc {
+  transform-origin: 12px 12px;
+  animation: lib-orbit 1100ms linear infinite;
+}
+
+@keyframes lib-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-sync-glyph--syncing .lib-orbit-arc {
+    animation: none;
+  }
+}
+
+/* The Sync dialog: who it syncs as and how it stands. */
+.lib-sync-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lib-sync-row-glyph {
+  display: inline-flex;
+  color: var(--tone-ink);
+}
+
+.lib-sync-row-glyph--trouble {
+  color: var(--tone-danger);
+}
+
+.lib-sync-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lib-sync-account {
+  overflow: hidden;
+  font: var(--type-action);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--tone-ink);
+}
+
+.lib-sync-line {
+  font: var(--type-note);
+  color: var(--tone-quiet);
+}
+
+.lib-sync-line--danger {
+  color: var(--tone-danger);
+}
+
+.lib-sync-hint {
+  margin-top: 12px;
+  font: var(--type-note);
+  color: var(--tone-quiet);
+}
+
+.lib-sync-failure {
+  margin-top: 12px;
+  font: var(--type-note);
+  color: var(--tone-danger);
+}
+
+.lib-sync-failure[hidden] {
+  display: none;
+}
+
+.lib-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* The offer to sync: a card that rises at the foot, standing clear above the create button. */
+.lib-sync-offer {
+  position: absolute;
+  right: calc(var(--gutter) + env(safe-area-inset-right, 0px));
+  bottom: calc(20px + 56px + 16px + env(safe-area-inset-bottom, 0px));
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 360px;
+  max-width: calc(100% - var(--gutter) * 2);
+  padding: 18px 20px 10px;
+  border-radius: 24px;
+  background: var(--tone-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--tone-line),
+    0 6px 19.5px var(--tone-shadow);
+  text-align: center;
+}
+
+/* On a phone it spans the width between the margins. */
+.lib--compact .lib-sync-offer {
+  left: calc(var(--gutter) + env(safe-area-inset-left, 0px));
+  width: auto;
+  max-width: none;
+}
+
+.lib-sync-offer-art {
+  display: block;
+  width: 240px;
+  height: 112px;
+}
+
+.lib-sync-offer-title {
+  margin-top: 12px;
+  font: 600 20px / 26px var(--face-display);
+  color: var(--tone-ink);
+}
+
+.lib-sync-offer-body {
+  margin-top: 6px;
+  font: var(--type-body);
+  color: var(--tone-body);
+}
+
+.lib-sync-offer-failure {
+  margin-top: 10px;
+}
+
+/* Google's own button, as its branding asks: dark on a light card, light on a dark one. */
+.lib-google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  height: 48px;
+  margin-top: 18px;
+  padding: 0 20px;
+  border-radius: var(--corner-pill);
+  background: #131314;
+  box-shadow: inset 0 0 0 1px #8e918f;
+  color: #e3e3e3;
+  font: 500 15px / 20px var(--face-text);
+  white-space: nowrap;
+}
+
+.lib-google-button:active {
+  background: #2b2b2d;
+}
+
+.lib-google-button:focus-visible {
+  outline: 2px solid var(--tone-accent);
+  outline-offset: 2px;
+}
+
+.lib-google-button:disabled {
+  cursor: default;
+}
+
+.lib-google-g {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.lib-google-g svg {
+  display: block;
+}
+
+:root[data-theme="dark"] .lib-google-button {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px #747775;
+  color: #1f1f1f;
+}
+
+:root[data-theme="dark"] .lib-google-button:active {
+  background: #f1f3f4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lib-google-button {
+    background: #ffffff;
+    box-shadow: inset 0 0 0 1px #747775;
+    color: #1f1f1f;
+  }
+
+  :root:not([data-theme="light"]) .lib-google-button:active {
+    background: #f1f3f4;
+  }
+}
+
+.lib-sync-offer-later {
+  margin-top: 4px;
+  color: var(--tone-quiet);
+}
+
 /* With a mouse, what can be pressed shows it under the pointer too. */
 @media (hover: hover) {
   .lib-icon-action:hover::before,
@@ -1270,6 +1536,24 @@
 
   .lib-fab:hover {
     background: var(--tone-accent-pressed);
+  }
+
+  .lib-sync-mark:hover {
+    background: var(--tone-field);
+  }
+
+  .lib-google-button:not(:disabled):hover {
+    background: #2b2b2d;
+  }
+
+  :root[data-theme="dark"] .lib-google-button:not(:disabled):hover {
+    background: #f1f3f4;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .lib-google-button:not(:disabled):hover {
+      background: #f1f3f4;
+    }
   }
 
   .lib-card:has(.lib-card-open:hover)::after {
