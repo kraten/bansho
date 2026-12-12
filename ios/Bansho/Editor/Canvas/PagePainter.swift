@@ -22,7 +22,7 @@ enum PagePainter {
         context.setFillColor(UIColor(argb: tone.argb).cgColor)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        let ruling = Ruling.of(paper.template, size: size)
+        let ruling = Ruling.of(paper.template, size)
         if ruling.isBlank { return }
         let rule = max(ruleWidth, pixel / max(scale, 0.0001))
         context.saveGState()

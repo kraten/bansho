@@ -68,7 +68,7 @@ final class EditorSession {
         pages = loaded.pages
         if pages.isEmpty {
             // A notebook always has a page to write on.
-            let page = SessionPage(id: Ids.next(), orderKey: OrderKeys.first, size: loaded.size, paper: loaded.paper)
+            let page = SessionPage(id: Ids.next(), orderKey: OrderKey.first, size: loaded.size, paper: loaded.paper)
             pages = [page]
             storage.savePage(page)
         }
@@ -204,13 +204,16 @@ final class EditorSession {
     }
 
     private func newKey(_ lower: String?, _ upper: String?) -> String {
+        let key: String?
         switch (lower, upper) {
-        case (nil, nil): OrderKeys.first
-        case (let lower?, nil): OrderKeys.after(lower)
-        case (nil, let upper?): OrderKeys.before(upper)
+        case (nil, nil): key = OrderKey.first
+        case (let lower?, nil): key = try? OrderKey.after(lower)
+        case (nil, let upper?): key = try? OrderKey.before(upper)
         // Two devices can mint the same key; then there is no room between them.
-        case (let lower?, let upper?): lower >= upper ? OrderKeys.after(lower) : OrderKeys.between(lower, upper)
+        case (let lower?, let upper?):
+            key = OrderKey.compare(lower, upper) >= 0 ? try? OrderKey.after(lower) : try? OrderKey.between(lower, upper)
         }
+        return key ?? OrderKey.first
     }
 
     // MARK: Undo

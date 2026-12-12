@@ -8,6 +8,11 @@ public enum BrushKind: Int, Sendable, CaseIterable {
     /// Wide translucent marker that sits behind ink.
     case highlighter = 3
 
+    /// The stored number: Kotlin's `id`.
+    public var id: Int { rawValue }
+
+    public static func from(id: Int) -> BrushKind? { BrushKind(rawValue: id) }
+
     /// The name the linked-folder format uses (`docs/spec/folder-format.md`).
     public var name: String {
         switch self {
@@ -18,16 +23,17 @@ public enum BrushKind: Int, Sendable, CaseIterable {
     }
 
     public init?(name: String) {
-        guard let kind = Self.allCases.first(where: { $0.name == name }) else { return nil }
+        guard let kind = Self.allCases.first(where: { $0.name.kEquals(name) }) else { return nil }
         self = kind
     }
 }
 
 /// Everything needed, together with the samples, to redraw a stroke.
-public struct BrushSpec: Equatable, Sendable {
+public struct BrushSpec: Equatable, Hashable, Sendable {
     public var kind: BrushKind
-    /// Opaque sRGB colour as `0xAARRGGBB`. Translucency (the highlighter) is a
-    /// property of the brush kind, not of the stored colour.
+    /// sRGB colour as `0xAARRGGBB`, kept as given. Ink is opaque; translucency
+    /// (the highlighter) is a property of the brush kind. The eraser's ink for
+    /// a faded shape carries its fade in the alpha.
     public var colorArgb: UInt32
     /// Full stroke width in page points at full pressure.
     public var size: Float
@@ -36,9 +42,42 @@ public struct BrushSpec: Equatable, Sendable {
     public static let maxSize: Float = 40
 
     public init(kind: BrushKind, colorArgb: UInt32, size: Float) {
-        self.kind = kind
         precondition(size > 0 && size.isFinite, "brush size must be a positive number")
-        self.colorArgb = colorArgb | 0xFF00_0000
+        self.kind = kind
+        self.colorArgb = colorArgb
         self.size = size
+    }
+}
+
+/// A geometric shape a stroke was created as, kept so it can be re-edited
+/// later. The raw value is what gets stored. The same as Android's `ShapeKind`.
+public enum ShapeKind: Int, Sendable, CaseIterable {
+    case line = 1
+    case arrow = 2
+    case rectangle = 3
+    case ellipse = 4
+    case triangle = 5
+    /// Only ever drawn as a styled shape: no stroke is stored as one.
+    case diamond = 6
+
+    public var id: Int { rawValue }
+
+    public static func from(id: Int) -> ShapeKind? { ShapeKind(rawValue: id) }
+
+    /// The name the linked-folder format uses.
+    public var name: String {
+        switch self {
+        case .line: "line"
+        case .arrow: "arrow"
+        case .rectangle: "rectangle"
+        case .ellipse: "ellipse"
+        case .triangle: "triangle"
+        case .diamond: "diamond"
+        }
+    }
+
+    public init?(name: String) {
+        guard let kind = Self.allCases.first(where: { $0.name.kEquals(name) }) else { return nil }
+        self = kind
     }
 }
