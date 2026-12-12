@@ -29,11 +29,25 @@ struct EditorHost: View {
         editor.onLockSaved = { SettingsStore.setLocked(notebookId, $0) }
         editor.onPageFlowSaved = { SettingsStore.pageFlow = $0 }
         editor.onBack = onBack
+        editor.onExport = { [weak editor, weak session] in
+            guard let editor, let session else { return }
+            let pages = session.pages
+            let result = PdfExporter.export(title: session.title, sizes: pages.map(\.size)) { context, index in
+                let page = pages[index]
+                PagePainter.drawBackground(context, size: page.size, paper: page.paper, scale: 1, pixel: 0)
+                InkPainter.draw(session.strokes(page.id), in: context, darkPaper: page.paper.tone.dark)
+            }
+            switch result {
+            case let .done(url, _): editor.shareFile = url
+            case .failed: editor.exportNotice = S.exportFailed
+            }
+        }
         _editor = State(initialValue: editor)
         _session = State(initialValue: session)
     }
 
     var body: some View {
+        let sharing = Binding(get: { editor.shareFile.map(SharedFile.init) }, set: { editor.shareFile = $0?.url })
         EditorScreen(editor: editor) {
             GeometryReader { box in
                 EditorCanvas(
@@ -45,5 +59,33 @@ struct EditorHost: View {
                 .ignoresSafeArea()
             }
         }
+        .onAppear {
+            #if DEBUG
+            if Snapshot.scene == "notebook-export" {
+                editor.exportPdf()
+                print("exported \(editor.shareFile?.path ?? "nothing")")
+            }
+            #endif
+        }
+        .sheet(item: sharing) { file in
+            ShareSheet(items: [file.url])
+        }
     }
+}
+
+/// A file offered to other apps.
+struct SharedFile: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
+/// The system's share sheet, for a PDF written out.
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

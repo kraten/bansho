@@ -60,8 +60,32 @@ enum DemoEditor {
         let notebook = Notebook(id: Ids.next(), title: "Organic Chemistry", folderId: nil, cover: 0, paper: .default,
                                 pageSize: .a4, favorite: false, createdAt: now, updatedAt: now, openedAt: now, trashedAt: nil)
         library.saveNotebook(notebook)
-        library.savePage(Page(id: Ids.next(), notebookId: notebook.id, orderKey: OrderKey.first, size: .a4, paper: .default, pdf: nil))
+        let page = Page(id: Ids.next(), notebookId: notebook.id, orderKey: OrderKey.first, size: .a4, paper: .default, pdf: nil)
+        library.savePage(page)
+        library.saveElements(handwriting(on: page.id), on: page.id, in: notebook.id)
         return notebook.id
+    }
+
+    /// Eight lines of wavy writing on the rules, like the page in Android's renders.
+    static func handwriting(on pageId: String) -> [PageElement] {
+        let lengths: [Float] = [250, 290, 330, 235, 190, 190, 210, 200]
+        return lengths.enumerated().compactMap { line, length in
+            let baseline = 72 + 24 * Float(line + 1) - 6
+            var x: [Float] = [], y: [Float] = [], t: [Int32] = [], pressure: [Float] = []
+            var step: Float = 0
+            while step <= length {
+                x.append(60 + step)
+                y.append(baseline + 3 * sin(step / 9 + Float(line)) + 1.5 * sin(step / 3.7))
+                t.append(Int32(step * 4))
+                pressure.append(0.6 + 0.2 * sin(step / 17))
+                step += 4
+            }
+            let points = StrokePoints(x: x, y: y, t: t, pressure: pressure, tilt: nil, orientation: nil, tool: .stylus)
+            guard let decoded = try? StrokeCodec.decode(StrokeCodec.encode(points)) else { return nil }
+            var stroke = StrokeElement(id: Ids.next(), z: Int64(line + 1), brush: BrushSpec(kind: .pen, colorArgb: Defaults.inkBlack, size: 1.4), points: decoded)
+            stroke.pageId = pageId
+            return .stroke(stroke)
+        }
     }
 
     static func session() -> EditorSession {

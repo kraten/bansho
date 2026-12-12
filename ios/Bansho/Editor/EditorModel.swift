@@ -126,6 +126,10 @@ final class EditorModel {
     var onLockSaved: (Bool) -> Void = { _ in }
     /// Keeps how pages follow each other, for every notebook.
     var onPageFlowSaved: (PageFlow) -> Void = { _ in }
+    /// Writes the notebook out as a PDF; set by the editor's host.
+    var onExport: (() -> Void)?
+    /// A file written for the share sheet, until it has been handed off.
+    var shareFile: URL?
     /// Asked by the chrome; carried out by the canvas, which knows the pages.
     weak var canvas: EditorCanvasActions?
 
@@ -151,7 +155,9 @@ final class EditorModel {
     func movePage(from: Int, to: Int) { canvas?.movePage(from: from, to: to) }
     func setPaper(_ index: Int, _ paper: Paper) { canvas?.setPaper(index, paper) }
     func fitWidth() { canvas?.fitWidth() }
-    func exportPdf() { canvas?.exportPdf() }
+    func exportPdf() {
+        if let onExport { onExport() } else { canvas?.exportPdf() }
+    }
     func clearPage(_ index: Int) { canvas?.clearPage(index) }
     func placeSticker(_ key: String, _ tint: UInt32) { canvas?.placeSticker(key, tint: tint) }
     func addPicture() { canvas?.addPicture() }
