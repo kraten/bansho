@@ -19,8 +19,8 @@ Ordered by what a student misses most. Nothing here is a promise of a date.
 
 ## Sync
 
-Built on Android: each person's own Google Drive, in its hidden app data
-folder, free and without conflicts ([sync-format.md](spec/sync-format.md),
+Built on Android and the web: each person's own Google Drive, in its hidden
+app data folder, free and without conflicts ([sync-format.md](spec/sync-format.md),
 [google-drive-setup.md](google-drive-setup.md)). Next:
 
 - end-to-end encryption, with a key only the person's devices hold
@@ -44,11 +44,13 @@ Realtime collaboration comes after plain sync is solid.
   the library and notebooks of pages, the same tray, bars, selection and
   pages overview, strokes read and written exactly as on Android (checked
   against the shared vectors in `docs/spec/fixtures`), one undo history for a
-  notebook, and sharing as a PDF made in the browser. Everything is kept in
-  the browser, with no account and no network, so it fetches no previews of
-  web pages and cannot take a picture's background out. Next are reading the
-  same Google Drive folder as the other apps, once sync is tried on Android,
-  snapping while sizing, and deploying to Cloudflare Pages.
+  notebook, sharing as a PDF made in the browser, and sync through the same
+  Google Drive folder as the other apps, proven against stores Android and the
+  iPad wrote. It goes online only for sync, once turned on, so it fetches no
+  previews of web pages and cannot take a picture's background out. Next are
+  trying sync against a real Google account, a quieter way to renew Google's
+  access than a tap after each hour (the browser has no Play services to do
+  it), snapping while sizing, and deploying to Cloudflare Pages.
 
 ## Later
 

@@ -13,7 +13,8 @@ iPhone and iPad follow as one native app on the same document format; it has
 just started, in [`ios`](ios/README.md). The web app, in
 [`web`](web/README.md), is the Android app in the browser: the library, and
 notebooks of pages with the same tray, bars, selection and pages overview,
-kept in the browser and nowhere else.
+kept in the browser, and synced through your Google Drive with the other apps
+if you turn sync on.
 
 The Android app builds, and its document logic, storage and every screen are
 covered by automated tests. The writing surface itself still needs its pass on
@@ -43,7 +44,7 @@ What is built on Android:
   [docs/spec/sync-format.md](docs/spec/sync-format.md)
 - Palm rejection, S Pen button as eraser, pen hover preview, two-finger tap to undo
 
-What does not exist yet: a usable iPhone and iPad app, sync on the web, audio.
+What does not exist yet: a usable iPhone and iPad app, audio.
 See the [roadmap](docs/roadmap.md).
 
 ## Privacy
@@ -91,10 +92,19 @@ are asked for, and Bansho has no analytics of its own (the diagnostics above
 are ML Kit's, and only while writing to type is on or a background is being
 removed).
 
-The web client is local only for now. It keeps its notebooks in your
-browser's own storage, needs no account and goes online for nothing: its
-content security policy lets the page reach no server at all, so it fetches no
-previews of web pages. A notebook leaves the browser only as a PDF you share
+The web client keeps its notebooks in your browser's own storage and needs no
+account. It goes online only for sync, and only after you turn sync on: until
+then it reaches no server at all, and never loads anything from Google. Its
+content security policy lets the page reach Google's sign-in
+(`accounts.google.com`) and Drive's API (`www.googleapis.com`) and nothing
+else, so it fetches no previews of web pages. Turning sync on (library menu,
+Sync) signs in with Google in a window of Google's own and asks for the same
+one thing as on Android, the hidden app data folder in your Drive; the library
+then syncs with that folder exactly as the Android app does, and the same
+words above about what is kept there apply. Google's access lasts an hour at a
+time and is kept in your browser, sent only to Google; the browser's id for
+sync is made in the browser and kept there. Disconnecting gives the access
+back. Otherwise a notebook leaves the browser only as a PDF you share
 yourself.
 
 The other way out is one you open yourself: a linked folder. Bansho then
