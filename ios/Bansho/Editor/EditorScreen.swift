@@ -17,7 +17,7 @@ private let zoomNoteBesideTray: CGFloat = 960
 struct EditorScreen<Canvas: View>: View {
     @Bindable var editor: EditorModel
     @ViewBuilder var canvas: () -> Canvas
-    @State private var pagesOpen = Snapshot.scene("editor-pages")
+    @State private var pagesOpen = Snapshot.scene("editor-pages") || Snapshot.scene("editor-page-menu") || Snapshot.scene("editor-paper-dialog")
     @State private var renaming = false
     @State private var paperDialog = false
 

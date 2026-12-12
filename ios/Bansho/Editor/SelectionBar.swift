@@ -102,6 +102,7 @@ struct SelectionBar: View {
             .offset(x: spot.x, y: spot.y)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .opacity(size == .zero ? 0.001 : 1)
+            .task { if let card = await PanelScenes.selectionCard() { open = card } }
     }
 
     /// Cards stand beside the selection, which is in the canvas; the canvas's

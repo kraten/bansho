@@ -44,6 +44,7 @@ enum DemoEditor {
         model.pages = (1...5).map { PageInfo(id: "p\($0)", number: $0, paper: .default, size: .a4, version: 0) }
         model.currentPage = 1
         model.canUndo = true
+        PanelScenes.prepare(model)
         return model
     }
 

@@ -78,9 +78,9 @@ struct ToolTray: View {
     var onWeb: (String, Bool) -> Void = { _, _ in }
     var onTable: (Int, Int) -> Void = { _, _ in }
 
-    @State private var open: TrayMenu = Snapshot.scene("editor-menu") || Snapshot.scene("editor-tool") ? .tool : .none
+    @State private var open: TrayMenu = PanelScenes.trayMenu
     /// What the sticker card was last showing, so that it opens where it was left.
-    @State private var panel = StickerPanelState()
+    @State private var panel = PanelScenes.stickerPanel()
 
     private func pick(_ tool: Tool) {
         if tools.tool != tool {
@@ -775,7 +775,7 @@ private struct ColourRow: View {
     let palette: [UInt32]
     let onPick: (Int) -> Void
     let onEdit: (Int, UInt32) -> Void
-    @State private var editing = -1
+    @State private var editing = Snapshot.scene("editor-palette") ? 1 : -1
 
     var body: some View {
         // Ten apart keeps all of them in view beside the settings button.
