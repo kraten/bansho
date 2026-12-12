@@ -1,0 +1,12 @@
+{
+    "format": "bansho",
+    "kind": "device",
+    "version": 1,
+    "id": "0193a000-0000-7000-8000-0000000000a1",
+    "name": "Tablet",
+    "platform": "android",
+    "app": "0.1.0",
+    "seen": 1765000001000,
+    "wrote": 1,
+    "read": {}
+}

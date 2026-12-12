@@ -59,13 +59,28 @@ The second one asks for the release key's password.
 Nothing from these clients needs to go into the app. A build signed with a
 registered certificate can connect a few minutes after the client is created.
 
-## 4. Later: iPhone, iPad and the web
+## 4. The web
 
-Add clients to the same project, so they see the same app data folder:
+In **Credentials**, **Create credentials**, **OAuth client ID**, type
+**Web application**, in this same project so the site sees the same app data
+folder:
 
-- **iOS**: an OAuth client of type iOS, with the app's bundle id.
-- **Web**: an OAuth client of type Web application, with the site's address
-  as an authorised JavaScript origin, using the same scope.
+- **Authorised JavaScript origins**: every address the site is served from
+  (the Cloudflare Pages address and any custom domain), and
+  `http://localhost:5173` for working on it. No redirect address is needed:
+  the site signs in with Google Identity Services' token model.
+- The scope is the one already on the consent screen,
+  `https://www.googleapis.com/auth/drive.appdata`.
+
+Unlike Android, the site needs the client's id, which is not a secret: set it
+as `VITE_GOOGLE_CLIENT_ID` in `web/.env.local` to work on the site, and in the
+Cloudflare Pages project's environment variables for the deployed site (see
+`web/README.md`). A build without it says that sync is not set up on that
+copy, and never reaches Google.
+
+## 5. Later: iPhone and iPad
+
+Add an OAuth client of type iOS to the same project, with the app's bundle id.
 
 ## What Google sees
 

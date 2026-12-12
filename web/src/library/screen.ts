@@ -20,7 +20,10 @@ import { greetingFor } from "./format";
 import { HeadArt } from "./headArt";
 import { closeMenus, menuDivider, menuItem, menuLabel, openMenu } from "./menu";
 import { Animated, spring } from "./motion";
-import { applyAppearance, isDark, loadAppearance, loadPrefs, savePrefs, type Appearance, type LibraryPrefs } from "./prefs";
+import { applyAppearance, dismissSyncOffer, isDark, loadAppearance, loadPrefs, savePrefs, syncOfferDismissed, type Appearance, type LibraryPrefs } from "./prefs";
+import type { CloudSync, SyncView } from "../sync/cloud";
+import { changingSettings, onSettingsArrived } from "../sync/settings";
+import { SUGGEST_SYNC_AFTER, SYNC, stopSyncDialog, syncDialog, syncMark, syncOfferCard, type SyncOfferKind } from "./sync";
 import {
   COVER_COLOURS,
   FOLDER_COLOUR_ORDER,
@@ -56,6 +59,12 @@ import {
 
 export interface LibraryActions {
   openNotebook(id: string): void;
+}
+
+/** The offer card on show, by the moment it is for. */
+interface ShownOffer {
+  readonly kind: SyncOfferKind;
+  readonly card: ReturnType<typeof syncOfferCard>;
 }
 
 /** The search pill's height: the greeting sits level with it, and clear of it by 12. */
@@ -105,6 +114,9 @@ export class LibraryScreen {
   });
   private readonly searchPill = h("div", { class: "lib-search", role: "search" });
   private readonly topButtons = h("div", { class: "lib-top-buttons" }, this.searchPill);
+  private readonly mark = syncMark(() => this.openSync());
+  private offer: ShownOffer | null = null;
+  private syncShown: (DialogHandle & { update(view: SyncView): void }) | null = null;
   private readonly fab = h("button", { type: "button", class: "lib-fab", "aria-label": S.createLabel, title: S.createLabel });
   private readonly layer = h("div", { class: "lib-carry-layer", "aria-hidden": "true" });
   private notice: HTMLElement | null = null;
@@ -120,6 +132,8 @@ export class LibraryScreen {
     host: HTMLElement,
     private readonly store: LibraryStore,
     private readonly actions: LibraryActions,
+    /** Sync with Google Drive, when this copy of Bansho has it. */
+    private readonly cloud: CloudSync | null = null,
   ) {
     this.thumbs = new Thumbnails(store);
     this.root = h("div", { class: "lib" });
@@ -181,6 +195,15 @@ export class LibraryScreen {
     // The dates on the cards and the greeting are looked at again each minute.
     const minute = window.setInterval(() => this.render(), 60_000);
     const stop = this.store.onChange(() => this.refresh());
+    // How sync stands shows at once, in the mark, the offer and an open Sync dialog.
+    if (this.cloud) this.cleanups.push(this.cloud.onChange(() => this.render()));
+    // Settings from another device: the sort and what a new notebook is made with.
+    this.cleanups.push(
+      onSettingsArrived(() => {
+        this.prefs = loadPrefs();
+        this.render();
+      }),
+    );
     this.cleanups.push(
       () => document.removeEventListener("keydown", onKey),
       () => document.removeEventListener("visibilitychange", onVisible),
@@ -206,6 +229,8 @@ export class LibraryScreen {
   destroy(): void {
     this.destroyed = true;
     for (const cleanup of this.cleanups) cleanup();
+    this.offer?.card.destroy();
+    this.syncShown?.close();
     this.dialog?.close();
     closeMenus();
     this.art.destroy();
@@ -284,7 +309,8 @@ export class LibraryScreen {
 
   private setSort(sort: LibrarySort): void {
     this.prefs = { ...this.prefs, sort };
-    savePrefs(this.prefs);
+    const prefs = this.prefs;
+    changingSettings(() => savePrefs(prefs));
     this.render();
   }
 
@@ -314,6 +340,7 @@ export class LibraryScreen {
     }
     this.renderHead(state);
     this.renderShelf(state);
+    this.renderSync(state);
     this.fab.hidden = !canCreate(state);
     this.art.setColours(headColours(state), isDark());
     this.drag.setTargets(this.dropPlaces());
@@ -558,7 +585,7 @@ export class LibraryScreen {
     const width = this.root.clientWidth;
     this.root.classList.toggle("lib--compact", width < 640);
     const inner = this.inner.clientWidth - parseFloat(getComputedStyle(this.inner).paddingLeft) * 2;
-    const headRoom = PILL_HEIGHT;
+    const headRoom = Math.max(PILL_HEIGHT, this.topButtons.offsetWidth);
     const beside = this.greeting.scrollWidth <= inner - (headRoom + 12);
     this.greetingLine.classList.toggle("lib-greeting-line--below", !beside);
     const gutter = width < 640 ? 16 : 24;
@@ -610,13 +637,15 @@ export class LibraryScreen {
     if (this.searchOpen === open) return;
     this.searchOpen = open;
     this.searchPill.classList.toggle("lib-search--open", open);
+    // The sync mark steps aside while searching.
+    this.topButtons.classList.toggle("lib-top-buttons--searching", open);
     // Opening the pill is asking to type: the cursor goes to the field.
     if (open) this.searchInput.focus({ preventScroll: true });
     else if (this.searchPill.contains(document.activeElement)) this.searchPill.querySelector<HTMLElement>(".lib-search-button")?.focus();
   }
 
   private keyDown(event: KeyboardEvent): void {
-    if (event.key !== "Escape" || event.defaultPrevented || this.dialog) return;
+    if (event.key !== "Escape" || event.defaultPrevented || this.dialog || this.syncShown) return;
     if (this.searchOpen && this.searchInput.value === "") {
       this.setSearchOpen(false);
       event.preventDefault();
@@ -661,6 +690,7 @@ export class LibraryScreen {
           items.push(menuItem({ text, icon, checked: this.appearance === look, onClick: () => (close(), this.setAppearance(look)) }));
         }
         items.push(menuDivider());
+        items.push(menuItem({ text: SYNC.menu, icon: "sync", onClick: () => (close(), this.openSync()) }));
         items.push(menuItem({ text: S.licences, icon: "licence", onClick: () => (close(), this.showDialog(licencesDialog(this.root, () => this.closeDialog()))) }));
         return items;
       },
@@ -824,6 +854,94 @@ export class LibraryScreen {
     ];
   }
 
+  // ---- Sync ------------------------------------------------------------------------------
+
+  /** The mark at the head once an account is connected, the offer at the foot, and an open Sync dialog, kept in step. */
+  private renderSync(state: LibraryState): void {
+    const cloud = this.cloud;
+    const view = cloud?.state ?? null;
+    const connected = view?.status.account != null;
+    if (view && connected) {
+      this.mark.update(view.status);
+      if (!this.mark.element.isConnected) this.topButtons.prepend(this.mark.element);
+    } else {
+      this.mark.element.remove();
+    }
+    const kind = view ? this.offerKind(state, view) : null;
+    if (this.offer && this.offer.kind !== kind) {
+      this.offer.card.destroy();
+      this.offer.card.element.remove();
+      this.offer = null;
+    }
+    if (kind && !this.offer && cloud) {
+      const card = syncOfferCard(kind, {
+        connect: () => void cloud.connect(),
+        dismiss: () => {
+          dismissSyncOffer(kind);
+          cloud.dismissFailure();
+          this.render();
+        },
+      });
+      this.offer = { kind, card };
+      this.root.append(card.element);
+    }
+    if (view) {
+      this.offer?.card.update(view);
+      this.syncShown?.update(view);
+    }
+  }
+
+  /**
+   * Which offer to sync shows at the foot, if any: on an empty library, for
+   * someone who already uses Bansho elsewhere; once a few notebooks are
+   * written; never once connected, never on a copy that cannot sync, and
+   * never again once put away.
+   */
+  private offerKind(state: LibraryState, view: SyncView): SyncOfferKind | null {
+    if (!view.configured || view.status.account !== null || !canCreate(state) || state.path.length > 0 || state.loading) return null;
+    if (state.libraryEmpty && !syncOfferDismissed("bring-over")) return "bring-over";
+    const live = (this.snapshot?.notebooks ?? []).filter((n) => n.trashed === null).length;
+    if (live >= SUGGEST_SYNC_AFTER && !syncOfferDismissed("keep-everywhere")) return "keep-everywhere";
+    return null;
+  }
+
+  private openSync(): void {
+    const cloud = this.cloud;
+    if (!cloud) return;
+    closeMenus();
+    this.dialog?.close();
+    this.dialog = null;
+    this.syncShown?.close();
+    const dismiss = () => {
+      this.syncShown?.close();
+      this.syncShown = null;
+      cloud.dismissFailure();
+    };
+    this.syncShown = syncDialog(this.root, cloud.state, {
+      connect: () => void cloud.connect(),
+      syncNow: () => void cloud.syncNow(),
+      dismiss,
+      disconnect: () => {
+        this.syncShown?.close();
+        this.syncShown = null;
+        const back = () => {
+          this.closeDialog();
+          this.openSync();
+        };
+        this.showDialog(
+          stopSyncDialog(
+            this.root,
+            () => {
+              this.closeDialog();
+              void cloud.disconnect();
+            },
+            back,
+          ),
+        );
+      },
+    });
+  }
+
   // ---- Dialogs ---------------------------------------------------------------------------
 
   private showDialog(handle: DialogHandle): void {
@@ -847,7 +965,8 @@ export class LibraryScreen {
           const size = made.landscape ? { width: base.height, height: base.width } : base;
           const folder = currentFolder(this.state)?.id ?? null;
           this.prefs = { ...this.prefs, ...made };
-          savePrefs(this.prefs);
+          const prefs = this.prefs;
+          changingSettings(() => savePrefs(prefs));
           void this.store
             .createNotebook({ title, folder, cover: made.cover, paper: made.paper, width: size.width, height: size.height })
             .then((notebook) => this.actions.openNotebook(notebook.id));

@@ -13,7 +13,8 @@ iPhone and iPad follow as one native app on the same document format; it has
 just started, in [`ios`](ios/README.md). The web app, in
 [`web`](web/README.md), is the Android app in the browser: the library, and
 notebooks of pages with the same tray, bars, selection and pages overview,
-kept in the browser and nowhere else.
+kept in the browser, and synced through your Google Drive with the other apps
+if you turn sync on.
 
 The Android app builds, and its document logic, storage and every screen are
 covered by automated tests. The writing surface itself still needs its pass on
@@ -43,7 +44,7 @@ What is built on Android:
   [docs/spec/sync-format.md](docs/spec/sync-format.md)
 - Palm rejection, S Pen button as eraser, pen hover preview, two-finger tap to undo
 
-What does not exist yet: a usable iPhone and iPad app, sync on the web, audio.
+What does not exist yet: a usable iPhone and iPad app, audio.
 See the [roadmap](docs/roadmap.md).
 
 ## Privacy
@@ -91,13 +92,26 @@ are asked for, and Bansho has no analytics of its own (the diagnostics above
 are ML Kit's, and only while writing to type is on or a background is being
 removed).
 
-The web client is local only for now. It keeps its notebooks in your
-browser's own storage and needs no account. It goes online for one thing you
-start: when you add a YouTube address, it asks YouTube for the video's title,
-channel and picture, once, as the Android app does. Its content security
-policy lets the page reach those two YouTube addresses and no other server, so
-it fetches no previews of other web pages. A notebook leaves the browser only
-as a PDF you share yourself.
+The web client keeps its notebooks in your browser's own storage and needs no
+account. It goes online for exactly two things you start:
+
+- **Sync, only if you turn it on.** Until you do, it never loads anything from
+  Google. Turning sync on (library menu, Sync) signs in with Google in a
+  window of Google's own and asks for the same one thing as on Android, the
+  hidden app data folder in your Drive; the library then syncs with that
+  folder exactly as the Android app does, and the same words above about what
+  is kept there apply. Google's access lasts an hour at a time and is kept in
+  your browser, sent only to Google; the browser's id for sync is made in the
+  browser and kept there. Disconnecting gives the access back.
+- **A YouTube video's title and picture.** When you add a YouTube address, it
+  asks YouTube for the video's title, channel and picture, once, as the
+  Android app does.
+
+Its content security policy lets the page reach Google's sign-in
+(`accounts.google.com`), Drive's API (`www.googleapis.com`) and those two
+YouTube addresses, and no other server, so it fetches no previews of other web
+pages. Otherwise a notebook leaves the browser only as a PDF you share
+yourself.
 
 The other way out is one you open yourself: a linked folder. Bansho then
 keeps a copy of your notebooks in a folder you picked, which Android lets it

@@ -352,7 +352,11 @@ export function encodePage(page: PageFile): string {
   return JSON.stringify(file, null, 2);
 }
 
-function elementRecord(element: PageElement): Record<string, unknown> {
+/**
+ * An element as its record in the page file, and in a linked folder or a
+ * sync store: its own fields, keys sorted, without a stamp or a page.
+ */
+export function elementRecord(element: PageElement): Record<string, unknown> {
   const record: Record<string, unknown> =
     element.type === "kept" ? { ...element.record } : { ...element.extra, ...ownFields(element) };
   record.id = element.id;
@@ -500,6 +504,11 @@ export function decodePage(text: string): PageFile {
     }
   }
   return { width, height, elements, unread };
+}
+
+/** An element read back from its record, as `decodePage` reads each one; null when it cannot be read. */
+export function readElementRecord(record: unknown): PageElement | null {
+  return readElement(record);
 }
 
 function readElement(record: unknown): PageElement | null {

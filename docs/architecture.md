@@ -80,14 +80,33 @@ numbers per stroke, not its samples.
 ## The web client
 
 `web` is plain TypeScript, built by Vite into static files for any static host
-(Cloudflare Pages is the plan; see `web/README.md`). It is local only: a
+(Cloudflare Pages is the plan; see `web/README.md`). It is local first: a
 library of notebooks kept in the browser's IndexedDB (`web/src/store`), with
-the linked folder's record fields and hybrid-clock stamps so that syncing
-later is a matter of moving records, no account and no analytics. It goes
-online only when a YouTube address is added, to fetch the video's title and
-picture once, as Android does; the deployed site's content security policy
-lets the page reach those two YouTube addresses and no other server. Reading the same Google Drive folder as the other apps comes
-once sync has been tried on Android.
+the linked folder's record fields and hybrid-clock stamps, no account and no
+analytics. It goes online for exactly two things the person starts: Google
+Drive sync, once they turn it on, and a YouTube video's title and picture,
+fetched once when a YouTube address is added, as Android does. The deployed
+site's content security policy lets the page reach Google's sign-in, Drive's
+API and those two YouTube addresses, and no other server.
+
+Sync on the web (`web/src/sync`) is Android's, ported: the same store in the
+person's Drive app data folder, the same files (`records.ts`, `format.ts`,
+gzip by `CompressionStream`), and `SyncEngine` step for step (`engine.ts`),
+so a browser is one more device beside a tablet and an iPad. The IndexedDB
+store is its `LibrarySync` side: each element on a page has a row of its own
+with its own stamp (what is on a page is still kept as one page file),
+deletions are kept as rows once the library has synced, and rows carry
+Android's unsent mark and `by`. A save from the editor hands the store the
+page as last read too, so only what the editor changed is written, element by
+element, and another device's change on the same page survives; an undo lays
+back only its own step. `drive.ts` speaks Drive's REST API with `fetch`, as
+Android's `DriveStore`; `google.ts` signs in with Google Identity Services'
+token model, loaded only once sync is on; `cloud.ts` syncs after changes, when
+the tab returns and every minute, one tab at a time through Web Locks, as
+Android's `CloudSync`. What arrives shows at once in the library and in an
+open notebook, in this tab or another. Settings that sync are written in
+Android's own values (`settings.ts`). Shared stores written by Android and the
+iPad (`docs/spec/fixtures/sync`) prove the web reads them to the same library.
 
 The screens follow Android's. `src/main.ts` shows the library or a notebook,
 as the address says. A notebook open on the editor is a `NotebookSession`
