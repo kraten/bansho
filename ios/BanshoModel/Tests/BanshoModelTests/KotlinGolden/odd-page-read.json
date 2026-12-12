@@ -1,0 +1,184 @@
+{
+    "format": "bansho",
+    "kind": "page",
+    "version": 1,
+    "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+    "elements": [
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000004",
+            "stamp": "9",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 0,
+            "type": "text",
+            "text": "kept",
+            "width": 10.0,
+            "height": 4.0,
+            "fontSize": 12.0,
+            "color": "#FF000000",
+            "bold": true,
+            "align": "end"
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000005",
+            "stamp": "1000",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 12,
+            "type": "stroke",
+            "brush": "ballpoint",
+            "color": "#FF336699",
+            "size": 40.0,
+            "samples": "AQABAAAA"
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000006",
+            "stamp": "7",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 0,
+            "transform": [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                5.0,
+                6.0
+            ],
+            "type": "sticker",
+            "sticker": "paper/star",
+            "width": 1.5,
+            "height": 8.0,
+            "tint": "#12345678"
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000007",
+            "stamp": "11",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 0,
+            "type": "image",
+            "file": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "width": 4000.0,
+            "height": 1.0,
+            "erased": [
+                {
+                    "radius": 2.0,
+                    "points": [
+                        [
+                            1.0,
+                            2.0
+                        ],
+                        [
+                            3.0,
+                            4.0
+                        ],
+                        [
+                            7.0,
+                            8.0
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000008",
+            "stamp": "12",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 0,
+            "type": "shape",
+            "kind": "line",
+            "points": [
+                [
+                    0.0,
+                    0.0
+                ],
+                [
+                    10.0,
+                    10.5
+                ]
+            ],
+            "lineType": "curved",
+            "startHead": "triangle",
+            "endHead": "none",
+            "stroke": "#FF000000",
+            "strokeWidth": 2.0,
+            "strokeStyle": "solid",
+            "roughness": 2,
+            "opacity": 50,
+            "seed": 1
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000009",
+            "stamp": "13",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 0,
+            "type": "shape",
+            "kind": "rectangle",
+            "width": 1.0,
+            "height": 14400.0,
+            "stroke": "#FF000000",
+            "fill": "#FFFFFFFF",
+            "fillStyle": "cross-hatch",
+            "strokeWidth": 2.0,
+            "strokeStyle": "solid",
+            "roughness": 1,
+            "roundEdges": true,
+            "opacity": 100,
+            "seed": -5
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-00000000000a",
+            "stamp": "14",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 0,
+            "type": "web",
+            "kind": "card",
+            "url": "HTTPS://Example.com/x",
+            "title": "t",
+            "width": 8.0,
+            "height": 4000.0
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-00000000000b",
+            "stamp": "15",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 0,
+            "type": "table",
+            "rows": 1,
+            "columns": 2,
+            "columnWidths": [
+                24.0,
+                2000.0
+            ],
+            "rowHeights": [
+                1.0
+            ],
+            "cells": [
+                [
+                    "a",
+                    "b"
+                ]
+            ],
+            "fontSize": 4.0,
+            "header": true,
+            "color": "#FF000000"
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-00000000000f",
+            "stamp": "18",
+            "deleted": true,
+            "by": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000014",
+            "stamp": "23",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 0,
+            "type": "text",
+            "text": "big",
+            "width": 10.0,
+            "height": 4.0,
+            "fontSize": 400.0,
+            "color": "#FF000000",
+            "underline": true
+        }
+    ]
+}

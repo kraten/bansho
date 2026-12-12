@@ -1,0 +1,231 @@
+{
+    "format": "bansho",
+    "kind": "page",
+    "version": 1,
+    "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+    "elements": [
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000001",
+            "stamp": "100",
+            "by": "0190a1b2-c3d4-7e5f-8a9b-000000000063",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 7,
+            "transform": [
+                0.9553365,
+                0.29552022,
+                -0.29552022,
+                0.9553365,
+                6.4018373,
+                1.4914331
+            ],
+            "link": "bansho://page/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "type": "stroke",
+            "brush": "pen",
+            "color": "#FF1B1C20",
+            "size": 1.4,
+            "shape": "arrow",
+            "samples": "ATED0A/oBwCaA7QQyAEI5gS0EPoBCLIG"
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000002",
+            "stamp": "101",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 8,
+            "transform": [
+                1.5,
+                0.0,
+                0.0,
+                1.5,
+                -1.5,
+                -2.0
+            ],
+            "link": "https://example.com/a?b=c",
+            "type": "text",
+            "text": "Mitochondria \"quoted\"\n\ttab\u0001 é 漢字 🙂 \\ /",
+            "width": 200.25,
+            "height": 40.0,
+            "fontSize": 16.0,
+            "color": "#FF2F6FED",
+            "font": "lora",
+            "autoWidth": true,
+            "bold": true,
+            "italic": true,
+            "underline": true,
+            "strike": true,
+            "align": "center"
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000003",
+            "stamp": "102",
+            "by": "0190a1b2-c3d4-7e5f-8a9b-000000000063",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 9,
+            "transform": [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0E-5,
+                1.0E7
+            ],
+            "type": "sticker",
+            "sticker": "arrows/curly",
+            "width": 80.0,
+            "height": 40.125,
+            "tint": "#FFD03A2F"
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000004",
+            "stamp": "103",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 10,
+            "transform": [
+                2.0,
+                0.0,
+                0.0,
+                2.0,
+                0.0,
+                0.0
+            ],
+            "type": "image",
+            "file": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "width": 120.0,
+            "height": 90.0,
+            "erased": [
+                {
+                    "radius": 6.0,
+                    "points": [
+                        [
+                            10.0,
+                            12.0
+                        ],
+                        [
+                            40.0,
+                            15.5
+                        ]
+                    ]
+                },
+                {
+                    "radius": 3.0,
+                    "points": [
+                        [
+                            80.0,
+                            70.0
+                        ]
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000005",
+            "stamp": "104",
+            "by": "0190a1b2-c3d4-7e5f-8a9b-000000000063",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 11,
+            "type": "web",
+            "kind": "video",
+            "url": "https://youtu.be/dQw4w9WgXcQ",
+            "title": "A title",
+            "site": "youtu.be",
+            "image": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "width": 320.0,
+            "height": 180.0
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000006",
+            "stamp": "105",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 12,
+            "type": "table",
+            "rows": 2,
+            "columns": 2,
+            "columnWidths": [
+                110.0,
+                110.0
+            ],
+            "rowHeights": [
+                29.5,
+                29.5
+            ],
+            "cells": [
+                [
+                    "a",
+                    ""
+                ],
+                [
+                    "",
+                    "ü"
+                ]
+            ],
+            "fontSize": 14.0,
+            "header": false,
+            "color": "#FF1C2120"
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000007",
+            "stamp": "106",
+            "by": "0190a1b2-c3d4-7e5f-8a9b-000000000063",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 13,
+            "transform": [
+                1.0,
+                0.0,
+                -0.0,
+                1.0,
+                0.0,
+                0.0
+            ],
+            "type": "shape",
+            "kind": "diamond",
+            "width": 120.0,
+            "height": 80.0,
+            "stroke": "#FF1E1E1E",
+            "fill": "#80A5D8FF",
+            "fillStyle": "cross-hatch",
+            "strokeWidth": 4.0,
+            "strokeStyle": "dashed",
+            "roughness": 2,
+            "roundEdges": true,
+            "opacity": 60,
+            "seed": -123456
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000008",
+            "stamp": "107",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 14,
+            "type": "shape",
+            "kind": "line",
+            "points": [
+                [
+                    0.0,
+                    0.0
+                ],
+                [
+                    50.5,
+                    -30.0
+                ],
+                [
+                    100.0,
+                    1.17549435E-38
+                ]
+            ],
+            "lineType": "elbow",
+            "startHead": "dot",
+            "endHead": "bar",
+            "stroke": "#FF1E1E1E",
+            "strokeWidth": 0.7,
+            "strokeStyle": "solid",
+            "roughness": 0,
+            "opacity": 100,
+            "seed": 7
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000009",
+            "stamp": "113246811234567891",
+            "deleted": true,
+            "by": "0190a1b2-c3d4-7e5f-8a9b-000000000062",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+        }
+    ]
+}
