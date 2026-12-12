@@ -101,7 +101,9 @@ struct EditorScreen<Canvas: View>: View {
                 .animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.24), value: editor.focused)
             }
         }
-        .pagesOverview(isPresented: Binding(get: { pagesOpen && ready }, set: { pagesOpen = $0 }), editor: editor)
+        .pagesOverview(isPresented: Binding(get: { pagesOpen && ready }, set: { pagesOpen = $0 }), editor: editor) { page in
+            editor.pagePicture(page).map { AnyView(Image(decorative: $0, scale: 1).resizable()) }
+        }
         .banshoDialog(isPresented: $renaming) {
             NameDialog(
                 title: S.dialogRenameTitle,

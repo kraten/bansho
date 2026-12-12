@@ -109,7 +109,9 @@ final class EditorModel {
     /// Words are being typed: the keyboard is up, and the tray steps aside for it.
     var typing = false
     /// Everything but the pages is put away.
-    var focused = false
+    var focused = false {
+        didSet { if focused != oldValue { canvas?.focusChanged() } }
+    }
     var saveFailed = false
     /// True while the preview of a web address being added is fetched.
     var fetchingPreview = false
@@ -130,6 +132,8 @@ final class EditorModel {
     var onExport: (() -> Void)?
     /// A file written for the share sheet, until it has been handed off.
     var shareFile: URL?
+    /// A small picture of a page as it looks, for the pages sheet; drawn by the canvas, nil until it is there.
+    var pagePicture: (PageInfo) -> CGImage? = { _ in nil }
     /// Asked by the chrome; carried out by the canvas, which knows the pages.
     weak var canvas: EditorCanvasActions?
 
@@ -221,4 +225,6 @@ protocol EditorCanvasActions: AnyObject {
     func openLink(_ link: String)
     func lockChanged()
     func pageFlowChanged()
+    /// The controls went away, or came back.
+    func focusChanged()
 }

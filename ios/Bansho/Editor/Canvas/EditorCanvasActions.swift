@@ -1,11 +1,18 @@
 import BanshoModel
 import UIKit
 
-// What the canvas does when the chrome asks: Android's EditorViewModel and
-// InkCanvasView between them.
+// What the canvas does when the chrome asks: Android's EditorRoute callbacks,
+// carried out by its InkCanvasView and EditorSession.
 extension EditorCanvasView: EditorCanvasActions {
-    func toolChanged(from old: Tool) { toolsChanged() }
-    func finishTyping() {}
+    func toolChanged(from old: Tool) {
+        let tool = editor.tools.tool
+        commitText()
+        if tool != .lasso { clearSelection() }
+        toolsChanged()
+        chromeChanged()
+    }
+
+    func finishTyping() { commitText() }
 
     func rename(_ title: String) {
         let cleaned = Self.cleanTitle(title)
@@ -13,53 +20,107 @@ extension EditorCanvasView: EditorCanvasActions {
         editor.title = cleaned
     }
 
-    func undo() { session.undo(); syncUndo() }
-    func redo() { session.redo(); syncUndo() }
+    func undo() {
+        commitText()
+        session.undo()
+        syncUndo()
+    }
 
-    func goToPage(_ index: Int) { surface.scrollToPage(index, animated: true) }
+    func redo() {
+        commitText()
+        session.redo()
+        syncUndo()
+    }
+
+    func goToPage(_ index: Int) { showPage(index, animated: true) }
 
     func addPage(after index: Int) {
         let added = session.addPage(after: index)
         syncUndo()
-        surface.layoutIfNeeded()
-        surface.scrollToPage(added, animated: true)
+        showPage(added, animated: true)
     }
 
     func duplicatePage(_ index: Int) {
         let added = session.duplicatePage(index)
         syncUndo()
-        if added >= 0 { surface.scrollToPage(added, animated: true) }
+        if added >= 0 { showPage(added, animated: true) }
     }
 
-    func deletePage(_ index: Int) { session.deletePage(index); syncUndo() }
-    func movePage(from: Int, to: Int) { session.movePage(from: from, to: to); syncUndo() }
-    func setPaper(_ index: Int, _ paper: Paper) { session.setPaper(index, paper); syncUndo() }
-    func fitWidth() { surface.fitWidth() }
+    func deletePage(_ index: Int) {
+        session.deletePage(index)
+        syncUndo()
+    }
+
+    func movePage(from: Int, to: Int) {
+        session.movePage(from: from, to: to)
+        syncUndo()
+    }
+
+    func setPaper(_ index: Int, _ paper: Paper) {
+        session.setPaper(index, paper)
+        syncUndo()
+    }
+
+    func fitWidth() {
+        if editor.pageFlow == .horizontal {
+            showPage(turnedPage, animated: false)
+        } else {
+            surface.fitWidth()
+        }
+        redrawPages()
+    }
+
     func exportPdf() {}
-    func clearPage(_ index: Int) { session.clearPage(index); syncUndo() }
-    func placeSticker(_ key: String, tint: UInt32) {}
-    func addPicture() {}
-    func addWeb(_ url: String, preview: Bool) {}
-    func addTable(rows: Int, columns: Int) {}
-    func deleteSelection() {}
-    func duplicateSelection() {}
-    func recolorSelection(_ argb: UInt32) {}
-    func restyleWords(_ edit: WordsEdit) {}
-    func restyleSelection(_ edit: StyleEdit) {}
-    func arrangeSelection(_ move: Arrange) {}
-    func linkSelection(_ link: String?) {}
-    func editTable(_ change: (TableElement) -> TableElement) {}
-    func clearSelection() { editor.selection = nil }
-    func openLink(_ link: String) {}
-    func lockChanged() { toolsChanged() }
-    func pageFlowChanged() {
-        surface.layout = NotebookLayout(sizes: session.pages.map(\.size), horizontal: editor.pageFlow == .horizontal)
-        setNeedsLayout()
+
+    func clearPage(_ index: Int) {
+        session.clearPage(index)
+        syncUndo()
     }
 
-    func syncUndo() {
-        editor.canUndo = session.canUndo
-        editor.canRedo = session.canRedo
+    func placeSticker(_ key: String, tint: UInt32) { placeStickerNow(key, tint: tint) }
+    func addPicture() { pickPicture() }
+    func addWeb(_ url: String, preview: Bool) { addWebNow(url, preview: preview) }
+    func addTable(rows: Int, columns: Int) { placeTable(rows: rows, columns: columns) }
+    func deleteSelection() { deleteSelected() }
+    func duplicateSelection() { duplicateSelected() }
+    func recolorSelection(_ argb: UInt32) { recolourSelected(argb) }
+    func restyleWords(_ edit: WordsEdit) { restyleSelectedWords(edit) }
+    func restyleSelection(_ edit: StyleEdit) { restyleSelectedShapes(edit) }
+    func arrangeSelection(_ move: Arrange) { arrangeSelected(move) }
+    func linkSelection(_ link: String?) { linkSelected(link) }
+    func editTable(_ change: (TableElement) -> TableElement) { editSelectedTable(change) }
+    func openLink(_ link: String) { followLink(link) }
+
+    func lockChanged() {
+        if editor.locked {
+            abortGesture()
+            commitText()
+            clearSelection()
+        }
+        toolsChanged()
+    }
+
+    func pageFlowChanged() {
+        let page = editor.currentPage
+        abortGesture()
+        commitText()
+        clearSelection()
+        turnedPage = page
+        surface.layout = NotebookLayout(sizes: session.pages.map(\.size), horizontal: editor.pageFlow == .horizontal)
+        surface.layoutIfNeeded()
+        rebuildInk()
+        layoutPages()
+        redrawPages()
+        showPage(page, animated: false)
+    }
+
+    /// The page alone: the controls went away or came back. Fingers only move the page while they are away.
+    func focusChanged() {
+        if editor.focused {
+            commitText()
+            clearSelection()
+        }
+        toolsChanged()
     }
 
     /// Android's `LibraryRepository.cleanTitle`: no control characters, trimmed, at most 120 long.
@@ -69,29 +130,4 @@ extension EditorCanvasView: EditorCanvasActions {
         let short = String(cleaned.prefix(120)).trimmingCharacters(in: .whitespacesAndNewlines)
         return short.isEmpty ? fallback : short
     }
-}
-
-/// A notebook kept in memory, for snapshots and before the library store is in.
-@MainActor
-final class MemoryNotebook: NotebookStorage {
-    var title: String
-    var pages: [SessionPage]
-    var ink: [String: [StrokeElement]] = [:]
-
-    init(title: String, pages: [SessionPage]) {
-        self.title = title
-        self.pages = pages
-    }
-
-    func open() -> (title: String, paper: Paper, size: PageSize, pages: [SessionPage])? {
-        (title, .default, .a4, pages)
-    }
-
-    func strokes(_ pageId: String) -> [StrokeElement] { ink[pageId] ?? [] }
-    func savePage(_ page: SessionPage) {
-        if let index = pages.firstIndex(where: { $0.id == page.id }) { pages[index] = page } else { pages.append(page) }
-    }
-    func deletePage(_ pageId: String) { pages.removeAll { $0.id == pageId } }
-    func saveStrokes(_ strokes: [StrokeElement], on pageId: String) { ink[pageId] = strokes }
-    func rename(_ title: String) { self.title = title }
 }
