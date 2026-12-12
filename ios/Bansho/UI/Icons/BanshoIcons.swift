@@ -117,12 +117,27 @@ struct IconView: View {
             let art = icon.art
             let scale = canvasSize.width / 24
             context.scaleBy(x: scale, y: scale)
-            context.stroke(
-                art.lines,
-                with: .color(color),
-                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
-            )
-            context.fill(art.solids, with: .color(color))
+            // Android draws an icon's paths into one image and tints that, so a
+            // see-through colour is as deep where a line crosses a solid part as
+            // anywhere else. The same here: the parts go down opaque in one layer,
+            // and the layer takes the colour's opacity.
+            var ink = color.resolve(in: context.environment)
+            let opacity = Double(ink.opacity)
+            ink.opacity = 1
+            let draw = { (layer: inout GraphicsContext) in
+                layer.stroke(
+                    art.lines,
+                    with: .color(Color(ink)),
+                    style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+                )
+                layer.fill(art.solids, with: .color(Color(ink)))
+            }
+            if opacity < 1 {
+                context.opacity = opacity
+                context.drawLayer { layer in draw(&layer) }
+            } else {
+                draw(&context)
+            }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
