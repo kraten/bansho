@@ -9,6 +9,9 @@ final class FolderNotebookStorage: NotebookStorage {
     private let library: DeviceLibrary
     /// Each page's PDF background, which the editor does not change but must keep when it saves the page.
     private var pdfs: [String: PdfRef] = [:]
+    /// What the editor holds of each page: the ids it read or last saved there. Saving a page
+    /// removes only what the editor took away, so what another device added since stays.
+    private var known: [String: Set<String>] = [:]
 
     init(notebookId: String, library: DeviceLibrary) {
         self.notebookId = notebookId
@@ -29,7 +32,9 @@ final class FolderNotebookStorage: NotebookStorage {
     }
 
     func elements(_ pageId: String) -> [PageElement] {
-        library.elements(pageId, in: notebookId)
+        let elements = library.elements(pageId, in: notebookId)
+        known[pageId] = Set(elements.map(\.id))
+        return elements
     }
 
     func savePage(_ page: SessionPage) {
@@ -41,7 +46,11 @@ final class FolderNotebookStorage: NotebookStorage {
     }
 
     func saveElements(_ elements: [PageElement], on pageId: String) {
-        library.saveElements(elements, on: pageId, in: notebookId)
+        let now = Set(elements.map(\.id))
+        let removed = (known[pageId] ?? []).subtracting(now)
+        // An element saved exactly as it is held keeps its stamp; only what changed is sent.
+        library.applyEdit(removed: removed.sorted(), saved: elements, on: pageId, in: notebookId)
+        known[pageId] = now
     }
 
     func rename(_ title: String) {

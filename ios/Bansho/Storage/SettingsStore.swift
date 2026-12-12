@@ -3,8 +3,9 @@ import Foundation
 
 /// The app's settings on this device, under Android's names and in its
 /// encodings (`android/app/src/main/kotlin/app/bansho/settings/SettingsStore.kt`),
-/// so they read the same once settings sync: the tools, how pages follow
-/// each other, which notebooks are locked, and the appearance.
+/// so they read the same when settings sync (see `SyncedSettings`): the
+/// tools, how pages follow each other, which notebooks are locked, and the
+/// appearance.
 @MainActor
 enum SettingsStore {
     private static var defaults: UserDefaults {
@@ -65,34 +66,55 @@ enum SettingsStore {
         }
         state.fingerMode = FingerMode.from(id: d.string(forKey: Key.fingerMode))
         state.stylusSeen = d.bool(forKey: Key.stylusSeen)
+        lastTools = state
         return state
     }
 
+    /// The tools as last read or written by this run of the app: saving writes
+    /// only what differs from them, so a setting that arrived from another
+    /// device in the meantime is never written over with an old value.
+    private static var lastTools: ToolState?
+
     static func saveTools(_ state: ToolState) {
-        let d = defaults
-        d.set(state.tool.id, forKey: Key.tool)
-        d.set(encode(state.pen), forKey: Key.pen)
-        d.set(encode(state.ballpoint), forKey: Key.ballpoint)
-        d.set(encode(state.highlighter), forKey: Key.highlighter)
-        d.set(encode(state.shape), forKey: Key.shape)
-        d.set(encode(state.text), forKey: Key.text)
-        d.set(state.textFont, forKey: Key.textFont)
-        d.set(state.shapeKind.id, forKey: Key.shapeKind)
-        d.set(encode(state.arrow), forKey: Key.arrow)
-        d.set(encodeLook(state.shapeLook), forKey: Key.shapeLook)
-        d.set(encodeLook(state.arrowLook), forKey: Key.arrowLook)
-        d.set("\(state.arrowType.id),\(state.arrowStart.id),\(state.arrowEnd.id)", forKey: Key.arrowKind)
-        d.set(state.eraserMode.rawValue, forKey: Key.eraserMode)
-        d.set(state.eraserSizeIndex, forKey: Key.eraserSize)
-        d.set(state.fingerMode.rawValue, forKey: Key.fingerMode)
-        d.set(state.stylusSeen, forKey: Key.stylusSeen)
+        let previous = lastTools
+        SyncedSettings.recording { writeTools(state, previous: previous, to: defaults) }
+        lastTools = state
+    }
+
+    /// Writes the tools under Android's names and in its encodings; with
+    /// `previous`, only what differs from it.
+    static func writeTools(_ state: ToolState, previous: ToolState? = nil, to d: UserDefaults) {
+        func put<T: Equatable>(_ key: String, _ now: T, _ before: (ToolState) -> T) {
+            if let previous, before(previous) == now { return }
+            d.set(now, forKey: key)
+        }
+        put(Key.tool, state.tool.id) { $0.tool.id }
+        put(Key.pen, encode(state.pen)) { encode($0.pen) }
+        put(Key.ballpoint, encode(state.ballpoint)) { encode($0.ballpoint) }
+        put(Key.highlighter, encode(state.highlighter)) { encode($0.highlighter) }
+        put(Key.shape, encode(state.shape)) { encode($0.shape) }
+        put(Key.text, encode(state.text)) { encode($0.text) }
+        put(Key.textFont, state.textFont) { $0.textFont }
+        put(Key.shapeKind, state.shapeKind.id) { $0.shapeKind.id }
+        put(Key.arrow, encode(state.arrow)) { encode($0.arrow) }
+        put(Key.shapeLook, encodeLook(state.shapeLook)) { encodeLook($0.shapeLook) }
+        put(Key.arrowLook, encodeLook(state.arrowLook)) { encodeLook($0.arrowLook) }
+        put(Key.arrowKind, arrowKind(state)) { arrowKind($0) }
+        put(Key.eraserMode, state.eraserMode.rawValue) { $0.eraserMode.rawValue }
+        put(Key.eraserSize, state.eraserSizeIndex) { $0.eraserSizeIndex }
+        put(Key.fingerMode, state.fingerMode.rawValue) { $0.fingerMode.rawValue }
+        put(Key.stylusSeen, state.stylusSeen) { $0.stylusSeen }
+    }
+
+    private static func arrowKind(_ state: ToolState) -> String {
+        "\(state.arrowType.id),\(state.arrowStart.id),\(state.arrowEnd.id)"
     }
 
     // MARK: Notebooks
 
     static var pageFlow: PageFlow {
         get { PageFlow.from(id: defaults.string(forKey: Key.pageFlow)) }
-        set { defaults.set(newValue.rawValue, forKey: Key.pageFlow) }
+        set { SyncedSettings.recording { defaults.set(newValue.rawValue, forKey: Key.pageFlow) } }
     }
 
     /// A notebook stays locked until it is unlocked, on this device.
@@ -101,9 +123,11 @@ enum SettingsStore {
     }
 
     static func setLocked(_ notebookId: String, _ locked: Bool) {
-        var ids = Set(defaults.stringArray(forKey: Key.locked) ?? [])
-        if locked { ids.insert(notebookId) } else { ids.remove(notebookId) }
-        defaults.set(ids.sorted(), forKey: Key.locked)
+        SyncedSettings.recording {
+            var ids = Set(defaults.stringArray(forKey: Key.locked) ?? [])
+            if locked { ids.insert(notebookId) } else { ids.remove(notebookId) }
+            defaults.set(ids.sorted(), forKey: Key.locked)
+        }
     }
 
     // MARK: Encodings, Android's own

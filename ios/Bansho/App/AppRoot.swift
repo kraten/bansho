@@ -10,17 +10,20 @@ struct AppRoot: View {
     @State private var library = LibraryStore.forApp()
     /// The notebook open in the editor, or nil for the library.
     @State private var opened: String? = Snapshot.scene("notebook") ? DemoEditor.seededNotebook() : nil
+    /// How many times the open notebook was opened afresh after another device changed it.
+    @State private var reopened = 0
+    @State private var listening: UUID?
 
     var body: some View {
         Group {
             if let opened {
-                EditorHost(notebookId: opened, library: DeviceLibrary.shared) {
+                EditorHost(notebookId: opened, library: DeviceLibrary.shared, onBack: {
                     self.opened = nil
                     // What was written, and any new name, show on the shelf.
                     FirstPageInk.forget()
                     library.load()
-                }
-                .id(opened)
+                }, onRemoteChange: { reopened += 1 })
+                .id("\(opened)#\(reopened)")
             } else if let editor, let session {
                 EditorScreen(editor: editor) {
                     GeometryReader { box in
@@ -45,6 +48,15 @@ struct AppRoot: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            // What another device sent shows on the shelf: new notebooks, names, first pages and choices.
+            guard listening == nil else { return }
+            listening = CloudSync.shared.listen { _ in
+                FirstPageInk.forget()
+                library.load()
+                library.reloadPrefs()
+            }
+        }
         .overlay { OverlayHost() }
         .coordinateSpace(.named(rootSpace))
         .environment(overlays)

@@ -665,11 +665,22 @@ final class LibraryStore {
 
     private func writePrefs() {
         guard let defaults else { return }
+        let prefs = prefs
+        SyncedSettings.recording(defaults) { Self.writePrefs(prefs, to: defaults) }
+    }
+
+    /// Writes the library's choices under the names the settings that sync read them by.
+    static func writePrefs(_ prefs: LibraryPrefs, to defaults: UserDefaults) {
         defaults.set(prefs.sort.rawValue, forKey: Keys.sort)
         defaults.set(prefs.paper.template.id, forKey: Keys.template)
         defaults.set(prefs.paper.tone.id, forKey: Keys.tone)
         defaults.set(prefs.landscape, forKey: Keys.landscape)
         defaults.set(prefs.letterSize, forKey: Keys.letterSize)
         defaults.set(prefs.cover, forKey: Keys.cover)
+    }
+
+    /// Reads the library's choices again, after another device changed them.
+    func reloadPrefs() {
+        prefs = Self.readPrefs(defaults)
     }
 }
