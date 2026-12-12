@@ -1,0 +1,14 @@
+{
+    "format": "bansho",
+    "kind": "device",
+    "version": 1,
+    "id": "01890000-0000-7000-8000-0000000000b2",
+    "name": "Firefox on Linux",
+    "platform": "web",
+    "app": "0.1.0",
+    "seen": 1765000101000,
+    "wrote": 1,
+    "read": {
+        "01890000-0000-7000-8000-0000000000a1": 2
+    }
+}
