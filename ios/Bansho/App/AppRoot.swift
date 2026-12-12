@@ -33,6 +33,10 @@ struct AppRoot: View {
                         .ignoresSafeArea()
                     }
                 }
+            } else if Snapshot.scene("canvas-") {
+                #if DEBUG
+                CanvasGallery(name: String((Snapshot.scene ?? "").dropFirst("canvas-".count)))
+                #endif
             } else {
                 ArtGalleryGate {
                     LibraryScreen(store: library, onOpen: { opened = $0 }, firstPage: LibraryScenes.firstPage(library) ?? FirstPageInk.view(DeviceLibrary.shared))
@@ -100,7 +104,11 @@ enum DemoEditor {
 
     static func session() -> EditorSession {
         let pages = (1...5).map { SessionPage(id: "p\($0)", orderKey: "m\($0)", size: .a4, paper: .default) }
-        let session = EditorSession(storage: MemoryNotebook(title: "Organic Chemistry", pages: pages))
+        let notebook = MemoryNotebook(title: "Organic Chemistry", pages: pages)
+        #if DEBUG
+        CanvasScenes.seed(notebook, scene: Snapshot.scene ?? "")
+        #endif
+        let session = EditorSession(storage: notebook)
         session.open()
         return session
     }

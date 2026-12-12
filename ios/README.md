@@ -32,6 +32,18 @@ cd ios/BanshoModel
 swift test
 ```
 
+Run the tests of the editor's logic (the session's undo and live edits,
+the selection's frame, the shape tools, restyling, what lies over the ink),
+whose sources are linked in from `Bansho`:
+
+```bash
+cd ios/EditorTests
+```
+
+```bash
+swift test
+```
+
 Build the app without signing, to check it compiles:
 
 ```bash
@@ -58,6 +70,10 @@ xcodebuild -project ios/Bansho.xcodeproj -scheme Bansho -configuration Debug -de
 BANSHO_SCENE=editor-tool BANSHO_SNAPSHOT=/tmp/editor.png BANSHO_WINDOW=1280x800 /tmp/bansho-dd/Build/Products/Debug-maccatalyst/Bansho.app/Contents/MacOS/Bansho
 ```
 
+The canvas's scenes are listed in `Bansho/Editor/Canvas/CanvasScenes.swift`;
+`BANSHO_SCENE=canvas-web-cards` (or `canvas-vector-items`, `canvas-selection-upright`
+and the like) draws one of the canvas's pieces alone, at the size of Android's
+render of it, and `BANSHO_GALLERY=<png>` writes it at Android's pixel size.
 `BANSHO_DARK=1` puts the dark palette in force. Android's renders are 1280 by
 800 dp at twice the scale, the same as this window. See `Bansho/App/Snapshot.swift`
 for the rest. The Mac window keeps a strip at its top for the title bar,
@@ -71,8 +87,12 @@ zoomed as Android lays out and zooms its pages. Bansho still saves its own
 samples, not PencilKit's drawing: they are turned into PencilKit strokes to be
 drawn and back to be saved, so notes open on Android too. A line may look a
 little different there, since each platform's engine shapes it its own way.
-PencilKit draws only ink; shapes, text, pictures, stickers, web cards and
-tables are the app's own drawing, beneath the ink.
+PencilKit draws only ink, all of it on one layer; shapes, words, pictures,
+stickers, web cards and tables are the app's own drawing (`Bansho/Editor/Canvas`),
+in their order on the page among themselves. Android stacks ink among them
+too; here a thing lies beneath the ink unless it was put over ink already
+written, with none written over it since, and goes beneath the ink as soon as
+the pen writes on it.
 
 ## Matching Android
 
