@@ -14,7 +14,6 @@ extension View {
 struct FontButton: View { let font: String; var quiet: Bool = false; var width: CGFloat = 150; let onFont: (String) -> Void; var body: some View { Text("Font").frame(width: width) } }
 struct AnyColour: View { let current: UInt32; let offered: Bool; var dot: CGFloat = 22; let onPick: (UInt32) -> Void; var body: some View { Text("Any colour") } }
 
-enum Arrange: CaseIterable, Sendable { case toFront, forward, backward, toBack }
 
 extension View {
     func pagesOverview(isPresented: Binding<Bool>, editor: EditorModel) -> some View { self }
