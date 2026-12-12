@@ -101,6 +101,7 @@ final class CloudSync {
     @ObservationIgnored private var listeners: [UUID: (Incoming) -> Void] = [:]
     @ObservationIgnored private let network = NetworkWatch()
     @ObservationIgnored private let preview: Bool
+    @ObservationIgnored private var previewSetUp = false
     /// When something last changed on this device, so an open notebook is not reloaded under the pen.
     @ObservationIgnored private(set) var lastLocalChange = Date.distantPast
 
@@ -109,15 +110,16 @@ final class CloudSync {
     }
 
     /// A stand-in that only shows a status, for snapshot scenes and previews.
-    init(preview status: Status, connecting: Bool = false, failure: ConnectFailure? = nil) {
+    init(preview status: Status, connecting: Bool = false, failure: ConnectFailure? = nil, setUp: Bool = true) {
         self.status = status
         self.connecting = connecting
         self.connectFailure = failure
         preview = true
+        previewSetUp = setUp
     }
 
     /// Whether this copy of Bansho has a Google client id to sign in with.
-    var isSetUp: Bool { connector?.isSetUp ?? false }
+    var isSetUp: Bool { preview ? previewSetUp : connector?.isSetUp ?? false }
 
     // MARK: - Starting
 
