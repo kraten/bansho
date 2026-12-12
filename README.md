@@ -10,7 +10,9 @@ The app they study in should not cost them again every month.
 
 Early. Android comes first, built natively for Samsung tablets and the S Pen.
 iPhone and iPad follow as one native app on the same document format; it has
-just started, in [`ios`](ios/README.md). The web comes after.
+just started, in [`ios`](ios/README.md). The web has just started too, in
+[`web`](web/README.md): one page to write on in the browser, kept in the
+browser and nowhere else.
 
 The Android app builds, and its document logic, storage and every screen are
 covered by automated tests. The writing surface itself still needs its pass on
@@ -40,7 +42,7 @@ What is built on Android:
   [docs/spec/sync-format.md](docs/spec/sync-format.md)
 - Palm rejection, S Pen button as eraser, pen hover preview, two-finger tap to undo
 
-What does not exist yet: a usable iPhone and iPad app, the web app, audio.
+What does not exist yet: a usable iPhone and iPad app, a usable web app, audio.
 See the [roadmap](docs/roadmap.md).
 
 ## Privacy
@@ -87,6 +89,11 @@ Nothing else goes online: not storage, not the camera, not the microphone
 are asked for, and Bansho has no analytics of its own (the diagnostics above
 are ML Kit's, and only while writing to type is on or a background is being
 removed).
+
+The web client is local only for now. It keeps its page in your browser's own
+storage, needs no account and goes online for nothing: its content security
+policy lets the page reach no server at all. A page leaves the browser only
+when you save a copy yourself.
 
 The other way out is one you open yourself: a linked folder. Bansho then
 keeps a copy of your notebooks in a folder you picked, which Android lets it
@@ -139,8 +146,9 @@ when you add `-Proborazzi.test.record=true`.
 | `android/mcp` | The connector for Claude: reads and adds to the notebooks in a linked folder. Runs on a computer. |
 | `ios/Bansho` | The iPhone and iPad app, one universal build. Just started: see [ios/README.md](ios/README.md). |
 | `ios/BanshoModel` | The document model as a Swift package, matched to `android/core/model`. |
+| `web` | The web client, a static site in TypeScript: the stroke format, the page file and a first page to write on. Just started: see [web/README.md](web/README.md). |
 | `docs/spec` | The formats every platform must read and write identically: strokes, stickers, text, pictures, the linked folder. |
-| `docs/spec/fixtures` | Shared vectors that the Android and the iPhone and iPad apps both check themselves against. |
+| `docs/spec/fixtures` | Shared vectors that the Android, the iPhone and iPad, and the web apps all check themselves against. |
 
 More in [docs/architecture.md](docs/architecture.md).
 

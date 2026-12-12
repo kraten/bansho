@@ -10,10 +10,11 @@ changing it. Those are specified in `docs/spec` and implemented first in
 are plain to read and port.
 
 The iPhone and iPad app is one universal build in `ios`, with its document
-model ported to a Swift package, `ios/BanshoModel`. The two ports are held
-together by shared vectors in `docs/spec/fixtures`: both test suites read the
-same files and must agree with them byte for byte, so a format cannot drift on
-one platform without a test failing.
+model ported to a Swift package, `ios/BanshoModel`. The web client is a static
+site in `web`, with its document model ported to TypeScript in `web/src/model`.
+The ports are held together by shared vectors in `docs/spec/fixtures`: every
+test suite reads the same files and must agree with them byte for byte, so a
+format cannot drift on one platform without a test failing.
 
 ## A stroke is its samples
 
@@ -38,8 +39,15 @@ samples to be saved, so a note moves freely between the apps. What can differ
 is the drawn line itself: its taper, smoothing and how pressure sets its width
 are each engine's own, so the same stroke looks a little different on Android
 and on an iPad. PencilKit draws only ink; shapes, text, pictures, stickers and
-tables are drawn by the app in its own layer. The web is still open; Jetpack
-Ink's open source C++ core is one route there.
+tables are drawn by the app in its own layer.
+
+On the web the line is drawn on a canvas by the app itself, from the same
+samples and brush: the pen narrows with lighter pressure as on an iPad, the
+ballpoint keeps one width, and the highlighter is multiplied into the page.
+Jetpack Ink's open source C++ core stays a route to the same line as Android,
+should that be wanted later. The web port of the stroke format does its
+arithmetic in 32-bit floats (`Math.fround`) and keeps samples in typed arrays,
+so it writes the same bytes as Android.
 
 ## Local first, then synced
 
@@ -68,6 +76,17 @@ work without conflicts:
 Ink is append-mostly. Erasing part of a stroke removes that stroke and adds
 the pieces left over, in one transaction. Moving a selection changes six
 numbers per stroke, not its samples.
+
+## The web client
+
+`web` is plain TypeScript, built by Vite into static files for any static host
+(Cloudflare Pages is the plan; see `web/README.md`). It starts local only: one
+scratch page, the same page file as the iPhone and iPad app's, kept in the
+browser's own storage, with no account, no analytics and no network calls. The
+deployed site's content security policy lets the page reach no server at all.
+Pages move in and out as files the person opens or saves. Reading the same
+Google Drive folder as the other apps comes once sync has been tried on
+Android.
 
 ## The Android app
 
@@ -170,6 +189,9 @@ random order, and checks they end up with the same library.
 - `ios/BanshoModel`: `swift test` checks the Swift port against the same shared
   vectors. The iOS workflow runs it, and builds the app for the simulators and
   for devices, whenever `ios` or `docs/spec` changes.
+- `web`: `npm test` checks the TypeScript port against the same shared vectors,
+  with the page file, the editor's history and the eraser. The web workflow
+  runs it, and builds the site, whenever `web` or `docs/spec` changes.
 - `core/data`: the database, the file store, the linked folder, sync between
   simulated devices and the Drive transport against a stand-in for Drive,
   run under Robolectric.

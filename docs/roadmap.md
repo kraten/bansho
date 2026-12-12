@@ -40,7 +40,12 @@ Realtime collaboration comes after plain sync is solid.
   with PencilKit, by the owner's choice: notes are shared with Android through
   the same saved samples, and a line may look a little different from how
   Android draws it.
-- **Web**, reading the same Google Drive folder, once sync is tried on Android.
+- **Web**, started in `web` as a static site: strokes read and write exactly
+  as on Android, checked against the shared vectors in `docs/spec/fixtures`,
+  and a scratch page takes a pen, a mouse or a finger and keeps Bansho strokes
+  in the browser, with no account and no network. Next are the other formats
+  and a library, then reading the same Google Drive folder as the other apps,
+  once sync is tried on Android, and deploying to Cloudflare Pages.
 
 ## Later
 
