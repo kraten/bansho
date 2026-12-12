@@ -2,8 +2,8 @@ import BanshoModel
 import SwiftUI
 
 // The library's dialogs, as Android's ui/library/LibraryDialogs.kt lays them
-// out: a new notebook, names, moving into a folder, and the questions asked
-// before something cannot be undone.
+// out: a new notebook, names, moving into a folder, the questions asked
+// before something cannot be undone, and sync (SyncDialogs.swift).
 
 /// Which dialog the library has open.
 enum LibraryDialog: Equatable {
@@ -17,6 +17,10 @@ enum LibraryDialog: Equatable {
     case emptyTrash
     case deleteFolder(Folder)
     case licences
+    /// Sync with Google Drive: what it does, or how it stands.
+    case sync
+    /// The question asked before disconnecting; its Cancel goes back to `sync`.
+    case stopSync
 
     /// How wide the dialog may grow.
     var maxWidth: CGFloat { self == .newNotebook ? 520 : 440 }
@@ -98,6 +102,10 @@ struct LibraryDialogHost: View {
             )
         case .licences:
             LicencesDialog(onDismiss: close)
+        case .sync:
+            SyncDialogs(stopping: false, close: close)
+        case .stopSync:
+            SyncDialogs(stopping: true, close: close)
         }
     }
 }

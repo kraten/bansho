@@ -48,6 +48,7 @@ struct AppRoot: View {
         .overlay { OverlayHost() }
         .coordinateSpace(.named(rootSpace))
         .environment(overlays)
+        .environment(LibraryScenes.cloud ?? CloudSync.shared)
         .preferredColorScheme(Snapshot.forcedScheme ?? library.appearance.scheme)
     }
 }

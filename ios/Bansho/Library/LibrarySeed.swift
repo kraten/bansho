@@ -1,4 +1,5 @@
 import BanshoModel
+import BanshoSync
 import SwiftUI
 
 // The library the app starts with, and the libraries the snapshot scenes show:
@@ -110,7 +111,7 @@ enum LibrarySeed {
     static func contents(for scene: String, now: Int64) -> LibraryContents {
         let topFolders = folders(now).filter { $0.id == "f1" || $0.id == "f2" }
         switch scene {
-        case "library-first-run":
+        case "library-first-run", "library-sync-suggestion", "library-phone-sync-suggestion":
             return .empty
         case "library-folder":
             // Semester 2 holds the first three notebooks, as Android's picture of a folder has it.
@@ -231,6 +232,61 @@ enum LibraryScenes {
         return 0
     }
 
+    // MARK: Sync
+
+    /// Motion held still, as Android's renders catch it: the orbit's arc and the offer's light where they start.
+    static var motionHeld: Bool { scene != nil }
+
+    /// The hour the greeting is for: Android's pictures of sync were taken in the morning, the rest in the evening.
+    nonisolated static var greetingHour: Int { Snapshot.scene?.contains("sync") == true ? 9 : 20 }
+
+    /// Whether sync counts as set up in a scene, or nil to ask CloudSync. Android's renders show it
+    /// set up; the iOS-only `library-sync-not-set-up` and `library-sync-offer-not-set-up` show it not.
+    static var syncSetUp: Bool? {
+        guard scene != nil else { return nil }
+        return !among("library-sync-not-set-up", "library-sync-offer-not-set-up")
+    }
+
+    /// The offers to sync a scene leaves out: in Android's renders the offer shows only where it is
+    /// the subject (and on the empty library, which always offers it); everywhere else it is put away.
+    static var offerChoices: SyncOfferChoices? {
+        guard scene != nil else { return nil }
+        #if DEBUG
+        if among("library-sync-offer-clicks") { return SyncOfferChoices(defaults: SyncClicks.offerDefaults) }
+        #endif
+        let offered = among(
+            "library-first-run", "library-sync-offer", "library-sync-offer-failed-dark", "library-sync-offer-not-set-up",
+            "library-phone-sync-offer", "library-sync-suggestion", "library-phone-sync-suggestion"
+        )
+        return SyncOfferChoices(driveOfferDismissed: !offered, syncSuggestionDismissed: !offered)
+    }
+
+    /// The sync a library scene shows, as Android's LibraryScreenTest stages it, or nil outside the library's scenes.
+    static let cloud: CloudSync? = {
+        guard let scene else { return nil }
+        let now = nowMillis()
+        let minute: Int64 = 60_000
+        let account = "student@gmail.com"
+        switch scene {
+        case "library-sync-mark", "library-sync", "library-sync-stop", "library-sync-clicks":
+            return CloudSync(preview: .init(account: account, lastSync: now - 5 * minute, space: DriveSpace(used: 3_400_000_000, limit: 16_106_127_360)))
+        case "library-sync-mark-offline":
+            return CloudSync(preview: .init(account: account, lastSync: now - 60 * minute, problem: .offline))
+        case "library-phone-sync":
+            return CloudSync(preview: .init(account: account, problem: .offline))
+        case "library-sync-mark-sign-in-dark", "library-sync-sign-in-dark":
+            return CloudSync(preview: .init(account: account, problem: .signIn))
+        case "library-sync-mark-syncing-dark", "library-sync-sending-dark":
+            return CloudSync(preview: .init(account: account, syncing: true, progress: SyncProgress(.sending, done: 120, total: 840)))
+        case "library-sync-refused":
+            return CloudSync(preview: .init(), failure: .notRegistered)
+        case "library-sync-offer-failed-dark":
+            return CloudSync(preview: .init(), failure: .offline)
+        default:
+            return CloudSync(preview: .init())
+        }
+    }()
+
     /// The ink a scene's cards show, or nil to leave the first pages for the app to fill.
     static func firstPage(_ store: LibraryStore) -> ((String) -> AnyView?)? {
         #if DEBUG
@@ -258,6 +314,12 @@ enum LibraryScenes {
             show(.emptyTrash)
         case "library-licences":
             show(.licences)
+        case "library-sync", "library-sync-new", "library-sync-refused", "library-sync-sending-dark", "library-sync-sign-in-dark", "library-sync-not-set-up":
+            show(.sync)
+        case "library-sync-stop":
+            show(.stopSync)
+        case "library-sync-clicks", "library-sync-offer-clicks":
+            await SyncClicks.run(scene)
         case "library-moved-notice":
             if let item = notebook("Lab journal") { drop(.notebook(item), "f2") }
         case "library-carrying":

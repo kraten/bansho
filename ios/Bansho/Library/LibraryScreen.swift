@@ -4,10 +4,12 @@ import UniformTypeIdentifiers
 
 // The library, as Android's ui/library/LibraryScreen.kt lays it out: a page
 // of cards under a wash of their own colours. A greeting in the display face
-// heads it, level with the round search button floating at its upper end;
+// heads it, level with the round search button floating at its upper end
+// (and, once an account is connected, the mark that says how sync stands);
 // under the greeting a line about what is on show, then the views (or the way
 // back out of a folder) and the library's menu. The cards stand in a grid,
-// and one round blue button at the foot starts something new.
+// and one round blue button at the foot starts something new. Above it, at
+// two moments, a card offers to sync.
 
 /// The gap above the search pill, and the pill's own height: the greeting sits level with it.
 private let headTop: CGFloat = 8
@@ -36,7 +38,9 @@ struct LibraryScreen: View {
     @State private var buttonsWidth: CGFloat = pillHeight
     @State private var importing = false
     @State private var greeting = Greeting.now()
+    @State private var offerChoices = SyncOfferChoices.forApp()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(CloudSync.self) private var cloud
 
     var body: some View {
         let shelf = store.shelf
@@ -46,16 +50,22 @@ struct LibraryScreen: View {
             ZStack(alignment: .topLeading) {
                 shelfView(shelf, gutter: gutter, width: window.size.width)
                 // The buttons floating at the upper end. The greeting shares their line and stays clear of them.
-                SearchPill(
-                    query: $query,
-                    open: searchOpen,
-                    openWidth: min(window.size.width - gutter * 2, 380),
-                    onOpen: { searchOpen = true },
-                    onClose: {
-                        query = ""
-                        searchOpen = false
+                HStack(spacing: 10) {
+                    // How sync stands, always in view once an account is connected; it steps aside while searching.
+                    if cloud.status.connected && !searchOpen {
+                        SyncPill(status: cloud.status) { dialog = .sync }
                     }
-                )
+                    SearchPill(
+                        query: $query,
+                        open: searchOpen,
+                        openWidth: min(window.size.width - gutter * 2, 380),
+                        onOpen: { searchOpen = true },
+                        onClose: {
+                            query = ""
+                            searchOpen = false
+                        }
+                    )
+                }
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
                     if !searchOpen { buttonsWidth = width }
                 }
@@ -71,6 +81,22 @@ struct LibraryScreen: View {
                     )
                     .padding(.trailing, gutter)
                     .padding(.bottom, 20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                }
+                // The offer to sync rises at the foot, standing clear above the create button. On a
+                // phone it spans the width between the margins; on a tablet it keeps to its corner.
+                if let offer = shelf.syncOffer(connected: cloud.status.connected, choices: offerChoices) {
+                    SyncOfferCard(
+                        kind: offer,
+                        connecting: cloud.connecting,
+                        failure: cloud.connectFailure,
+                        setUp: LibraryScenes.syncSetUp ?? cloud.isSetUp,
+                        onConnect: { cloud.connect() },
+                        onDismiss: { offerChoices.dismiss(offer) }
+                    )
+                    .frame(width: compact ? window.size.width - gutter * 2 : 360)
+                    .padding(.trailing, gutter)
+                    .padding(.bottom, 20 + 56 + 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
                 if let notice {
@@ -243,8 +269,8 @@ struct Greeting: Equatable {
     static func now() -> Greeting {
         var hour = Calendar.current.component(.hour, from: Date())
         #if DEBUG
-        // Android's pictures were taken in the evening.
-        if Snapshot.scene != nil { hour = 20 }
+        // Android's pictures were taken in the evening, those of sync in the morning.
+        if Snapshot.scene != nil { hour = LibraryScenes.greetingHour }
         #endif
         return switch hour {
         case 5...11: Greeting(text: S.libraryGreetingMorning)
@@ -444,7 +470,7 @@ private struct Crumb<Content: View>: View {
     }
 }
 
-/// The library's menu: a new folder, the order of the shelf, how the app looks, and the licences.
+/// The library's menu: a new folder, the order of the shelf, how the app looks, sync, and the licences.
 private struct OptionsMenu: View {
     let shelf: LibraryShelf
     let store: LibraryStore
@@ -466,6 +492,7 @@ private struct OptionsMenu: View {
                 BanshoMenuItem(S.appearanceLight, icon: .themeLight, checked: store.appearance == .light) { store.setAppearance(.light) }
                 BanshoMenuItem(S.appearanceDark, icon: .themeDark, checked: store.appearance == .dark) { store.setAppearance(.dark) }
                 Tone.line.frame(height: 1).padding(.vertical, 4)
+                BanshoMenuItem(S.syncMenu, icon: .sync) { show(.sync) }
                 BanshoMenuItem(S.libraryLicences, icon: .licence) { show(.licences) }
             }
     }

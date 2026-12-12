@@ -235,3 +235,19 @@ reworked, each under the licence it was given.
 - Imported by `tools/import_affine_stickers.py`, which records what was left
   out (AFFiNE's own logo, one leftover working file) and what was renamed.
   The iPhone and iPad app bundles the same folder, unchanged.
+
+## Trademarks
+
+### Google's G, on the button that signs in with Google
+
+- Files: `ios/Bansho/Library/SyncOffer.swift` (`GoogleG`) draws it; on
+  Android the button shows the copy Google Play services carries
+  (`googleg_standard_color_18`), which is not stored in this repository.
+- What it is: the four-colour "G" mark, drawn from the four paths of the
+  standard 48-unit G in Google's sign-in branding guidelines
+  (https://developers.google.com/identity/branding-guidelines), at the size
+  and in the colours they give, on a button in the shape and colours they
+  give.
+- Google and the Google logo are trademarks of Google LLC. Bansho uses the
+  mark only on that button, as those guidelines allow, and is not endorsed by
+  Google.

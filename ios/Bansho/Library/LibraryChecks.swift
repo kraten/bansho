@@ -4,7 +4,7 @@ import Foundation
 
 /// The library's rules, tried one by one without a screen: run the app with
 /// `BANSHO_SCENE=library-checks` and it prints a line for each, then quits.
-/// The rules are Android's (LibraryRepository, LibraryState and LibraryDrag),
+/// The rules are Android's (LibraryRepository, LibraryState, LibraryDrag and SyncMark),
 /// tried on the store kept in memory and on the store kept in files.
 @MainActor
 enum LibraryChecks {
@@ -19,6 +19,8 @@ enum LibraryChecks {
         memory()
         files()
         carrying()
+        syncOffers()
+        syncWords()
         print(failed == 0 ? "library checks: all passed" : "library checks: \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }
@@ -206,6 +208,65 @@ enum LibraryChecks {
         drag.release(dropped: true, moved: false)
         check("held still, it goes back", drag.phase == .returning && dropped.count == 1)
         drag.finish()
+    }
+
+    /// Android's LibraryStateTest: when the library offers to sync, and which offer.
+    private static func syncOffers() {
+        let semester = Folder(id: "f1", name: "Semester 2", parentId: nil, createdAt: 0, updatedAt: 0)
+        let shelf = LibraryShelf(loading: false, liveNotebooks: 3)
+        check("sync is suggested once there are a few notebooks", shelf.suggestsSync(connected: false, dismissed: false))
+        var fewer = shelf
+        fewer.liveNotebooks = 2
+        check("but not with fewer", !fewer.suggestsSync(connected: false, dismissed: false))
+        check("nor once put away", !shelf.suggestsSync(connected: false, dismissed: true))
+        check("nor once an account is connected", !shelf.suggestsSync(connected: true, dismissed: false))
+        var inside = shelf
+        inside.path = [semester]
+        var searching = shelf
+        searching.query = "alg"
+        var trash = shelf
+        trash.section = .trash
+        check("only at the top of the library", !inside.suggestsSync(connected: false, dismissed: false)
+            && !searching.suggestsSync(connected: false, dismissed: false) && !trash.suggestsSync(connected: false, dismissed: false))
+
+        let empty = LibraryShelf(loading: false, libraryEmpty: true)
+        check("an empty library offers to bring notebooks over", empty.offersDrive(connected: false, dismissed: false))
+        check("until an account is connected", !empty.offersDrive(connected: true, dismissed: false))
+        check("or the offer is put away", !empty.offersDrive(connected: false, dismissed: true))
+        check("a library with notebooks does not", !shelf.offersDrive(connected: false, dismissed: false))
+
+        let choices = SyncOfferChoices(driveOfferDismissed: false, syncSuggestionDismissed: false)
+        check("the empty library's offer is the one to bring notebooks over", empty.syncOffer(connected: false, choices: choices) == .bringOver)
+        check("a few notebooks bring the other", shelf.syncOffer(connected: false, choices: choices) == .keepEverywhere)
+        choices.dismiss(.keepEverywhere)
+        check("each is put away on its own", shelf.syncOffer(connected: false, choices: choices) == nil
+            && empty.syncOffer(connected: false, choices: choices) == .bringOver)
+    }
+
+    /// How sync stands, in Android's words.
+    private static func syncWords() {
+        let now: Int64 = 1_780_000_000_000
+        let minute: Int64 = 60_000
+        var status = CloudSync.Status(account: "student@gmail.com", lastSync: now - 5 * minute)
+        check("synced five minutes ago", syncLook(status) == .synced && syncLine(status, now: now).text == "Synced 5 minutes ago")
+        status.lastSync = now - 20_000
+        check("under a minute is just now", syncLine(status, now: now).text == "Synced just now")
+        status.lastSync = now - 3 * 60 * minute - 10 * minute
+        check("hours are whole hours", syncLine(status, now: now).text == "Synced 3 hours ago")
+        status.lastSync = nil
+        check("nothing synced yet waits", syncLook(status) == .waiting && syncLine(status, now: now).text == S.syncNotYet)
+        status.waitingFiles = 2
+        check("pictures waiting for Wi-Fi say so", syncLine(status, now: now).text == "2 pictures and PDFs wait for Wi-Fi")
+        status.syncing = true
+        check("a sync under way says so before anything else but trouble", syncLook(status) == .syncing && syncLine(status, now: now).text == S.syncWorking)
+        status.problem = .offline
+        check("offline is its own look, said quietly", syncLook(status) == .offline && syncLine(status, now: now).colour == Tone.quiet)
+        status.problem = .signIn
+        check("any other problem is trouble, said in red", syncLook(status) == .trouble && syncLine(status, now: now).colour == Tone.danger)
+        check("a failure to connect has its words", failureText(.notRegistered) == S.syncFailureNotRegistered && failureText(.notSetUp) == S.syncNotSetUp)
+        check("sync not set up says so before any tap", connectNote(setUp: false, failure: nil) == S.syncNotSetUp && connectNote(setUp: true, failure: nil) == nil)
+        let g = svgPath("M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0z").boundingRect
+        check("SVG path data is read as SVG reads it", abs(g.minX - 24) < 0.01 && abs(g.maxX - 40.06) < 0.01 && abs(g.minY) < 0.01 && abs(g.maxY - 13.1) < 0.01)
     }
 }
 #endif
