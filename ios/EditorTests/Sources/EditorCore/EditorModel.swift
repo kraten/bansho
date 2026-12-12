@@ -1,0 +1,1 @@
+../../../Bansho/Editor/EditorModel.swift

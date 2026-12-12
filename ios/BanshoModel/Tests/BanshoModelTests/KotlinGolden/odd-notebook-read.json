@@ -1,0 +1,46 @@
+{
+    "format": "bansho",
+    "kind": "notebook",
+    "version": 1,
+    "notebook": {
+        "id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+        "stamp": "99",
+        "title": "T",
+        "folder": null,
+        "cover": 2,
+        "paper": "blank",
+        "tone": "night",
+        "width": 36.0,
+        "height": 14400.0,
+        "favorite": true,
+        "created": 1000,
+        "changed": 5,
+        "trashed": 7
+    },
+    "pages": [
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000001",
+            "stamp": "1",
+            "notebook": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+            "order": "V000",
+            "width": 595.0,
+            "height": 842.0,
+            "paper": "blank",
+            "tone": "white"
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000002",
+            "stamp": "2",
+            "notebook": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+            "order": "zz-!",
+            "width": 595.0,
+            "height": 842.0,
+            "paper": "blank",
+            "tone": "white",
+            "pdf": {
+                "file": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "page": 3
+            }
+        }
+    ]
+}

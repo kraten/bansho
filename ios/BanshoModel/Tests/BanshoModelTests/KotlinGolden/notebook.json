@@ -1,0 +1,48 @@
+{
+    "format": "bansho",
+    "kind": "notebook",
+    "version": 1,
+    "notebook": {
+        "id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+        "stamp": "42",
+        "title": "Organic Chemistry ✓",
+        "folder": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d",
+        "cover": 3,
+        "paper": "cornell",
+        "tone": "ivory",
+        "width": 595.28,
+        "height": 841.89,
+        "favorite": true,
+        "created": 1700000000000,
+        "changed": 1700000500000,
+        "trashed": null
+    },
+    "pages": [
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "stamp": "11",
+            "notebook": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+            "order": "V000",
+            "width": 595.0,
+            "height": 842.0,
+            "paper": "ruled",
+            "tone": "white"
+        },
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000014",
+            "stamp": "12",
+            "deleted": true,
+            "by": "0190a1b2-c3d4-7e5f-8a9b-000000000061",
+            "notebook": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+            "order": "V000V",
+            "width": 612.0,
+            "height": 792.0,
+            "paper": "dots",
+            "tone": "night",
+            "pdf": {
+                "file": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "page": 2
+            }
+        }
+    ]
+}

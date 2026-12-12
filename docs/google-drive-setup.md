@@ -6,10 +6,12 @@ Bansho needs one Google Cloud project, owned by whoever publishes the app. The
 project costs nothing and holds no one's notes: it only tells Google which
 apps may ask for the app data folder.
 
-No client id, key or secret is built into the app or kept in this
-repository. Google recognises the Android app by its package name and the
-certificate it is signed with. Until the project below exists, tapping
-**Connect Google Drive** says that Google does not know this copy of Bansho.
+No key or secret is built into the apps or kept in this repository. Google
+recognises the Android app by its package name and the certificate it is
+signed with. The web site and the iPhone and iPad app each carry the client
+id of their own OAuth client, given at build time and kept out of the
+repository (sections 4 and 5). Until the project below exists, connecting
+says that Google does not know this copy of Bansho.
 
 ## 1. The project
 
@@ -66,21 +68,35 @@ In **Credentials**, **Create credentials**, **OAuth client ID**, type
 folder:
 
 - **Authorised JavaScript origins**: every address the site is served from
-  (the Cloudflare Pages address and any custom domain), and
-  `http://localhost:5173` for working on it. No redirect address is needed:
-  the site signs in with Google Identity Services' token model.
+  (its Cloudflare Pages address, `https://<project>.pages.dev`, and any custom
+  domain), and `http://localhost:5173` for working on it. No redirect address
+  is needed: the site signs in with Google Identity Services' token model.
 - The scope is the one already on the consent screen,
   `https://www.googleapis.com/auth/drive.appdata`.
 
 Unlike Android, the site needs the client's id, which is not a secret: set it
 as `VITE_GOOGLE_CLIENT_ID` in `web/.env.local` to work on the site, and in the
-Cloudflare Pages project's environment variables for the deployed site (see
-`web/README.md`). A build without it says that sync is not set up on that
-copy, and never reaches Google.
+Cloudflare Pages project's environment variables for the deployed site, then
+deploy again so the build picks it up (see `web/README.md`). A build without
+it says that sync is not set up on that copy, and never reaches Google.
 
-## 5. Later: iPhone and iPad
+## 5. iPhone and iPad
 
-Add an OAuth client of type iOS to the same project, with the app's bundle id.
+In **Credentials**, **Create credentials**, **OAuth client ID**, type
+**iOS**, in this same project, bundle id `app.bansho` (Debug and Release use
+the same one). Put the client id it shows in `ios/Config/Sync.local.xcconfig`,
+which git ignores:
+
+```
+GOOGLE_IOS_CLIENT_ID = 1234567890-abc.apps.googleusercontent.com
+```
+
+It reaches the app as `BanshoGoogleClientID` in its Info.plist. The app signs
+in with the system's sign-in sheet and PKCE; an iOS client has no secret, and
+its redirect, the client id reversed
+(`com.googleusercontent.apps.1234567890-abc:/oauthredirect`), needs no URL
+type in the app. A build without the file says that sync is not set up in
+that copy. See `ios/README.md`.
 
 ## What Google sees
 

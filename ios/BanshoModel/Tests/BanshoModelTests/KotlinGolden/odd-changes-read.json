@@ -1,0 +1,44 @@
+{
+    "format": "bansho",
+    "kind": "changes",
+    "version": 1,
+    "author": "",
+    "folders": [
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000002",
+            "stamp": "2",
+            "name": "M",
+            "parent": null,
+            "colour": 7,
+            "created": -3
+        }
+    ],
+    "notebooks": [],
+    "pages": [],
+    "elements": [
+        {
+            "id": "0190a1b2-c3d4-7e5f-8a9b-000000000004",
+            "stamp": "8",
+            "page": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+            "z": 0,
+            "type": "text",
+            "text": "x",
+            "width": 10.0,
+            "height": 4.0,
+            "fontSize": 12.0,
+            "color": "#FF000000"
+        }
+    ],
+    "settings": [
+        {
+            "key": "a",
+            "stamp": "3",
+            "value": "v"
+        },
+        {
+            "key": "b",
+            "stamp": "4",
+            "deleted": true
+        }
+    ]
+}

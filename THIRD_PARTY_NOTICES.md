@@ -14,6 +14,7 @@ following work by others.
   Reserved Font Name, named in their line below. The files are shipped as
   Google Fonts serves them, not changed here, under their own names. The web
   client serves the same files, unchanged, as `fonts/<id>.ttf` in its build.
+  The iPhone and iPad app bundles the same files from the same folder.
 
 - Open Sans: Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)
 - Lato: Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic (team@latofonts.com) with Reserved Font Name "Lato"
@@ -180,11 +181,12 @@ reworked, each under the licence it was given.
 - Files: `android/app/src/main/kotlin/app/bansho/ui/editor/tray/TrayArt.kt`,
   `android/app/src/main/kotlin/app/bansho/ui/editor/tray/ToolTray.kt`, and on
   the web `web/src/ui/art.ts`, `web/src/ui/tray.ts` and the tray's part of
-  `web/src/styles.css`
+  `web/src/styles.css`, and on iPhone and iPad `ios/Bansho/UI/Tray/TrayArt.swift`
+  and `ios/Bansho/Editor/Tray/ToolTray.swift`
 - What was taken: the layout, measurements, colours and behaviour of the tool
   tray, and the pencil, highlighter, eraser and shape drawings, redrawn from
-  the SVG originals as canvas paths on Android and as SVG on the web. No
-  AFFiNE code is linked or compiled in.
+  the SVG originals as canvas paths on Android, as SVG on the web and as
+  SwiftUI paths on iPhone and iPad. No AFFiNE code is linked or compiled in.
 - Source: https://github.com/toeverything/AFFiNE at commit
   `753aae75b3f9125fe0b36efdae5eea426a551153`, directories
   `blocksuite/affine/widgets/edgeless-toolbar`, `blocksuite/affine/gfx/brush`
@@ -213,7 +215,8 @@ reworked, each under the licence it was given.
 ### How shapes are sketched, from rough.js and Excalidraw
 
 - Files: `android/core/model/src/main/kotlin/app/bansho/model/geometry/Sketcher.kt`,
-  and its port on the web, `web/src/model/sketcher.ts` and `web/src/ink/drawShape.ts`,
+  its port on the web, `web/src/model/sketcher.ts` and `web/src/ink/drawShape.ts`,
+  and its port on iPhone and iPad, the Sketcher of `ios/BanshoModel`,
   follow the way rough.js draws a hand-drawn line, ellipse and curve (its
   constants and random number generator included); the shape options and the
   light background colours follow Excalidraw's.
@@ -236,3 +239,21 @@ reworked, each under the licence it was given.
 - The web client serves the same files, unchanged, as
   `stickers/<pack>/<sticker>.svg` in its build, and reads the same
   `index.json` into its script when it is built.
+- The iPhone and iPad app bundles the same folder, unchanged.
+
+## Trademarks
+
+### Google's G, on the button that signs in with Google
+
+- Files: `ios/Bansho/Library/SyncOffer.swift` (`GoogleG`) and
+  `web/src/library/sync.ts` (`googleMark`) draw it; on
+  Android the button shows the copy Google Play services carries
+  (`googleg_standard_color_18`), which is not stored in this repository.
+- What it is: the four-colour "G" mark, drawn from the four paths of the
+  standard 48-unit G in Google's sign-in branding guidelines
+  (https://developers.google.com/identity/branding-guidelines), at the size
+  and in the colours they give, on a button in the shape and colours they
+  give.
+- Google and the Google logo are trademarks of Google LLC. Bansho uses the
+  mark only on that button, as those guidelines allow, and is not endorsed by
+  Google.

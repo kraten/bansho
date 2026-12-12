@@ -1,0 +1,44 @@
+import app.bansho.model.*
+import app.bansho.model.folder.*
+import java.io.File
+
+const val P = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+const val B = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c"
+const val F = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d"
+fun id(n: Int) = "0190a1b2-c3d4-7e5f-8a9b-%012x".format(n)
+val HASH = "0123456789abcdef".repeat(4)
+
+fun main(args: Array<String>) {
+    val out = File(args[0])
+    val stroke = StrokeElement(id(1), P, 7L, BrushSpec(BrushKind.PEN, 0xFF1B1C20.toInt(), 1.4f),
+        StrokePoints(floatArrayOf(10f, 20.5f, 31f), floatArrayOf(5f, 6f, 7.25f), intArrayOf(0, 8, 16), floatArrayOf(0.2f, 0.5f, 0.9f), tool = InputTool.STYLUS),
+        Affine.rotation(0.3f, 10f, 10f).then(Affine.translation(3f, 4f)), ShapeKind.ARROW, Links.toPage(P))
+    val text = TextElement(id(2), P, 8L, "Mitochondria \"quoted\"\n\ttab\u0001 é 漢字 🙂 \\ /", 200.25f, 40f, 16f, 0xFF2F6FED.toInt(), Affine.scale(1.5f, 1.5f, 3f, 4f), "https://example.com/a?b=c", "lora", TextLook(bold = true, italic = true, underline = true, strike = true, align = TextAlign.CENTER), true)
+    val sticker = StickerElement(id(3), P, 9L, "arrows/curly", 80f, 40.125f, Affine.translation(1e-5f, 1e7f), 0xFFD03A2F.toInt())
+    val image = ImageElement(id(4), P, 10L, HASH, 120f, 90f, Affine.scale(2f, 2f), erased = listOf(Erasure(floatArrayOf(10f, 12f, 40f, 15.5f), 6f), Erasure(floatArrayOf(80f, 70f), 3f)))
+    val web = WebElement(id(5), P, 11L, WebKind.VIDEO, "https://youtu.be/dQw4w9WgXcQ", "A title", "", "youtu.be", HASH, 320f, 180f)
+    val table = TableElement.blank(id(6), P, 12L, 2, 2, 14f, 0xFF1C2120.toInt(), Affine.IDENTITY).withCell(0, 0, "a").withCell(1, 1, "ü").copy(header = false)
+    val box = VectorElement(id(7), P, 13L, VectorKind.DIAMOND, VectorStyle(0xFF1E1E1E.toInt(), 0x80A5D8FF.toInt(), FillStyle.CROSS_HATCH, 4f, StrokeStyle.DASHED, 2, true, 60), -123456, 120f, 80f, transform = Affine.rotation(0f))
+    val line = VectorElement(id(8), P, 14L, VectorKind.LINE, VectorStyle(0xFF1E1E1E.toInt(), strokeWidth = 0.7f, roughness = 0), 7, points = floatArrayOf(0f, 0f, 50.5f, -30f, 100f, 1.17549435E-38f), lineType = LineType.ELBOW, startHead = LineHead.DOT, endHead = LineHead.BAR)
+    val recs = listOf(stroke, text, sticker, image, web, table, box, line).mapIndexed { i, e -> ElementRecord(e.id, P, 100L + i, e, if (i % 2 == 0) id(99) else "") } +
+        ElementRecord(id(9), P, 113_246_811_234_567_891L, null, id(98))
+    File(out, "page.json").writeBytes(FolderFormat.encodePage(FolderFormat.PageFile(P, recs)))
+    val nb = NotebookRecord(B, "Organic Chemistry ✓", F, 3, Paper(PaperTemplate.CORNELL, PaperTone.IVORY), PageSize(595.28f, 841.89f), true, 1_700_000_000_000L, 1_700_000_500_000L, null, 42L)
+    val pages = listOf(PageRecord(Page(P, B, OrderKey.FIRST, PageSize.A4, Paper.DEFAULT, null), 11L),
+        PageRecord(Page(id(20), B, "V000V", PageSize.LETTER, Paper(PaperTemplate.DOTS, PaperTone.NIGHT), PdfRef(HASH, 2)), 12L, deleted = true, origin = id(97)))
+    File(out, "notebook.json").writeBytes(FolderFormat.encodeNotebook(FolderFormat.NotebookFile(nb, pages)))
+    val folders = listOf(FolderRecord(F, "Semester 2", null, 4, 1L, 21L), FolderRecord(id(21), "Labs", F, -1, 2L, 22L, deleted = true))
+    File(out, "library.json").writeBytes(FolderFormat.encodeLibrary(folders))
+    File(out, "library-empty.json").writeBytes(FolderFormat.encodeLibrary(emptyList()))
+    val changes = FolderFormat.Changes("Claude", folders, listOf(nb.copy(trashedAt = 5L)), pages, recs.take(2), listOf(SettingRecord("pen.colour", "#FF000000", 5L, id(96)), SettingRecord("theme", null, 6L)), id(95))
+    File(out, "changes.json").writeBytes(FolderFormat.encodeChanges(changes))
+    File(out, "changes-compact.json").writeBytes(FolderFormat.encodeChanges(changes, compact = true))
+    // Lenient reading: decode what an outside writer might leave, and write it back.
+    val odd = File(args[1]).readBytes()
+    val read = FolderFormat.decodePage(odd)
+    File(out, "odd-page-read.json").writeBytes(FolderFormat.encodePage(read))
+    val oddNb = File(args[2]).readBytes()
+    File(out, "odd-notebook-read.json").writeBytes(FolderFormat.encodeNotebook(FolderFormat.decodeNotebook(oddNb)))
+    val oddCh = File(args[3]).readBytes()
+    File(out, "odd-changes-read.json").writeBytes(FolderFormat.encodeChanges(FolderFormat.decodeChanges(oddCh)))
+}
