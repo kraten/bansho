@@ -62,12 +62,15 @@ page reach no server at all.
 ## What it leaves out, and why
 
 - **Previews of web pages.** Android fetches a page once to show its title and
-  picture; the web goes online for nothing, so a link is a line of linked
-  words, a link asked for with a preview is a card showing its address, and a
-  YouTube address is a video card without its still.
+  picture. A browser may not read other sites' pages, so on the web a link is
+  a line of linked words and a link asked for with a preview is a card showing
+  its address. YouTube is the exception: it lets a browser read a video's
+  description and picture, so a YouTube address becomes a video card with its
+  title, channel and still, fetched once as it is added and kept with the
+  notebook, as on Android. That is the only time the web goes online.
 - **Taking a picture's background out.** Android uses Google's subject finder
-  on the device; there is no such thing in a browser that stays offline, so
-  the button is not shown.
+  on the device; there is no such thing in a browser, so the button is not
+  shown.
 - **Writing to type** (Android reads handwriting with Google's recogniser) and
   **PDF import**, for the same reason and because neither has been ported.
 - **Snapping** while sizing or turning: the guides Android shows when a

@@ -92,10 +92,12 @@ are ML Kit's, and only while writing to type is on or a background is being
 removed).
 
 The web client is local only for now. It keeps its notebooks in your
-browser's own storage, needs no account and goes online for nothing: its
-content security policy lets the page reach no server at all, so it fetches no
-previews of web pages. A notebook leaves the browser only as a PDF you share
-yourself.
+browser's own storage and needs no account. It goes online for one thing you
+start: when you add a YouTube address, it asks YouTube for the video's title,
+channel and picture, once, as the Android app does. Its content security
+policy lets the page reach those two YouTube addresses and no other server, so
+it fetches no previews of other web pages. A notebook leaves the browser only
+as a PDF you share yourself.
 
 The other way out is one you open yourself: a linked folder. Bansho then
 keeps a copy of your notebooks in a folder you picked, which Android lets it

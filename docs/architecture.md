@@ -83,9 +83,10 @@ numbers per stroke, not its samples.
 (Cloudflare Pages is the plan; see `web/README.md`). It is local only: a
 library of notebooks kept in the browser's IndexedDB (`web/src/store`), with
 the linked folder's record fields and hybrid-clock stamps so that syncing
-later is a matter of moving records, no account, no analytics and no network
-calls. The deployed site's content security policy lets the page reach no
-server at all. Reading the same Google Drive folder as the other apps comes
+later is a matter of moving records, no account and no analytics. It goes
+online only when a YouTube address is added, to fetch the video's title and
+picture once, as Android does; the deployed site's content security policy
+lets the page reach those two YouTube addresses and no other server. Reading the same Google Drive folder as the other apps comes
 once sync has been tried on Android.
 
 The screens follow Android's. `src/main.ts` shows the library or a notebook,

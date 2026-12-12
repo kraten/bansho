@@ -45,8 +45,9 @@ Realtime collaboration comes after plain sync is solid.
   pages overview, strokes read and written exactly as on Android (checked
   against the shared vectors in `docs/spec/fixtures`), one undo history for a
   notebook, and sharing as a PDF made in the browser. Everything is kept in
-  the browser, with no account and no network, so it fetches no previews of
-  web pages and cannot take a picture's background out. Next are reading the
+  the browser, with no account; it goes online only to fetch a YouTube
+  video's title and picture as it is added, fetches no previews of other web
+  pages, and cannot take a picture's background out. Next are reading the
   same Google Drive folder as the other apps, once sync is tried on Android,
   snapping while sizing, and deploying to Cloudflare Pages.
 

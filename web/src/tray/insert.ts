@@ -5,8 +5,10 @@ import { attrs, button, el, type Scope } from "./kit";
 
 /*
  * The cards of the link card and the table card in the tray: Android's
- * `InsertPanel.kt`. The web client never goes online, so a link is added
- * without the preview Android fetches for it, and the card says so.
+ * `InsertPanel.kt`. A YouTube address becomes a video whose title and
+ * picture are fetched as it is added, as on Android. A browser may not read
+ * other sites' pages, so any other address is added without the preview
+ * Android fetches for it, and the card says so.
  */
 
 /** The longest web address a link may hold, as Android's `Links.MAX_LENGTH`. */
@@ -26,8 +28,8 @@ export function cleanWeb(text: string): string | null {
 
 /**
  * What can be added from the web: the card of the tray's link card. A web
- * address becomes a link. `onWeb` is told the address, and that it comes
- * without a preview.
+ * address becomes a link, and a YouTube address a video. `onWeb` is told
+ * the address, and that no page preview was asked for.
  */
 export function insertPanel(scope: Scope, onWeb: (url: string, preview: boolean) => void, onDismiss: () => void): HTMLElement {
   let url: string | null = null;
@@ -77,7 +79,7 @@ export function insertPanel(scope: Scope, onWeb: (url: string, preview: boolean)
     el("div", "bt-note bt-body bt-grow", "Show a preview of the page"),
     toggle(scope, "Show a preview of the page", () => false, () => {}, () => true),
   );
-  const offline = el("div", "bt-note bt-quiet bt-offline-note", "Bansho on the web stays offline, so it cannot fetch a preview: the link is added as a link.");
+  const offline = el("div", "bt-note bt-quiet bt-offline-note", "A browser may not read other sites' pages, so the web fetches no preview: the link is added as a link.");
   const card = el(
     "div",
     "bt-sheet bt-picker-card bt-insert-card",

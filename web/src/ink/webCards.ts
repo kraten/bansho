@@ -291,7 +291,10 @@ function drawVideo(ctx: CanvasRenderingContext2D, card: WebElement, darkPaper: b
 
   const ink = darkPaper ? INK_DARK : INK_LIGHT;
   const quiet = darkPaper ? QUIET_DARK : QUIET_LIGHT;
-  const pad = 8;
+  // Android keeps 8 points of room round the words whatever the card's size, so on a card made small
+  // the site runs into the title. Here the room shrinks with the foot, 8 at the full 48, so the words
+  // keep their places on a card of any size.
+  const pad = foot / 6;
   const titleSize = Math.min(12, foot / 3.4);
   const title = wordBlock(card.title === "" ? "Video" : card.title, width - pad * 2, titleSize, true, 1);
   drawBlock(ctx, title, pad, screenHeight + pad * 0.8, titleSize, true, ink);
