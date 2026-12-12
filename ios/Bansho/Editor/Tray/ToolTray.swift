@@ -824,8 +824,10 @@ struct ColourDot: View {
                                with: .color(TrayColors.primary), lineWidth: ring)
             }
         }
-        .frame(width: dot + 4, height: dot + 4)
-        .contentShape(Rectangle().inset(by: -6))
+        // The ring reaches 5.5 past the dot: the drawing gets the room, the layout keeps Android's dot + 4.
+        .frame(width: dot + 16, height: dot + 16)
+        .padding(-6)
+        .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .accessibilityLabel(label)
         .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)

@@ -138,6 +138,8 @@ struct IconAction: View {
                     IconView(icon, size: 24, color: color)
                         .frame(width: 44, height: 44)
                         .background(patch, in: Circle())
+                        // Android's minimum touch size: 48 in the layout, the patch 44 in its middle.
+                        .frame(width: 48, height: 48)
                         .contentShape(Circle())
                 )
             })
@@ -318,7 +320,7 @@ struct BanshoMenuItem: View {
                     }
                     .padding(.horizontal, 12)
                     .frame(minHeight: 48)
-                    .background(pressed ? Tone.field : .clear)
+                    .background(Rectangle().fill(pressed ? Tone.field : .clear))
                     .contentShape(Rectangle())
                 )
             })

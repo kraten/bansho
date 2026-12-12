@@ -101,7 +101,8 @@ struct OverlayHost: View {
                         .environment(\.dismissMenu, { overlays.dismiss(id: popup.id) })
                 }
                 if let dialog = overlays.dialog {
-                    Tone.scrim
+                    // An Android dialog dims the window with black at 60%, by day and by night.
+                    Color.black.opacity(0.6)
                         .ignoresSafeArea()
                         .onTapGesture { overlays.dismissDialog() }
                     dialog.content()
@@ -155,7 +156,7 @@ extension View {
         isPresented: Binding<Bool>,
         edge: HorizontalEdge = .leading,
         gap: CGFloat = 6,
-        minWidth: CGFloat = 200,
+        minWidth: CGFloat = 112,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         banshoPopup(isPresented: isPresented, place: MenuPlacement.below(edge: edge, gap: gap)) {
@@ -192,7 +193,8 @@ enum MenuPlacement {
 
 /// The white card of a menu: 16 corners, a hairline, Material's 8 dp shadow.
 struct MenuCard<Content: View>: View {
-    var minWidth: CGFloat = 200
+    /// Material's drop-down menu is at least 112 wide and otherwise wraps what it holds.
+    var minWidth: CGFloat = 112
     @ViewBuilder var content: () -> Content
 
     var body: some View {

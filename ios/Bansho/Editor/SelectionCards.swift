@@ -60,9 +60,12 @@ private struct SelectionCardFrame<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            VStack(alignment: .leading, spacing: 0, content: content).padding(.vertical, 6)
-            ScrollView { VStack(alignment: .leading, spacing: 0, content: content).padding(.vertical, 6) }
+        // As tall as what it holds, up to the window less 40, then it scrolls.
+        CappedHeight(cap: currentWindowSize().height - 40) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0, content: content).padding(.vertical, 6)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
         .background(Tone.surface, in: RoundedRectangle(cornerRadius: Corners.card))
         .overlay(RoundedRectangle(cornerRadius: Corners.card).strokeBorder(Tone.line, lineWidth: 1))
