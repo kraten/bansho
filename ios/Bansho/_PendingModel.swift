@@ -5,18 +5,11 @@ import BanshoModel
 
 
 // TEMPORARY: stand-ins for the cards the panels port will provide.
-extension View {
-    func insertCard(isPresented: Binding<Bool>, onWeb: @escaping (String, Bool) -> Void) -> some View { self }
-    func tableCard(isPresented: Binding<Bool>, onTable: @escaping (Int, Int) -> Void) -> some View { self }
-    func stickerCard(isPresented: Binding<Bool>, group: StickerGroup, state: StickerPanelState, arrowType: LineType?, onSticker: @escaping (String, UInt32) -> Void, onLine: @escaping (LineType) -> Void) -> some View { self }
-}
-
 enum Arrange: CaseIterable, Sendable { case toFront, forward, backward, toBack }
 
 extension View {
     func pagesOverview(isPresented: Binding<Bool>, editor: EditorModel) -> some View { self }
     func pagePaperDialog(isPresented: Binding<Bool>, editor: EditorModel) -> some View { self }
-    func paperCard(isPresented: Binding<Bool>, paper: Paper, onPaper: @escaping (Paper) -> Void) -> some View { self }
 }
 struct LinkCard: View { let current: String?; let pages: [PageInfo]; let onLink: (String?) -> Void; var body: some View { Text("Link") } }
 struct TableCard: View { let table: TableElement; let onEdit: ((TableElement) -> TableElement) -> Void; var body: some View { Text("Table") } }
