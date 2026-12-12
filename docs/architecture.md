@@ -88,6 +88,15 @@ Pages move in and out as files the person opens or saves. Reading the same
 Google Drive folder as the other apps comes once sync has been tried on
 Android.
 
+The page holds strokes, shapes and typed words, which it draws, and keeps
+every other element whole (pictures, stickers, web cards, tables, and kinds
+from newer apps), with any record field it does not use, so a page that
+passes through the web comes out with everything it went in with. Shapes are
+drawn by a port of `Sketcher.kt` that matches Android to the bit, and the
+precise eraser by a port of `Eraser.kt`. A moved, turned or sized selection
+changes a stroke's transform, but a shape's box or a box of words' letters,
+as Android does, so outlines keep their width.
+
 ## The Android app
 
 ```

@@ -176,3 +176,88 @@ export function eraserArt(): string {
     `</svg>`
   );
 }
+
+// ---- Shapes, words and arrows: the slots past the eraser --------------------------------
+
+/** The tray's shapes are painted in the background new shapes will have, or their own yellow. */
+export const SHAPE_YELLOW = "#FCD34D";
+
+/** Colours this pale would melt into the white tray, so they get an edge of their own deeper tone. */
+function shapeEdge(d: string, fill: string): string {
+  return luminance(fill) > 0.8 ? `<path d="${d}" fill="none" stroke="#000" stroke-opacity=".18" stroke-width="1.2"/>` : "";
+}
+
+/** The three shapes of the slot, as Android's `ShapeStand` places them, counted from the middle of the slot. */
+export const SHAPE_STAND = [
+  { kind: "rectangle", rise: 8, x: -29, y: -16, d: "M5 0.5H35A4.5 4.5 0 0 1 39.5 5V35A4.5 4.5 0 0 1 35 39.5H5A4.5 4.5 0 0 1 0.5 35V5A4.5 4.5 0 0 1 5 0.5Z" },
+  { kind: "ellipse", rise: 16, x: -44, y: 5, d: "M0.5 24A23.5 23.5 0 1 0 47.5 24A23.5 23.5 0 1 0 0.5 24Z" },
+  { kind: "triangle", rise: 18, x: -13, y: -2, d: "M0.8 49.2L31 0.8L61.2 49.2H0.8Z" },
+] as const;
+
+/**
+ * The shape tool: a rounded square behind, a circle and a triangle in front,
+ * standing in the tray with their feet below its edge. Each rises on its own
+ * when it is pointed at or in hand, and is the one taken up when pressed.
+ * Drawn in a frame 96 wide and 64 tall, centred on the slot.
+ */
+export function shapesArt(fill: string): string {
+  const parts = SHAPE_STAND.map(
+    (shape) =>
+      `<g class="shape" data-shape="${shape.kind}" data-rise="${shape.rise}" transform="translate(${shape.x} ${shape.y})">` +
+      `<g class="shape-body">` +
+      shadow(`tray-shape-${shape.kind}`, shape.d, "rgba(0,0,0,.2)", 2, 0) +
+      `<path d="${shape.d}" fill="${fill}"/>` +
+      shapeEdge(shape.d, fill) +
+      `</g></g>`,
+  ).join("");
+  return `<svg viewBox="-48 -32 96 64" aria-hidden="true">${parts}</svg>`;
+}
+
+/**
+ * The text tool: a key off a keyboard, its letter printed in the colour
+ * words will be typed in. It stands in the tray like the pens, its foot
+ * below the edge. Drawn 40 wide and 52 tall.
+ */
+export function textKeyArt(ink: string): string {
+  const face = "M9 0H31A9 9 0 0 1 40 9V31A9 9 0 0 1 31 40H9A9 9 0 0 1 0 31V9A9 9 0 0 1 9 0Z";
+  return (
+    `<svg viewBox="0 0 40 52" aria-hidden="true">` +
+    `<defs><linearGradient id="tray-key-top" x1="0" y1="0" x2="0" y2="40" gradientUnits="userSpaceOnUse">` +
+    `<stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F0F1F4"/></linearGradient></defs>` +
+    shadow("tray-key-shadow", face, "rgba(0,0,0,.18)", 2.5, 7) +
+    `<path d="${face}" fill="#D6D9E0" transform="translate(0 5)"/>` +
+    `<path d="${face}" fill="url(#tray-key-top)"/>` +
+    `<path d="${face}" fill="none" stroke="#D0D4DB"/>` +
+    // A capital T, its cap height centred on the key's face.
+    `<text x="20" y="28.6" text-anchor="middle" font-family="ui-serif, 'New York', Georgia, serif" font-weight="700" font-size="24" fill="${ink}">T</text>` +
+    inkEdgeText(ink) +
+    `</svg>`
+  );
+}
+
+/** A white letter on the white key would vanish: it gets a faint dark outline instead. */
+function inkEdgeText(ink: string): string {
+  if (luminance(ink) < PALE_INK) return "";
+  return `<text x="20" y="28.6" text-anchor="middle" font-family="ui-serif, 'New York', Georgia, serif" font-weight="700" font-size="24" fill="none" stroke="#000" stroke-opacity=".25" stroke-width=".8">T</text>`;
+}
+
+/**
+ * The arrow tool: a card leaning in the tray with a hand-drawn arrow
+ * sweeping up across it, in the colour arrows will be drawn in. Drawn 46
+ * wide and 56 tall.
+ */
+export function arrowCardArt(ink: string): string {
+  const card = "M10 4H38A6 6 0 0 1 44 10V48A6 6 0 0 1 38 54H10A6 6 0 0 1 4 48V10A6 6 0 0 1 10 4Z";
+  const arrow = "M12.5 41C15.5 29 22.5 20.5 34 15.5M25.5 13.5L34 15.5L30.5 23.5";
+  return (
+    `<svg viewBox="0 0 48 58" aria-hidden="true"><g transform="rotate(-5 24 29)">` +
+    shadow("tray-card-shadow", card, "rgba(0,0,0,.18)", 2.5, 2) +
+    `<path d="${card}" fill="#FFFFFF"/>` +
+    `<path d="${card}" fill="none" stroke="#E2E3E6"/>` +
+    `<path d="${arrow}" fill="none" stroke="${ink}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>` +
+    (luminance(ink) >= PALE_INK
+      ? `<path d="${arrow}" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><path d="${arrow}" fill="none" stroke="${ink}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`
+      : "") +
+    `</g></svg>`
+  );
+}

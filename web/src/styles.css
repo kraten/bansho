@@ -100,8 +100,55 @@ button:focus-visible {
   cursor: crosshair;
 }
 
+.stage[data-tool="lasso"],
+.stage[data-tool="lasso"][data-over=""] {
+  cursor: default;
+}
+
+.stage[data-tool="text"] {
+  cursor: text;
+}
+
+.stage[data-over="move"] {
+  cursor: move;
+}
+
+.stage[data-over="scale"] {
+  cursor: nwse-resize;
+}
+
+.stage[data-over="turn"],
+.stage.holding {
+  cursor: grabbing;
+}
+
 .stage.panning {
   cursor: grabbing;
+}
+
+/*
+ * The box being typed into lies exactly over where its words stand on the
+ * page, turned and zoomed with it: its size is in page points, and the
+ * transform the surface gives it carries the view.
+ */
+.text-edit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  transform-origin: 0 0;
+  outline: 1px dashed var(--accent);
+  outline-offset: 3px;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .stage canvas {
@@ -152,6 +199,25 @@ button:focus-visible {
   text-overflow: ellipsis;
 }
 
+/* While something is selected, the title steps aside for what can be done with it. */
+.bar-title.covered {
+  visibility: hidden;
+}
+
+.bar-selection {
+  left: max(14px, env(safe-area-inset-left));
+  gap: 2px;
+  padding: 0 5px 0 18px;
+  animation: menu-open 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.selection-count {
+  margin-right: 8px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .bar-actions {
   right: max(14px, env(safe-area-inset-right));
   gap: 2px;
@@ -175,6 +241,19 @@ button:focus-visible {
 .icon-button:active:not(:disabled),
 .icon-button[aria-expanded="true"] {
   background: var(--pressed);
+}
+
+.icon-button[aria-pressed="true"] {
+  background: var(--pressed);
+  color: var(--accent);
+}
+
+.icon-button.danger {
+  color: var(--danger);
+}
+
+.icon-button.accent {
+  color: var(--accent);
 }
 
 .icon-button:disabled {
@@ -238,6 +317,24 @@ button:focus-visible {
   color: var(--danger);
 }
 
+.menu-group {
+  margin-top: 10px;
+}
+
+.menu-heading {
+  margin: 6px 12px 4px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.menu-item[aria-checked="true"] {
+  font-weight: 600;
+}
+
+.menu-item[aria-checked="true"] svg {
+  color: var(--accent);
+}
+
 .menu-note {
   margin: 10px 12px 6px;
   color: var(--quiet);
@@ -273,7 +370,10 @@ button:focus-visible {
   padding: 0 calc(12px * var(--tray-scale));
   border-radius: 16px;
   background: var(--tray-panel);
-  overflow: hidden;
+  /* Only scrolls where the screen is narrower than the tray, as on Android. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   /* Cast down only: the options standing on the tray must stay clean. */
   box-shadow: 0 6px 14px -6px var(--tray-shadow), 0 2px 4px -2px var(--tray-shadow);
 }
@@ -341,6 +441,36 @@ button:focus-visible {
   outline-offset: -3px;
 }
 
+/*
+ * The shapes stand on their own: the slot does not rise, each shape does,
+ * by its own height, when it is pointed at or is the one in hand.
+ */
+.tool-shape .art,
+.tool-shape:hover .art,
+.tool-shape:active .art,
+.tool-shape[aria-checked="true"] .art {
+  transform: none;
+}
+
+.shape-body {
+  transition: transform 300ms cubic-bezier(0.42, 0, 0.58, 1);
+}
+
+.shape[data-shape="rectangle"]:hover .shape-body,
+.shape[data-shape="rectangle"].in-use .shape-body {
+  transform: translateY(-8px);
+}
+
+.shape[data-shape="ellipse"]:hover .shape-body,
+.shape[data-shape="ellipse"].in-use .shape-body {
+  transform: translateY(-16px);
+}
+
+.shape[data-shape="triangle"]:hover .shape-body,
+.shape[data-shape="triangle"].in-use .shape-body {
+  transform: translateY(-18px);
+}
+
 .night-edge {
   display: none;
 }
@@ -361,9 +491,8 @@ button:focus-visible {
   position: relative;
   z-index: -1;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 2px;
-  height: 44px;
   margin-bottom: 8px;
   padding: 0 8px;
   max-width: 100%;
@@ -382,6 +511,21 @@ button:focus-visible {
   from {
     transform: translateY(calc(100% + 8px));
   }
+}
+
+.strip-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+}
+
+
+.strip-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .strip-gap {
@@ -447,6 +591,79 @@ button:focus-visible {
   opacity: 1;
 }
 
+/* Marks for the choices that are not a colour: the thing they make, in quiet ink, firm when chosen. */
+.glyph {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--quiet);
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.glyph .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.option-glyph:hover .glyph {
+  color: var(--ink);
+}
+
+.option-glyph[aria-pressed="true"] .glyph {
+  color: var(--ink);
+  background: var(--tray-pool);
+}
+
+.letter {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--quiet);
+  font: 600 var(--d) / 1 var(--display);
+  opacity: 0.7;
+  transition: opacity 150ms ease;
+}
+
+.option-letter:hover .letter {
+  opacity: 1;
+}
+
+.option-letter[aria-pressed="true"] .letter {
+  color: var(--ink);
+  opacity: 1;
+}
+
+.font-pick {
+  flex: none;
+  height: 32px;
+  max-width: 170px;
+  padding: 0 28px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--tray-pool);
+  color: var(--ink);
+  font: 500 14px/1 var(--text);
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--quiet) 50%), linear-gradient(135deg, var(--quiet) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) 14px,
+    calc(100% - 10px) 14px;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.font-pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .ring {
   width: var(--d);
   height: var(--d);
@@ -499,19 +716,28 @@ button:focus-visible {
   }
 }
 
-/* Where one row of options would not fit, the inks take a row and the widths the next, so none is cut off. */
+/* Where a row of options would not fit, it wraps onto the next line, so none is cut off. */
 @media (max-width: 640px) {
   .strip {
-    flex-wrap: wrap;
-    justify-content: center;
-    height: auto;
-    padding: 4px 6px;
+    padding: 2px 6px;
   }
 
+  .strip-row {
+    flex-wrap: wrap;
+    column-gap: 14px;
+    padding: 2px 0;
+  }
+
+  /* Groups that wrap are set apart by space; a divider would be left dangling at a line's end. */
   .strip-gap {
-    flex-basis: 100%;
-    height: 0;
-    margin: 0;
+    display: none;
+  }
+}
+
+/* On a phone the tray is drawn a size down, so every slot fits without scrolling. */
+@media (max-width: 480px) {
+  :root {
+    --tray-scale: 0.9;
   }
 }
 

@@ -11,8 +11,9 @@ The app they study in should not cost them again every month.
 Early. Android comes first, built natively for Samsung tablets and the S Pen.
 iPhone and iPad follow as one native app on the same document format; it has
 just started, in [`ios`](ios/README.md). The web has just started too, in
-[`web`](web/README.md): one page to write on in the browser, kept in the
-browser and nowhere else.
+[`web`](web/README.md): one page to write and draw on in the browser, with
+the pens, shapes, arrows, typed words and lasso, kept in the browser and
+nowhere else.
 
 The Android app builds, and its document logic, storage and every screen are
 covered by automated tests. The writing surface itself still needs its pass on
@@ -146,7 +147,7 @@ when you add `-Proborazzi.test.record=true`.
 | `android/mcp` | The connector for Claude: reads and adds to the notebooks in a linked folder. Runs on a computer. |
 | `ios/Bansho` | The iPhone and iPad app, one universal build. Just started: see [ios/README.md](ios/README.md). |
 | `ios/BanshoModel` | The document model as a Swift package, matched to `android/core/model`. |
-| `web` | The web client, a static site in TypeScript: the stroke format, the page file and a first page to write on. Just started: see [web/README.md](web/README.md). |
+| `web` | The web client, a static site in TypeScript: the stroke and shape formats, the page file and a first page with Android's tools. Just started: see [web/README.md](web/README.md). |
 | `docs/spec` | The formats every platform must read and write identically: strokes, stickers, text, pictures, the linked folder. |
 | `docs/spec/fixtures` | Shared vectors that the Android, the iPhone and iPad, and the web apps all check themselves against. |
 

@@ -1,13 +1,26 @@
 import { h, svg } from "./dom";
 import { ICONS } from "./icons";
 
+import type { FingerMode } from "../app/tools";
+
 export interface BarActions {
   undo(): void;
   redo(): void;
   open(): void;
   saveCopy(): void;
   clear(): void;
+  lasso(): void;
+  fingers(mode: FingerMode): void;
+  duplicate(): void;
+  remove(): void;
+  done(): void;
 }
+
+const FINGER_CHOICES: readonly { mode: FingerMode; label: string; icon: string }[] = [
+  { mode: "auto", label: "Write until a pen is used", icon: ICONS.stylus },
+  { mode: "draw", label: "Always write", icon: ICONS.scribble },
+  { mode: "navigate", label: "Only move the page", icon: ICONS.pan },
+];
 
 /**
  * The small bars that float over the page's upper corners: the page's name
@@ -17,6 +30,11 @@ export interface BarActions {
 export class Bars {
   readonly title: HTMLElement;
   readonly actions: HTMLElement;
+  /** Stands over the title while something is selected: what is selected, and what can be done with it. */
+  readonly selection: HTMLElement;
+  private readonly selectionCount: HTMLElement;
+  private readonly lassoButton: HTMLButtonElement;
+  private readonly fingerItems = new Map<FingerMode, HTMLButtonElement>();
   private readonly fact: HTMLElement;
   private readonly undoButton: HTMLButtonElement;
   private readonly redoButton: HTMLButtonElement;
@@ -28,6 +46,8 @@ export class Bars {
     this.fact = h("span", { class: "fact" });
     this.title = h("header", { class: "bar bar-title" }, h("h1", {}, "Scratch page"), this.fact);
 
+    this.lassoButton = this.iconButton("Lasso", ICONS.lasso, "Lasso: select, move, turn and size (L)", () => act.lasso());
+    this.lassoButton.setAttribute("aria-pressed", "false");
     this.undoButton = this.iconButton("Undo", ICONS.undo, "Undo (Ctrl+Z)", () => act.undo());
     this.redoButton = this.iconButton("Redo", ICONS.redo, "Redo (Ctrl+Shift+Z)", () => act.redo());
     this.menuButton = this.iconButton("Page menu", ICONS.more, "Page menu", () => this.toggleMenu());
@@ -36,17 +56,41 @@ export class Bars {
     this.menuButton.id = "page-menu-button";
 
     this.clearItem = this.item(ICONS.trash, "Clear the page", () => act.clear(), "danger");
+    const fingers = h("div", { class: "menu-group", role: "group", "aria-labelledby": "fingers-label" }, h("p", { class: "menu-heading", id: "fingers-label" }, "A finger on the page"));
+    for (const choice of FINGER_CHOICES) {
+      const item = this.item(choice.icon, choice.label, () => act.fingers(choice.mode));
+      item.setAttribute("role", "menuitemradio");
+      item.setAttribute("aria-checked", "false");
+      this.fingerItems.set(choice.mode, item);
+      fingers.append(item);
+    }
     this.menu = h(
       "div",
       { class: "menu", role: "menu", "aria-labelledby": "page-menu-button", hidden: "" },
       this.item(ICONS.import, "Open a page file", () => act.open()),
       this.item(ICONS.share, "Save a copy", () => act.saveCopy()),
       this.clearItem,
+      fingers,
       h("p", { class: "menu-note" }, "Kept only in this browser. Nothing is sent anywhere."),
+    );
+    this.selectionCount = h("span", { class: "selection-count", "aria-live": "polite" });
+    const duplicate = this.iconButton("Duplicate", ICONS.copy, "Duplicate (Ctrl+D)", () => act.duplicate());
+    const remove = this.iconButton("Delete", ICONS.trash, "Delete (Delete)", () => act.remove());
+    remove.classList.add("danger");
+    const done = this.iconButton("Done", ICONS.check, "Done (Esc)", () => act.done());
+    done.classList.add("accent");
+    this.selection = h(
+      "div",
+      { class: "bar bar-selection", role: "toolbar", "aria-label": "Selection", hidden: "" },
+      this.selectionCount,
+      duplicate,
+      remove,
+      done,
     );
     this.actions = h(
       "nav",
       { class: "bar bar-actions", "aria-label": "Page" },
+      this.lassoButton,
       this.undoButton,
       this.redoButton,
       this.menuButton,
@@ -64,12 +108,34 @@ export class Bars {
     });
   }
 
-  update(state: { strokes: number; canUndo: boolean; canRedo: boolean }): void {
+  update(state: {
+    strokes: number;
+    others: number;
+    canUndo: boolean;
+    canRedo: boolean;
+    lasso: boolean;
+    fingers: FingerMode;
+    selected: number;
+  }): void {
+    const total = state.strokes + state.others;
     this.fact.textContent =
-      state.strokes === 0 ? "Nothing written yet" : state.strokes === 1 ? "1 stroke" : `${state.strokes} strokes`;
+      total === 0
+        ? "Nothing written yet"
+        : state.others === 0
+          ? state.strokes === 1
+            ? "1 stroke"
+            : `${state.strokes} strokes`
+          : total === 1
+            ? "1 thing on it"
+            : `${total} things on it`;
     this.undoButton.disabled = !state.canUndo;
     this.redoButton.disabled = !state.canRedo;
-    this.clearItem.disabled = state.strokes === 0;
+    this.clearItem.disabled = total === 0;
+    this.lassoButton.setAttribute("aria-pressed", String(state.lasso));
+    for (const [mode, item] of this.fingerItems) item.setAttribute("aria-checked", String(mode === state.fingers));
+    this.selection.hidden = state.selected === 0;
+    this.title.classList.toggle("covered", state.selected > 0);
+    this.selectionCount.textContent = state.selected === 1 ? "1 selected" : `${state.selected} selected`;
   }
 
   private iconButton(label: string, icon: string, title: string, onClick: () => void): HTMLButtonElement {

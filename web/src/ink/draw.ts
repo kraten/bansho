@@ -1,6 +1,11 @@
 import { cssColor, widthFactor } from "../model/brush";
-import { isIdentity, type Affine, type StrokeElement } from "../model/pageFile";
+import { touches as sweepTouches, type Sweep } from "../model/eraser";
+import { isIdentity, type Affine, type KeptElement, type PageElement, type StrokeElement } from "../model/pageFile";
+import { touches as shapeTouches, hit as shapeHit } from "../model/sketcher";
 import { sampleBounds } from "../model/strokePoints";
+import { paddedLocalBounds } from "../model/vector";
+import { drawShape } from "./drawShape";
+import { drawText, textBox } from "./text";
 
 /**
  * How strongly a highlighter covers what is beneath it, as on Android. It is
@@ -173,4 +178,158 @@ function segmentDistanceSquared(px: number, py: number, ax: number, ay: number, 
   const cx = ax + t * dx - px;
   const cy = ay + t * dy - py;
   return cx * cx + cy * cy;
+}
+
+/** What drawing an element needs to know about the page it is on. */
+export interface PageRoom {
+  /** The page's width, so a box of words that follows its words knows where to wrap. */
+  readonly pageWidth: number;
+}
+
+/** Draws any element in page points: the caller sets the page-to-screen transform. */
+export function drawElement(ctx: CanvasRenderingContext2D, element: PageElement, room: PageRoom): void {
+  switch (element.type) {
+    case "stroke":
+      drawStroke(ctx, element);
+      return;
+    case "shape":
+      drawShape(ctx, element.shape, element.transform);
+      return;
+    case "text":
+      drawText(ctx, element, growLimit(element, room));
+      return;
+    case "kept":
+      drawKept(ctx, element);
+      return;
+  }
+}
+
+/** How wide a box of words that follows its words may grow before it wraps: up to the page's margin. */
+export function growLimit(element: PageElement, room: PageRoom): number {
+  const left = element.transform[4];
+  return Math.max(room.pageWidth - 24 - left, 24);
+}
+
+const KEPT_NAMES: Record<string, string> = {
+  image: "Picture",
+  sticker: "Sticker",
+  web: "Link",
+  table: "Table",
+};
+
+/**
+ * Something this app cannot draw yet, kept safe: a quiet dashed frame where
+ * it stands, named, so it can be seen, moved and taken away.
+ */
+function drawKept(ctx: CanvasRenderingContext2D, element: KeptElement): void {
+  if (!element.box) return;
+  const { width, height } = element.box;
+  ctx.save();
+  if (!isIdentity(element.transform)) ctx.transform(...element.transform);
+  const [a, b] = element.transform;
+  const unit = 1 / Math.max(Math.hypot(a, b), 1e-6);
+  // One CSS pixel, in this element's own units: the canvas carries the screen's pixel ratio too.
+  const screen = ctx.getTransform();
+  const view = (globalThis.devicePixelRatio || 1) / Math.hypot(screen.a, screen.b);
+  ctx.strokeStyle = "rgba(27, 28, 32, 0.32)";
+  ctx.fillStyle = "rgba(27, 28, 32, 0.04)";
+  ctx.lineWidth = view;
+  ctx.setLineDash([5 * view, 4 * view]);
+  ctx.beginPath();
+  ctx.roundRect(0, 0, width, height, Math.min(6 * unit, width / 4, height / 4));
+  ctx.fill();
+  ctx.stroke();
+  const label = KEPT_NAMES[String(element.record.type)] ?? "Kept from another app";
+  const size = Math.min(12 * view, height * 0.4);
+  if (size * 4 < width) {
+    ctx.font = `500 ${size}px system-ui, sans-serif`;
+    ctx.fillStyle = "rgba(27, 28, 32, 0.66)";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    ctx.fillText(label, width / 2, height / 2, width - size);
+  }
+  ctx.restore();
+}
+
+/** The box an element takes in its own space, before its transform; null for one with nothing to show. */
+export function localBox(element: PageElement, room: PageRoom): Box | null {
+  switch (element.type) {
+    case "stroke": {
+      const samples = sampleBounds(element.points);
+      if (!samples) return null;
+      const half = element.brush.size / 2;
+      return { left: samples.left - half, top: samples.top - half, right: samples.right + half, bottom: samples.bottom + half };
+    }
+    case "shape":
+      return paddedLocalBounds(element.shape);
+    case "text": {
+      const box = textBox(element, growLimit(element, room));
+      return { left: 0, top: 0, right: box.width, bottom: box.height };
+    }
+    case "kept":
+      return element.box ? { left: 0, top: 0, right: element.box.width, bottom: element.box.height } : null;
+  }
+}
+
+/** The box an element covers on the page. */
+export function elementBounds(element: PageElement, room: PageRoom): Box | null {
+  if (element.type === "stroke") return strokeBounds(element);
+  const box = localBox(element, room);
+  if (!box) return null;
+  return isIdentity(element.transform) ? box : transformBox(box, element.transform);
+}
+
+export { transformBox };
+
+/** A page point in an element's own space, and how far one page point reaches there; null for a transform that flattens. */
+export function toLocal(transform: Affine, x: number, y: number): { x: number; y: number; unit: number } | null {
+  if (isIdentity(transform)) return { x, y, unit: 1 };
+  const [a, b, c, d, e, f] = transform;
+  const det = a * d - b * c;
+  if (det === 0) return null;
+  const dx = x - e;
+  const dy = y - f;
+  return { x: (d * dx - c * dy) / det, y: (a * dy - b * dx) / det, unit: 1 / Math.sqrt(Math.abs(det)) };
+}
+
+/**
+ * Whether a tap at a page point, with `slop` page points to spare, lands on
+ * an element: on a stroke's ink or a line's outline, on a shape's outline or
+ * its filled inside, or anywhere in a box of words or a kept element.
+ */
+export function elementHit(element: PageElement, x: number, y: number, slop: number, room: PageRoom): boolean {
+  switch (element.type) {
+    case "stroke":
+      return eraserTouches(element, x, y, slop);
+    case "shape": {
+      const local = toLocal(element.transform, x, y);
+      return local !== null && shapeHit(element.shape, local.x, local.y, slop * local.unit);
+    }
+    case "text":
+    case "kept": {
+      const box = localBox(element, room);
+      const local = toLocal(element.transform, x, y);
+      if (!box || !local) return false;
+      const reach = slop * local.unit;
+      return local.x >= box.left - reach && local.x <= box.right + reach && local.y >= box.top - reach && local.y <= box.bottom + reach;
+    }
+  }
+}
+
+/**
+ * Whether one step of the eraser touches an element it can take away: the
+ * ink of a stroke or the outline of a shape. Words and kept elements are
+ * never erased; they are taken away with the lasso.
+ */
+export function eraserSweepTouches(element: PageElement, sweep: Sweep): boolean {
+  if (element.type === "stroke") return sweepTouchesStroke(element, sweep);
+  if (element.type !== "shape") return false;
+  const from = toLocal(element.transform, sweep.x0, sweep.y0);
+  const to = toLocal(element.transform, sweep.x1, sweep.y1);
+  if (!from || !to) return false;
+  return shapeTouches(element.shape, from.x, from.y, to.x, to.y, sweep.radius * from.unit);
+}
+
+function sweepTouchesStroke(element: StrokeElement, sweep: Sweep): boolean {
+  return sweepTouches(element, sweep);
 }

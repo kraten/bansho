@@ -42,10 +42,13 @@ Realtime collaboration comes after plain sync is solid.
   Android draws it.
 - **Web**, started in `web` as a static site: strokes read and write exactly
   as on Android, checked against the shared vectors in `docs/spec/fixtures`,
-  and a scratch page takes a pen, a mouse or a finger and keeps Bansho strokes
-  in the browser, with no account and no network. Next are the other formats
-  and a library, then reading the same Google Drive folder as the other apps,
-  once sync is tried on Android, and deploying to Cloudflare Pages.
+  and a scratch page takes a pen, a mouse or a finger, with Android's pens,
+  eraser (whole or precise), shapes, arrows, typed words and lasso, and keeps
+  the page in the browser, with no account and no network. Pictures,
+  stickers, web cards and tables are kept whole but not yet drawn. Next are
+  those, and a library, then reading the same Google Drive folder as the
+  other apps, once sync is tried on Android, and deploying to Cloudflare
+  Pages.
 
 ## Later
 

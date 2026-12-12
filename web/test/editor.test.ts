@@ -18,49 +18,49 @@ function line(id: string, fromX: number, toX: number, y: number): Omit<StrokeEle
     "mouse",
     none,
   );
-  return { id, brush: brushSpec("ballpoint", 0xff27479b, 1), points, transform: IDENTITY };
+  return { type: "stroke", id, brush: brushSpec("ballpoint", 0xff27479b, 1), points, transform: IDENTITY };
 }
 
 describe("editor", () => {
   test("a new stroke goes on top, and undo and redo step through the page", () => {
     const editor = new Editor(emptyPage());
-    editor.addStroke(line("a", 10, 50, 10));
-    editor.addStroke(line("b", 10, 50, 20));
-    expect(editor.page.strokes.map((s) => [s.id, s.z])).toEqual([
+    editor.add(line("a", 10, 50, 10));
+    editor.add(line("b", 10, 50, 20));
+    expect(editor.page.elements.map((s) => [s.id, s.z])).toEqual([
       ["a", 0],
       ["b", 1],
     ]);
     editor.undo();
-    expect(editor.page.strokes.map((s) => s.id)).toEqual(["a"]);
+    expect(editor.page.elements.map((s) => s.id)).toEqual(["a"]);
     expect(editor.canRedo).toBe(true);
     editor.redo();
-    expect(editor.page.strokes.map((s) => s.id)).toEqual(["a", "b"]);
+    expect(editor.page.elements.map((s) => s.id)).toEqual(["a", "b"]);
     editor.undo();
-    editor.addStroke(line("c", 10, 50, 30));
+    editor.add(line("c", 10, 50, 30));
     expect(editor.canRedo).toBe(false);
   });
 
   test("an eraser sweep is one step in the history", () => {
     const editor = new Editor(emptyPage());
-    editor.addStroke(line("a", 10, 50, 10));
-    editor.addStroke(line("b", 10, 50, 20));
+    editor.add(line("a", 10, 50, 10));
+    editor.add(line("b", 10, 50, 20));
     const before = editor.page;
-    editor.eraseLive(new Set(["a"]));
-    editor.eraseLive(new Set(["b"]));
-    editor.endErasing(before);
-    expect(editor.page.strokes).toHaveLength(0);
+    editor.live(new Set(["a"]), []);
+    editor.live(new Set(["b"]), []);
+    editor.endLive(before);
+    expect(editor.page.elements).toHaveLength(0);
     editor.undo();
-    expect(editor.page.strokes.map((s) => s.id)).toEqual(["a", "b"]);
+    expect(editor.page.elements.map((s) => s.id)).toEqual(["a", "b"]);
   });
 
   test("a sweep that takes nothing leaves no step behind", () => {
     const editor = new Editor(emptyPage());
-    editor.addStroke(line("a", 10, 50, 10));
+    editor.add(line("a", 10, 50, 10));
     const before = editor.page;
-    editor.eraseLive(new Set(["nothing"]));
-    editor.endErasing(before);
+    editor.live(new Set(["nothing"]), []);
+    editor.endLive(before);
     editor.undo();
-    expect(editor.page.strokes).toHaveLength(0);
+    expect(editor.page.elements).toHaveLength(0);
   });
 });
 
