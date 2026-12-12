@@ -1,0 +1,9 @@
+{"format":"bansho","kind":"notebook","version":0,
+ "notebook": {"id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c", "stamp": "99", "title": "T", "folder": null, "cover": "2", "paper": "lined", "tone": "night", "width": 10, "height": 99999, "favorite": "TRUE", "created": "1e3", "changed": 5, "trashed": "7"},
+ "pages": [
+   {"id": "0190a1b2-c3d4-7e5f-8a9b-000000000001", "stamp": "1", "notebook": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c", "order": "V000", "width": 595, "height": 842, "pdf": {"file": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "page": -1}},
+   {"id": "0190a1b2-c3d4-7e5f-8a9b-000000000002", "stamp": "2", "notebook": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c", "order": "zz-!", "width": 595, "height": 842, "pdf": {"file": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "page": "3"}},
+   {"id": "0190a1b2-c3d4-7e5f-8a9b-000000000003", "stamp": "3", "notebook": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "order": "V000", "width": 595, "height": 842},
+   {"id": "0190a1b2-c3d4-7e5f-8a9b-000000000004", "stamp": "4", "notebook": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c", "order": "", "width": 595, "height": 842},
+   {"id": "0190a1b2-c3d4-7e5f-8a9b-000000000005", "stamp": "5", "notebook": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c", "order": "V001", "width": "595", "height": 842}
+ ]}

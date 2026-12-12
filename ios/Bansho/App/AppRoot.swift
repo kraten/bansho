@@ -7,10 +7,15 @@ struct AppRoot: View {
     @State private var overlays = Overlays()
     @State private var editor: EditorModel? = Snapshot.scene("editor") ? DemoEditor.make() : nil
     @State private var session: EditorSession? = Snapshot.scene("editor") ? DemoEditor.session() : nil
+    /// The notebook open in the editor, or nil for the library.
+    @State private var opened: String? = Snapshot.scene("notebook") ? DemoEditor.seededNotebook() : nil
 
     var body: some View {
         Group {
-            if let editor, let session {
+            if let opened {
+                EditorHost(notebookId: opened, library: DeviceLibrary.shared) { self.opened = nil }
+                    .id(opened)
+            } else if let editor, let session {
                 EditorScreen(editor: editor) {
                     GeometryReader { box in
                         EditorCanvas(
@@ -46,6 +51,18 @@ enum DemoEditor {
         model.canUndo = true
         PanelScenes.prepare(model)
         return model
+    }
+
+    /// A notebook in the device's library (BANSHO_HOME in a snapshot run), made if there is none.
+    static func seededNotebook() -> String {
+        let library = DeviceLibrary.shared
+        if let first = library.liveNotebooks.first { return first.id }
+        let now = HlcClock.systemMillis()
+        let notebook = Notebook(id: Ids.next(), title: "Organic Chemistry", folderId: nil, cover: 0, paper: .default,
+                                pageSize: .a4, favorite: false, createdAt: now, updatedAt: now, openedAt: now, trashedAt: nil)
+        library.saveNotebook(notebook)
+        library.savePage(Page(id: Ids.next(), notebookId: notebook.id, orderKey: OrderKey.first, size: .a4, paper: .default, pdf: nil))
+        return notebook.id
     }
 
     static func session() -> EditorSession {

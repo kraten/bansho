@@ -120,8 +120,12 @@ final class EditorModel {
 
     /// Leaves the editor for the library.
     var onBack: () -> Void = {}
-    /// Saves the tools when they change; the library store keeps them for every notebook.
+    /// Saves the tools when they change; the settings keep them for every notebook.
     var onToolsSaved: (ToolState) -> Void = { _ in }
+    /// Keeps the lock of this notebook, on this device.
+    var onLockSaved: (Bool) -> Void = { _ in }
+    /// Keeps how pages follow each other, for every notebook.
+    var onPageFlowSaved: (PageFlow) -> Void = { _ in }
     /// Asked by the chrome; carried out by the canvas, which knows the pages.
     weak var canvas: EditorCanvasActions?
 
@@ -167,11 +171,13 @@ final class EditorModel {
     func setLocked(_ locked: Bool) {
         if locked { canvas?.clearSelection() }
         self.locked = locked
+        onLockSaved(locked)
         canvas?.lockChanged()
     }
 
     func setPageFlow(_ flow: PageFlow) {
         pageFlow = flow
+        onPageFlowSaved(flow)
         canvas?.pageFlowChanged()
     }
 }
