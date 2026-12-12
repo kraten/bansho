@@ -89,6 +89,7 @@ final class NotebookSurface: PKCanvasView {
     let edgeInset: CGFloat = 16
     private(set) var fitScale: CGFloat = 1
     private var laidOutWidth: CGFloat = 0
+    private var positioned = false
     /// Called whenever the zoom or the scroll changes.
     var onViewport: (() -> Void)?
 
@@ -115,6 +116,11 @@ final class NotebookSurface: PKCanvasView {
             laidOutWidth = bounds.width
             relayout(keepZoom: true)
         }
+        // The notebook opens at its top, below the bars.
+        if !positioned, bounds.height > 0, contentSize.height > 0 {
+            positioned = true
+            contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)
+        }
         // PencilKit keeps its drawing view at the front; the pages stay beneath it.
         if subviews.first !== underlay { sendSubviewToBack(underlay) }
     }
@@ -131,6 +137,8 @@ final class NotebookSurface: PKCanvasView {
 
     func relayout(keepZoom: Bool) {
         guard bounds.width > 0 else { return }
+        // The point of the notebook at the top of the view stays there.
+        let topDoc = zoomScale > 0 ? (contentOffset.y + contentInset.top) / zoomScale : 0
         let ratio = fitScale > 0 ? zoomScale / fitScale : 1
         fitScale = fitScaleFor(bounds.size)
         minimumZoomScale = layout.horizontal ? fitScale : fitScale * 0.4
@@ -138,6 +146,9 @@ final class NotebookSurface: PKCanvasView {
         let wanted = keepZoom ? min(max(fitScale * ratio, minimumZoomScale), maximumZoomScale) : fitScale
         if abs(zoomScale - wanted) > 0.0001 { zoomScale = wanted }
         fitContent()
+        if positioned {
+            contentOffset = CGPoint(x: contentOffset.x, y: max(topDoc, 0) * zoomScale - contentInset.top)
+        }
     }
 
     /// The scrollable area is the notebook at the current zoom, centred

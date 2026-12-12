@@ -6,11 +6,22 @@ import SwiftUI
 struct AppRoot: View {
     @State private var overlays = Overlays()
     @State private var editor: EditorModel? = Snapshot.scene("editor") ? DemoEditor.make() : nil
+    @State private var session: EditorSession? = Snapshot.scene("editor") ? DemoEditor.session() : nil
 
     var body: some View {
         Group {
-            if let editor {
-                EditorScreen(editor: editor) { DemoPages() }
+            if let editor, let session {
+                EditorScreen(editor: editor) {
+                    GeometryReader { box in
+                        EditorCanvas(
+                            editor: editor,
+                            session: session,
+                            topInset: editorBarReach(width: box.size.width),
+                            bottomReserve: TrayMetrics.reachWithMenu
+                        )
+                        .ignoresSafeArea()
+                    }
+                }
             } else {
                 LibraryView().iconGalleryIfAsked()
             }
@@ -34,6 +45,13 @@ enum DemoEditor {
         model.currentPage = 1
         model.canUndo = true
         return model
+    }
+
+    static func session() -> EditorSession {
+        let pages = (1...5).map { SessionPage(id: "p\($0)", orderKey: "m\($0)", size: .a4, paper: .default) }
+        let session = EditorSession(storage: MemoryNotebook(title: "Organic Chemistry", pages: pages))
+        session.open()
+        return session
     }
 }
 
