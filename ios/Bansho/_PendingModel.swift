@@ -1,27 +1,8 @@
+import BanshoModel
+import SwiftUI
 // TEMPORARY: stand-ins for model types being ported in another branch. Deleted when it merges.
 import BanshoModel
 
-
-// TEMPORARY: stand-ins for the tray art and sticker shelf being ported in another branch.
-import SwiftUI
-
-struct PencilArt: View { let ink: Color; var body: some View { Rectangle().fill(ink).frame(width: 36, height: 60) } }
-struct BallpointArt: View { let ink: Color; var body: some View { Rectangle().fill(ink).frame(width: 36, height: 60) } }
-struct HighlighterArt: View { let ink: Color; var body: some View { Rectangle().fill(ink).frame(width: 36, height: 60) } }
-struct EraserArt: View { var body: some View { Rectangle().fill(.gray).frame(width: 49, height: 60) } }
-struct TextKeyArt: View { let ink: Color; var body: some View { Text("T").foregroundStyle(ink) } }
-struct PictureArt: View { let lift: CGFloat; var body: some View { Color.green.opacity(0.3) } }
-struct LinkArt: View { let lift: CGFloat; var body: some View { Color.blue.opacity(0.3) } }
-struct TableArt: View { let lift: CGFloat; var body: some View { Color.gray.opacity(0.3) } }
-struct ShapesArt: View {
-    let square: CGFloat; let circle: CGFloat; let triangle: CGFloat; let front: Int; let fill: Color
-    var body: some View { Circle().fill(fill) }
-}
-enum ShapesArtDefaults { static let yellow = Color(argb: 0xFFFC_D34D) }
-enum ShapeStand { static func shapeAt(x: Float, y: Float, lifts: [Float], front: Int) -> Int { x < 0 ? 1 : 0 } }
-
-final class StickerArtStub { let width: Float = 1; let height: Float = 1; func draw(in context: CGContext, rect: CGRect) {} }
-@MainActor final class StickerShelf { static let shared = StickerShelf(); func art(_ key: String, tint: UInt32) -> StickerArtStub? { nil } }
 
 // TEMPORARY: stand-ins for the cards the panels port will provide.
 extension View {

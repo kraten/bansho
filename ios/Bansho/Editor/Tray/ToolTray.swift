@@ -441,9 +441,9 @@ private struct ShapesTool: View {
     /// Which shape lies under a point of the slot, as it stands at this moment.
     private func shapeAt(_ point: CGPoint, _ size: CGSize, lifts: [CGFloat], front: Int) -> Int {
         ShapeStand.shapeAt(
-            x: Float(point.x - size.width / 2),
-            y: Float(point.y - size.height / 2),
-            lifts: lifts.map { Float($0) },
+            x: point.x - size.width / 2,
+            y: point.y - size.height / 2,
+            lifts: lifts,
             front: front
         )
     }
@@ -474,7 +474,7 @@ private struct ShapeLifts: View, @MainActor Animatable {
 /// The background new shapes are filled with in the tray: the shape look's
 /// fill when it has one, else AFFiNE's yellow.
 func trayShapeFill(_ look: VectorStyle) -> Color {
-    look.hasFill ? Color(argb: look.fillColor | 0xFF00_0000) : ShapesArtDefaults.yellow
+    trayShapeFill(background: look.hasFill ? look.fillColor : 0)
 }
 
 // MARK: - The menu that slides out

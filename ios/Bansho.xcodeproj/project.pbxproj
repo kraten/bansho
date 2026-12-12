@@ -9,10 +9,12 @@
 /* Begin PBXBuildFile section */
 		B0A000000000000000000001 /* BanshoModel in Frameworks */ = {isa = PBXBuildFile; productRef = B0A000000000000000000002 /* BanshoModel */; };
 		B0A000000000000000000013 /* BanshoPencil in Frameworks */ = {isa = PBXBuildFile; productRef = B0A000000000000000000014 /* BanshoPencil */; };
+		1DC81A7CDA3723D0DD6430C0 /* stickers in Resources */ = {isa = PBXBuildFile; fileRef = EE9383B0B051C638426C76F2 /* stickers */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		B0A000000000000000000003 /* Bansho.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Bansho.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EE9383B0B051C638426C76F2 /* stickers */ = {isa = PBXFileReference; lastKnownFileType = folder; name = stickers; path = ../android/app/src/main/assets/stickers; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -40,6 +42,7 @@
 			isa = PBXGroup;
 			children = (
 				B0A000000000000000000004 /* Bansho */,
+				EE9383B0B051C638426C76F2 /* stickers */,
 				B0A000000000000000000007 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -121,6 +124,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1DC81A7CDA3723D0DD6430C0 /* stickers in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

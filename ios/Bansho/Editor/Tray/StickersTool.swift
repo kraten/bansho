@@ -55,14 +55,6 @@ enum StickerStand {
     static func top(_ which: Which, lift: CGFloat) -> CGFloat { (which == .face ? faceTop : arrowTop) - rise * lift }
 }
 
-/// The two stickers that stand for all the others wherever the app needs a
-/// small picture of "stickers" or of "arrows": on the tray and in its card.
-enum StickerMarks {
-    /// A pig drawn looking over an edge, which is how it stands in the tray: looking over the tray's own.
-    static let face = "cheeky-piggies/love-blows"
-    static let arrow = "arrows/arrow-28"
-}
-
 /// The sticker or the arrow, standing in its own slot of the tray, shown as a
 /// sticker cut from its sheet. It is not a tool to hold: touching it opens its
 /// card. It rises when a pen points at it, a finger presses it, or its card is

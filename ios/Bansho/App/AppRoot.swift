@@ -23,7 +23,7 @@ struct AppRoot: View {
                     }
                 }
             } else {
-                LibraryView().iconGalleryIfAsked()
+                ArtGalleryGate { LibraryView() }.iconGalleryIfAsked()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
