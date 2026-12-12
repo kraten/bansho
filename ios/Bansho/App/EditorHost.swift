@@ -32,10 +32,10 @@ struct EditorHost: View {
         editor.onExport = { [weak editor, weak session] in
             guard let editor, let session else { return }
             let pages = session.pages
+            let painter = ElementPainter(pictures: CanvasPictures(read: { [weak session] hash in session?.storage.file(hash) }))
             let result = PdfExporter.export(title: session.title, sizes: pages.map(\.size)) { context, index in
                 let page = pages[index]
-                PagePainter.drawBackground(context, size: page.size, paper: page.paper, scale: 1, pixel: 0)
-                InkPainter.draw(session.strokes(page.id), in: context, darkPaper: page.paper.tone.dark)
+                painter.drawPage(page, elements: session.elements(page.id), in: context)
             }
             switch result {
             case let .done(url, _): editor.shareFile = url
