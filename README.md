@@ -10,9 +10,11 @@ The app they study in should not cost them again every month.
 
 Early. Android comes first, built natively for Samsung tablets and the S Pen.
 iPhone and iPad follow as one native app on the same document format; it has
-just started, in [`ios`](ios/README.md). The web has just started too, in
-[`web`](web/README.md): one page to write on in the browser, kept in the
-browser and nowhere else.
+just started, in [`ios`](ios/README.md). The web app, in
+[`web`](web/README.md), is the Android app in the browser: the library, and
+notebooks of pages with the same tray, bars, selection and pages overview,
+kept in the browser, and synced through your Google Drive with the other apps
+if you turn sync on.
 
 The Android app builds, and its document logic, storage and every screen are
 covered by automated tests. The writing surface itself still needs its pass on
@@ -42,7 +44,7 @@ What is built on Android:
   [docs/spec/sync-format.md](docs/spec/sync-format.md)
 - Palm rejection, S Pen button as eraser, pen hover preview, two-finger tap to undo
 
-What does not exist yet: a usable iPhone and iPad app, a usable web app, audio.
+What does not exist yet: a usable iPhone and iPad app, audio.
 See the [roadmap](docs/roadmap.md).
 
 ## Privacy
@@ -90,10 +92,26 @@ are asked for, and Bansho has no analytics of its own (the diagnostics above
 are ML Kit's, and only while writing to type is on or a background is being
 removed).
 
-The web client is local only for now. It keeps its page in your browser's own
-storage, needs no account and goes online for nothing: its content security
-policy lets the page reach no server at all. A page leaves the browser only
-when you save a copy yourself.
+The web client keeps its notebooks in your browser's own storage and needs no
+account. It goes online for exactly two things you start:
+
+- **Sync, only if you turn it on.** Until you do, it never loads anything from
+  Google. Turning sync on (library menu, Sync) signs in with Google in a
+  window of Google's own and asks for the same one thing as on Android, the
+  hidden app data folder in your Drive; the library then syncs with that
+  folder exactly as the Android app does, and the same words above about what
+  is kept there apply. Google's access lasts an hour at a time and is kept in
+  your browser, sent only to Google; the browser's id for sync is made in the
+  browser and kept there. Disconnecting gives the access back.
+- **A YouTube video's title and picture.** When you add a YouTube address, it
+  asks YouTube for the video's title, channel and picture, once, as the
+  Android app does.
+
+Its content security policy lets the page reach Google's sign-in
+(`accounts.google.com`), Drive's API (`www.googleapis.com`) and those two
+YouTube addresses, and no other server, so it fetches no previews of other web
+pages. Otherwise a notebook leaves the browser only as a PDF you share
+yourself.
 
 The other way out is one you open yourself: a linked folder. Bansho then
 keeps a copy of your notebooks in a folder you picked, which Android lets it
@@ -146,7 +164,7 @@ when you add `-Proborazzi.test.record=true`.
 | `android/mcp` | The connector for Claude: reads and adds to the notebooks in a linked folder. Runs on a computer. |
 | `ios/Bansho` | The iPhone and iPad app, one universal build. Just started: see [ios/README.md](ios/README.md). |
 | `ios/BanshoModel` | The document model as a Swift package, matched to `android/core/model`. |
-| `web` | The web client, a static site in TypeScript: the stroke format, the page file and a first page to write on. Just started: see [web/README.md](web/README.md). |
+| `web` | The web client, a static site in TypeScript: the library and the editor as on Android, the document formats, and the notebooks kept in the browser. See [web/README.md](web/README.md). |
 | `docs/spec` | The formats every platform must read and write identically: strokes, stickers, text, pictures, the linked folder. |
 | `docs/spec/fixtures` | Shared vectors that the Android, the iPhone and iPad, and the web apps all check themselves against. |
 

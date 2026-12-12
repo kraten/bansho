@@ -1,0 +1,12 @@
+{
+    "format": "bansho",
+    "kind": "device",
+    "version": 1,
+    "id": "01890000-0000-7000-8000-0000000000a1",
+    "name": "Galaxy Tab S10 FE",
+    "platform": "android",
+    "app": "0.1.0",
+    "seen": 1765000009000,
+    "wrote": 2,
+    "read": {}
+}

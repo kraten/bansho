@@ -1,0 +1,148 @@
+/*
+ * Bansho's interface tokens, the same values as Android's
+ * `ui/theme/Theme.kt` (`LightTones`, `DarkTones`, `BanshoType`),
+ * `ui/theme/Corners.kt` and the tray's own `TrayColors` in
+ * `ui/editor/tray/ToolTray.kt`. Every screen on the web takes its colours,
+ * corners and type from here, so the web looks as Android does.
+ *
+ * Android measures in dp and sp; one dp is one CSS pixel here.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Tone, by day. */
+  --tone-surface: #ffffff;
+  --tone-canvas: #f1f1f3;
+  --tone-field: #f2f3f7;
+  --tone-pressed: #e3e5ec;
+  --tone-line: #e3e4e9;
+  --tone-ink: #1b1c20;
+  --tone-body: #3f424a;
+  --tone-quiet: #666a75;
+  --tone-accent: #2f6fed;
+  --tone-accent-pressed: #2459c9;
+  --tone-accent-soft: #dde8ff;
+  --tone-on-accent: #ffffff;
+  --tone-danger: #d03a2f;
+  --tone-danger-pressed: #ae2e25;
+  --tone-scrim: rgb(16 17 20 / 0.4);
+  --tone-dashes: #c3c7d1;
+  --tone-swatch-edge: rgb(0 0 0 / 0.12);
+  --tone-shadow: rgb(16 24 40 / 0.15);
+
+  /* The tray's own colours, by day. */
+  --tray-panel: #fbfbfc;
+  --tray-border: #e3e2e4;
+  --tray-icon: #77757d;
+  --tray-icon-disabled: #b3b3b3;
+  --tray-icon-primary: #141414;
+  --tray-primary: #1e96eb;
+  --tray-hover: rgb(0 0 0 / 0.04);
+  --tray-pool: rgb(0 0 0 / 0.08);
+  --tray-sink: rgb(0 0 0 / 0.07);
+  --tray-text: #121212;
+  --tray-text-quiet: #5f5e66;
+  --tray-inside-border: #e6e6e6;
+  --tray-dot-edge: rgb(0 0 0 / 0.1);
+  --tray-shadow: rgb(0 0 0 / 0.14);
+
+  /* Corners. */
+  --corner-small: 8px;
+  --corner-control: 12px;
+  --corner-card: 16px;
+  --corner-sheet: 28px;
+  --corner-pill: 999px;
+
+  /* Type: the system's serif for the few large titles, the system face for the rest. */
+  --face-display: ui-serif, "New York", "Noto Serif", Georgia, "Times New Roman", serif;
+  --face-text: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --type-display: 600 34px / 42px var(--face-display);
+  --type-display-tracking: -0.3px;
+  --type-title: 600 22px / 28px var(--face-display);
+  --type-name: 600 16px / 21px var(--face-text);
+  --type-lead: 400 16px / 22px var(--face-text);
+  --type-body: 400 15px / 21px var(--face-text);
+  --type-action: 500 15px / 20px var(--face-text);
+  --type-note: 400 13px / 17px var(--face-text);
+}
+
+/* The same paper by lamplight: a warm charcoal, not the usual blue slate. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --tone-surface: #1e1d1b;
+    --tone-canvas: #141413;
+    --tone-field: #2a2926;
+    --tone-pressed: #383733;
+    --tone-line: #393835;
+    --tone-ink: #f1efea;
+    --tone-body: #d2cec7;
+    --tone-quiet: #a29e97;
+    --tone-accent: #7aa5ff;
+    --tone-accent-pressed: #6390f0;
+    --tone-accent-soft: #263552;
+    --tone-on-accent: #0d1830;
+    --tone-danger: #ff8f80;
+    --tone-danger-pressed: #ec7a6b;
+    --tone-scrim: rgb(0 0 0 / 0.6);
+    --tone-dashes: #57554f;
+    --tone-swatch-edge: rgb(255 255 255 / 0.25);
+    --tone-shadow: rgb(0 0 0 / 0.45);
+
+    --tray-panel: #282725;
+    --tray-border: #3b3a37;
+    --tray-icon: #aba7a0;
+    --tray-icon-disabled: #5e5c58;
+    --tray-icon-primary: #f1efea;
+    --tray-primary: #5db2f5;
+    --tray-hover: rgb(255 255 255 / 0.09);
+    --tray-pool: rgb(255 255 255 / 0.14);
+    --tray-sink: rgb(0 0 0 / 0.32);
+    --tray-text: #f1efea;
+    --tray-text-quiet: #b0aca5;
+    --tray-inside-border: #3b3a37;
+    --tray-dot-edge: rgb(255 255 255 / 0.25);
+    --tray-shadow: rgb(0 0 0 / 0.5);
+  }
+}
+
+/* Dark chosen in the app's own appearance menu, whatever the system says. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --tone-surface: #1e1d1b;
+  --tone-canvas: #141413;
+  --tone-field: #2a2926;
+  --tone-pressed: #383733;
+  --tone-line: #393835;
+  --tone-ink: #f1efea;
+  --tone-body: #d2cec7;
+  --tone-quiet: #a29e97;
+  --tone-accent: #7aa5ff;
+  --tone-accent-pressed: #6390f0;
+  --tone-accent-soft: #263552;
+  --tone-on-accent: #0d1830;
+  --tone-danger: #ff8f80;
+  --tone-danger-pressed: #ec7a6b;
+  --tone-scrim: rgb(0 0 0 / 0.6);
+  --tone-dashes: #57554f;
+  --tone-swatch-edge: rgb(255 255 255 / 0.25);
+  --tone-shadow: rgb(0 0 0 / 0.45);
+
+  --tray-panel: #282725;
+  --tray-border: #3b3a37;
+  --tray-icon: #aba7a0;
+  --tray-icon-disabled: #5e5c58;
+  --tray-icon-primary: #f1efea;
+  --tray-primary: #5db2f5;
+  --tray-hover: rgb(255 255 255 / 0.09);
+  --tray-pool: rgb(255 255 255 / 0.14);
+  --tray-sink: rgb(0 0 0 / 0.32);
+  --tray-text: #f1efea;
+  --tray-text-quiet: #b0aca5;
+  --tray-inside-border: #3b3a37;
+  --tray-dot-edge: rgb(255 255 255 / 0.25);
+  --tray-shadow: rgb(0 0 0 / 0.5);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}

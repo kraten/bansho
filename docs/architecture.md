@@ -80,13 +80,54 @@ numbers per stroke, not its samples.
 ## The web client
 
 `web` is plain TypeScript, built by Vite into static files for any static host
-(Cloudflare Pages is the plan; see `web/README.md`). It starts local only: one
-scratch page, the same page file as the iPhone and iPad app's, kept in the
-browser's own storage, with no account, no analytics and no network calls. The
-deployed site's content security policy lets the page reach no server at all.
-Pages move in and out as files the person opens or saves. Reading the same
-Google Drive folder as the other apps comes once sync has been tried on
-Android.
+(Cloudflare Pages is the plan; see `web/README.md`). It is local first: a
+library of notebooks kept in the browser's IndexedDB (`web/src/store`), with
+the linked folder's record fields and hybrid-clock stamps, no account and no
+analytics. It goes online for exactly two things the person starts: Google
+Drive sync, once they turn it on, and a YouTube video's title and picture,
+fetched once when a YouTube address is added, as Android does. The deployed
+site's content security policy lets the page reach Google's sign-in, Drive's
+API and those two YouTube addresses, and no other server.
+
+Sync on the web (`web/src/sync`) is Android's, ported: the same store in the
+person's Drive app data folder, the same files (`records.ts`, `format.ts`,
+gzip by `CompressionStream`), and `SyncEngine` step for step (`engine.ts`),
+so a browser is one more device beside a tablet and an iPad. The IndexedDB
+store is its `LibrarySync` side: each element on a page has a row of its own
+with its own stamp (what is on a page is still kept as one page file),
+deletions are kept as rows once the library has synced, and rows carry
+Android's unsent mark and `by`. A save from the editor hands the store the
+page as last read too, so only what the editor changed is written, element by
+element, and another device's change on the same page survives; an undo lays
+back only its own step. `drive.ts` speaks Drive's REST API with `fetch`, as
+Android's `DriveStore`; `google.ts` signs in with Google Identity Services'
+token model, loaded only once sync is on; `cloud.ts` syncs after changes, when
+the tab returns and every minute, one tab at a time through Web Locks, as
+Android's `CloudSync`. What arrives shows at once in the library and in an
+open notebook, in this tab or another. Settings that sync are written in
+Android's own values (`settings.ts`). Shared stores written by Android and the
+iPad (`docs/spec/fixtures/sync`) prove the web reads them to the same library.
+
+The screens follow Android's. `src/main.ts` shows the library or a notebook,
+as the address says. A notebook open on the editor is a `NotebookSession`
+(`src/app/notebook.ts`, Android's `EditorSession`): its pages in memory, one
+undo history for ink and for pages added, moved, re-papered and deleted, and
+a queue of writes to the store, what is on a page written once the pen
+pauses. The pages are laid out and viewed by ports of `PageLayout` and
+`Camera` (`src/app/layout.ts`), and drawn and touched by `src/app/surface.ts`,
+the web's `InkCanvasView`: down the screen or across, fit width at 100%,
+picking things up with any tool, the selection's frame and handles, typing,
+links. Round it stand the chrome (`src/editor`) and the tray (`src/tray`),
+ports of Android's Compose screens, kept in step by `src/app/editorScreen.ts`.
+
+Pages hold every element Android writes (strokes, shapes, typed words,
+pictures, stickers, web cards and tables) and draw them, and keep kinds from
+newer apps whole, with any record field the web does not use, so a page that
+passes through the web comes out with everything it went in with. Shapes are
+drawn by a port of `Sketcher.kt` that matches Android to the bit, and the
+precise eraser by a port of `Eraser.kt`. A moved, turned or sized selection
+changes a stroke's transform, but a shape's box or a box of words' letters,
+as Android does, so outlines keep their width.
 
 ## The Android app
 
@@ -190,7 +231,8 @@ random order, and checks they end up with the same library.
   vectors. The iOS workflow runs it, and builds the app for the simulators and
   for devices, whenever `ios` or `docs/spec` changes.
 - `web`: `npm test` checks the TypeScript port against the same shared vectors,
-  with the page file, the editor's history and the eraser. The web workflow
+  with the page file, the library store, the open notebook and its history,
+  the page layout, the eraser and the editor's chrome. The web workflow
   runs it, and builds the site, whenever `web` or `docs/spec` changes.
 - `core/data`: the database, the file store, the linked folder, sync between
   simulated devices and the Drive transport against a stand-in for Drive,

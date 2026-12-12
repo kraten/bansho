@@ -1,0 +1,1256 @@
+/*
+ * The editor's chrome, as Android draws it (`ui/editor/EditorScreen.kt`,
+ * `PagesPanel.kt`, `SelectionCards.kt`, `ui/components/Controls.kt`).
+ * One dp is one CSS pixel. Colours, corners and type come from
+ * `ui/theme.css`. Every class starts with `ed-` so nothing here reaches the
+ * rest of the app, nor the app's own rules reach in.
+ */
+
+/* ---- Shared parts --------------------------------------------------------------------------- */
+
+/*
+ * Resets for the editor's own elements only, at no weight at all, so every
+ * rule below wins over them whatever its order.
+ */
+:where([class^="ed-"], [class*=" ed-"]) {
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where([class^="ed-"], [class*=" ed-"])::before,
+:where([class^="ed-"], [class*=" ed-"])::after {
+  box-sizing: border-box;
+}
+
+:where(button[class^="ed-"], button[class*=" ed-"]) {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:where(button[class^="ed-"], button[class*=" ed-"]):disabled {
+  cursor: default;
+}
+
+:where(p[class^="ed-"], p[class*=" ed-"], h2[class^="ed-"], h2[class*=" ed-"]) {
+  margin: 0;
+}
+
+:where([class^="ed-"], [class*=" ed-"])[hidden] {
+  display: none !important;
+}
+
+svg.ed-icon {
+  display: block;
+  flex: none;
+}
+
+/* A hairline edge drawn over the surface, as Compose's border is: it takes no room. */
+.ed-edge {
+  position: relative;
+}
+
+.ed-edge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid var(--edge, var(--tone-line));
+  pointer-events: none;
+}
+
+/* The icon that acts as a button: 48 across, its patch of tone 44. */
+.ed-icon-action {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: var(--tone-ink);
+  transition: color 90ms linear;
+}
+
+.ed-icon-action.ed-quiet {
+  color: var(--tone-quiet);
+}
+
+.ed-icon-action::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 90ms linear;
+}
+
+.ed-icon-action > svg {
+  position: relative;
+}
+
+@media (hover: hover) {
+  .ed-icon-action:not(:disabled):hover::before {
+    background: var(--tone-field);
+  }
+}
+
+.ed-icon-action:not(:disabled):active::before {
+  background: var(--tone-field);
+}
+
+.ed-icon-action.ed-active {
+  color: var(--tone-accent);
+}
+
+.ed-icon-action.ed-active::before,
+.ed-icon-action.ed-active:hover::before {
+  background: var(--tone-accent-soft);
+}
+
+.ed-icon-action:disabled {
+  color: color-mix(in srgb, var(--tone-quiet) 45%, transparent);
+}
+
+.ed-icon-action:focus-visible {
+  outline: none;
+}
+
+.ed-icon-action:focus-visible::before {
+  box-shadow: inset 0 0 0 2px var(--tone-ink);
+}
+
+/* The white bar that floats over the page. */
+.ed-floating-bar {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 2px;
+  border-radius: var(--corner-pill);
+  background: var(--tone-surface);
+  /* floatShadow(28dp): straight down 4, a blur of 14 on Android, 17 in CSS's measure. */
+  box-shadow: 0 4px 17px var(--tone-shadow);
+  pointer-events: auto;
+}
+
+.ed-bar-rule {
+  flex: none;
+  width: 1.5px;
+  height: 22px;
+  margin: 0 4px;
+  border-radius: 1px;
+  background: var(--tone-line);
+}
+
+/* Android trims a lone line of text to its font's own height: 13 point type stands 15 tall. */
+.ed-section-label {
+  font: var(--type-note);
+  line-height: 15px;
+  color: var(--tone-quiet);
+}
+
+/* ---- Popups ---------------------------------------------------------------------------------- */
+
+.ed-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  font: var(--type-body);
+  color: var(--tone-ink);
+}
+
+.ed-popup.ed-pass {
+  pointer-events: none;
+}
+
+.ed-popup.ed-pass > :not(.ed-catcher) {
+  pointer-events: auto;
+}
+
+.ed-catcher {
+  position: absolute;
+  inset: 0;
+}
+
+.ed-popup > :not(.ed-catcher) {
+  position: absolute;
+}
+
+.ed-popup > :focus {
+  outline: none;
+}
+
+/* The window behind a dialog dims, and the dialog stands in its middle. */
+.ed-popup-dialog {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+}
+
+.ed-popup-dialog > .ed-catcher {
+  position: fixed;
+  background: rgb(0 0 0 / 0.6);
+  animation: ed-fade-in 150ms linear;
+}
+
+.ed-popup-dialog > :not(.ed-catcher) {
+  position: relative;
+}
+
+@keyframes ed-fade-in {
+  from {
+    background: rgb(0 0 0 / 0);
+  }
+}
+
+/* ---- Menus ----------------------------------------------------------------------------------- */
+
+.ed-menu {
+  display: flex;
+  min-width: 112px;
+  max-width: 280px;
+  border-radius: var(--corner-card);
+  background: var(--tone-surface);
+  box-shadow:
+    0 1px 3px rgb(16 24 40 / 0.1),
+    0 6px 16px -2px var(--tone-shadow);
+}
+
+.ed-menu-scroll {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+}
+
+.ed-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  text-align: start;
+  white-space: nowrap;
+  font: var(--type-action);
+  color: var(--tone-ink);
+  transition: background-color 90ms linear;
+}
+
+.ed-menu-item.ed-checked {
+  font-weight: 600;
+  color: var(--tone-accent);
+}
+
+.ed-menu-item.ed-danger {
+  color: var(--tone-danger);
+}
+
+.ed-menu-item:disabled {
+  color: color-mix(in srgb, var(--tone-quiet) 60%, transparent);
+}
+
+@media (hover: hover) {
+  .ed-menu-item:not(:disabled):hover {
+    background: color-mix(in srgb, var(--tone-ink) 8%, transparent);
+  }
+}
+
+.ed-menu-item:not(:disabled):active {
+  background: color-mix(in srgb, var(--tone-ink) 10%, transparent);
+}
+
+.ed-menu-item:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--tone-ink) 10%, transparent);
+}
+
+.ed-menu-lead {
+  display: flex;
+  flex: none;
+  min-width: 24px;
+}
+
+.ed-menu-text {
+  flex: 1;
+  padding-left: 12px;
+}
+
+.ed-menu-trail {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  min-width: 24px;
+  margin-left: 12px;
+  color: var(--tone-accent);
+}
+
+.ed-menu-trail-text {
+  font: var(--type-note);
+  color: var(--tone-quiet);
+}
+
+.ed-menu-divider {
+  height: 1px;
+  background: var(--tone-line);
+}
+
+/* Material's menu grows out of the corner nearest the button that opened it. */
+.ed-grow-down {
+  animation: ed-menu-grow 120ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+@keyframes ed-menu-grow {
+  from {
+    transform: scale(0.8);
+  }
+}
+
+/* ---- Buttons, fields, swatches --------------------------------------------------------------- */
+
+.ed-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--corner-control);
+  font: var(--type-action);
+  white-space: nowrap;
+  transition: background-color 90ms linear;
+}
+
+.ed-button-primary {
+  background: var(--tone-accent);
+  color: var(--tone-on-accent);
+}
+
+.ed-button-primary:not(:disabled):active {
+  background: var(--tone-accent-pressed);
+}
+
+.ed-button-plain {
+  background: var(--tone-field);
+  color: var(--tone-ink);
+}
+
+.ed-button-plain:not(:disabled):active {
+  background: var(--tone-pressed);
+}
+
+.ed-button-danger {
+  background: var(--tone-danger);
+  color: var(--tone-on-accent);
+}
+
+.ed-button-danger:not(:disabled):active {
+  background: var(--tone-danger-pressed);
+}
+
+.ed-button:disabled {
+  background: var(--tone-field);
+  color: color-mix(in srgb, var(--tone-quiet) 70%, transparent);
+}
+
+.ed-button:focus-visible,
+.ed-text-action:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--tone-ink);
+}
+
+.ed-text-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 48px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: var(--corner-control);
+  font: var(--type-action);
+  white-space: nowrap;
+  transition: background-color 90ms linear;
+}
+
+.ed-text-action:not(:disabled):active {
+  background: var(--tone-field);
+}
+
+.ed-ink-body {
+  color: var(--tone-body);
+}
+
+.ed-ink-ink {
+  color: var(--tone-ink);
+}
+
+.ed-ink-accent {
+  color: var(--tone-accent);
+}
+
+.ed-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: var(--corner-control);
+  background: var(--tone-field);
+  color: var(--tone-quiet);
+  cursor: text;
+}
+
+.ed-field:focus-within {
+  box-shadow: inset 0 0 0 2px var(--tone-accent);
+}
+
+.ed-field-input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: var(--type-body);
+  color: var(--tone-ink);
+  caret-color: var(--tone-accent);
+}
+
+.ed-field-input::placeholder {
+  color: var(--tone-quiet);
+  opacity: 1;
+}
+
+.ed-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.ed-swatch-dot {
+  position: relative;
+  width: var(--dot, 24px);
+  height: var(--dot, 24px);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--tone-swatch-edge);
+}
+
+.ed-swatch-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--dot, 24px) + 10px);
+  height: calc(var(--dot, 24px) + 10px);
+  border: 2px solid var(--tone-accent);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* No colour at all: a stroke from the lower left to the upper right, round at its ends. */
+.ed-swatch-cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--dot, 24px) * 0.905);
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--tone-quiet);
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.ed-swatch:focus-visible {
+  outline: 2px solid var(--tone-ink);
+  outline-offset: -2px;
+}
+
+.ed-choice-row {
+  display: flex;
+  padding: 3px;
+  border-radius: var(--corner-control);
+  background: var(--tone-field);
+}
+
+.ed-choice {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: var(--corner-small);
+  font: var(--type-action);
+  color: var(--tone-quiet);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ed-choice[aria-checked="true"] {
+  background: var(--tone-surface);
+  color: var(--tone-ink);
+  box-shadow: 0 1px 5.6px var(--tone-shadow);
+}
+
+.ed-choice:focus-visible {
+  outline: 2px solid var(--tone-ink);
+  outline-offset: -2px;
+}
+
+/* ---- Dialogs --------------------------------------------------------------------------------- */
+
+.ed-dialog {
+  width: min(var(--dialog-width, 440px), calc(100vw - 48px));
+  margin: 24px 0;
+  padding: 26px 28px 18px;
+  border-radius: var(--corner-sheet);
+  background: var(--tone-surface);
+  color: var(--tone-ink);
+}
+
+.ed-dialog-title {
+  font: var(--type-title);
+  color: var(--tone-ink);
+}
+
+.ed-dialog-body {
+  margin-top: 18px;
+}
+
+.ed-dialog-text {
+  font: var(--type-body);
+  color: var(--tone-body);
+}
+
+.ed-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.ed-pop-in {
+  animation: ed-pop 160ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+@keyframes ed-pop {
+  from {
+    transform: scale(0.94);
+  }
+}
+
+/* The progress of a PDF being written: the part done, a gap, then the rest of the track. */
+.ed-progress {
+  display: flex;
+  gap: 4px;
+  height: 4px;
+  margin-top: 14px;
+}
+
+.ed-progress-done,
+.ed-progress-rest {
+  height: 4px;
+  border-radius: 2px;
+}
+
+.ed-progress-done {
+  background: var(--tone-accent);
+}
+
+.ed-progress-rest {
+  flex: 1;
+  background: var(--tone-canvas);
+}
+
+/* ---- Tips ------------------------------------------------------------------------------------ */
+
+.ed-tip {
+  position: fixed;
+  z-index: 60;
+  min-height: 24px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--tone-ink);
+  color: var(--tone-surface);
+  font: var(--type-note);
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---- The bars at the top --------------------------------------------------------------------- */
+
+.ed-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font: var(--type-body);
+  color: var(--tone-ink);
+}
+
+.ed-bars {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 10px
+    calc(12px + env(safe-area-inset-left));
+  pointer-events: none;
+  transition:
+    transform 240ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 0s;
+}
+
+/* While the page has the screen to itself, the bars rise out of sight. */
+.ed-bars.ed-away {
+  transform: translateY(-200%);
+  visibility: hidden;
+  transition:
+    transform 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 200ms;
+}
+
+.ed-bars-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ed-bars-gap {
+  flex: 1;
+}
+
+.ed-bars-second {
+  align-self: flex-end;
+}
+
+.ed-page-where {
+  padding: 0 16px 0 4px;
+  font: var(--type-note);
+  color: var(--tone-quiet);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The more menu's head: the notebook's name and how long it runs. */
+.ed-menu-head {
+  max-width: 292px;
+  padding: 8px 16px 10px;
+}
+
+.ed-menu-head-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: var(--type-name);
+  line-height: 19px;
+  color: var(--tone-ink);
+  overflow-wrap: anywhere;
+}
+
+.ed-menu-head-count {
+  font: var(--type-note);
+  line-height: 15px;
+  color: var(--tone-quiet);
+}
+
+.ed-menu-group {
+  padding: 10px 16px 2px;
+  line-height: 15px;
+}
+
+/* ---- Cards: the paper card under its button, and the cards of a selection ------------------- */
+
+.ed-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--corner-sheet);
+  background: var(--tone-surface);
+  color: var(--tone-ink);
+  /* floatShadow(28dp, drop 8, blur 18). */
+  box-shadow: 0 8px 22px var(--tone-shadow);
+}
+
+.ed-hang-in {
+  animation: ed-hang 420ms cubic-bezier(0.25, 1.15, 0.4, 1);
+  transform-origin: 50% 0;
+}
+
+@keyframes ed-hang {
+  from {
+    transform: translateY(-18px) scale(0.95);
+  }
+}
+
+.ed-paper-card {
+  width: var(--card-width, 372px);
+  padding: 10px 16px 18px;
+}
+
+.ed-card-head {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 44px;
+}
+
+.ed-card-title {
+  font: 600 17px / 22px var(--face-text);
+  color: var(--tone-ink);
+}
+
+.ed-head-button {
+  position: absolute;
+  right: 0;
+  top: 6px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--tone-field);
+  color: var(--tone-body);
+}
+
+.ed-head-button:active {
+  background: var(--tone-pressed);
+}
+
+.ed-head-button:focus-visible {
+  outline: 2px solid var(--tone-ink);
+  outline-offset: 0;
+}
+
+.ed-card-row {
+  display: flex;
+  align-items: center;
+  padding-top: 6px;
+}
+
+.ed-card-label {
+  flex: 1;
+  font: 500 15px / 20px var(--face-text);
+  color: var(--tone-body);
+}
+
+.ed-card-label-alone {
+  padding: 10px 0;
+  line-height: 18px;
+}
+
+.ed-swatches {
+  display: flex;
+}
+
+.ed-ruling-tiles {
+  display: flex;
+  gap: 8px;
+}
+
+.ed-ruling-tile {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 10px 0 8px;
+  border-radius: var(--corner-control);
+  background: var(--tone-surface);
+  --edge: var(--tone-line);
+}
+
+.ed-ruling-tile[aria-checked="true"] {
+  background: var(--tone-accent-soft);
+}
+
+.ed-ruling-tile[aria-checked="true"]::after {
+  border-width: 2px;
+  border-color: var(--tone-accent);
+}
+
+.ed-ruling-sheet {
+  display: block;
+  width: 36px;
+  height: 46px;
+  border-radius: 4px;
+  overflow: hidden;
+  --edge: var(--tone-line);
+}
+
+.ed-ruling-sheet canvas {
+  display: block;
+}
+
+.ed-ruling-name {
+  max-width: 100%;
+  margin-top: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 12px / 14px var(--face-text);
+  color: var(--tone-body);
+}
+
+.ed-ruling-tile[aria-checked="true"] .ed-ruling-name {
+  color: var(--tone-accent-pressed);
+}
+
+.ed-ruling-tile:focus-visible {
+  outline: 2px solid var(--tone-ink);
+  outline-offset: 1px;
+}
+
+/* A card about a selection: a white card with a hairline, beside the selection. */
+.ed-selection-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--corner-card);
+  background: var(--tone-surface);
+  /* floatShadow(20dp, drop 6, blur 16). */
+  box-shadow: 0 6px 19.5px var(--tone-shadow);
+}
+
+.ed-selection-card-scroll {
+  padding: 6px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+}
+
+.ed-font-card {
+  width: 280px;
+}
+
+.ed-arrange-card {
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+}
+
+.ed-link-card {
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  padding: 0 6px;
+}
+
+.ed-link-title {
+  padding: 6px 0 10px 10px;
+  font: var(--type-name);
+  line-height: 19px;
+  color: var(--tone-ink);
+}
+
+.ed-link-card .ed-choice-row {
+  margin: 0 6px;
+}
+
+.ed-link-pages {
+  max-height: 300px;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+
+.ed-link-web {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 0 6px;
+}
+
+.ed-link-web .ed-button {
+  width: 100%;
+}
+
+.ed-link-remove {
+  margin-top: 4px;
+}
+
+/* ---- The selection bar ----------------------------------------------------------------------- */
+
+.ed-selection-bar {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: var(--corner-control);
+  background: var(--tone-surface);
+  --edge: color-mix(in srgb, var(--tone-line) 70%, transparent);
+  /* floatShadow(20dp, drop 4, blur 12). */
+  box-shadow: 0 4px 15px var(--tone-shadow);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.ed-bar-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--corner-control);
+  color: var(--tone-ink);
+  transition: background-color 90ms linear;
+}
+
+.ed-bar-button.ed-danger {
+  color: var(--tone-danger);
+}
+
+.ed-bar-button.ed-accent {
+  color: var(--tone-accent);
+}
+
+.ed-bar-button.ed-active {
+  background: var(--tone-accent-soft);
+  color: var(--tone-accent);
+}
+
+@media (hover: hover) {
+  .ed-bar-button:not(.ed-active):hover {
+    background: var(--tone-field);
+  }
+}
+
+.ed-bar-button:not(.ed-active):active {
+  background: var(--tone-field);
+}
+
+.ed-bar-button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--tone-ink);
+}
+
+.ed-bar-size {
+  width: 32px;
+  text-align: center;
+  font: var(--type-action);
+  color: var(--tone-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Notes over the canvas ------------------------------------------------------------------- */
+
+.ed-top-note {
+  position: absolute;
+  left: 50%;
+  z-index: 1;
+  max-width: calc(100% - 24px);
+  padding: 12px 18px;
+  border-radius: var(--corner-control);
+  font: var(--type-body);
+  color: var(--tone-canvas);
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.ed-save-failed {
+  width: max-content;
+  max-width: min(520px, calc(100% - 24px));
+  background: var(--tone-danger);
+}
+
+.ed-fetching {
+  width: max-content;
+  background: var(--tone-ink);
+}
+
+.ed-zoom-note {
+  position: absolute;
+  left: calc(12px + env(safe-area-inset-left));
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--corner-control);
+  background: var(--tone-surface);
+  font: var(--type-note);
+  color: var(--tone-ink);
+  pointer-events: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.ed-zoom-note:active {
+  background: var(--tone-field);
+}
+
+.ed-zoom-note:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--tone-ink);
+}
+
+/* Locked, a note at the foot says why the pen no longer writes. It comes up from below and goes back down. */
+.ed-locked-note {
+  position: absolute;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 4px 0 16px;
+  border-radius: var(--corner-pill);
+  background: var(--tone-surface);
+  box-shadow: 0 4px 17px var(--tone-shadow);
+  white-space: nowrap;
+  pointer-events: auto;
+  transform: translateX(-50%);
+  transition:
+    transform 260ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 0s;
+}
+
+.ed-locked-note.ed-away {
+  transform: translate(-50%, calc(200% + 20px));
+  visibility: hidden;
+  transition:
+    transform 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 200ms;
+}
+
+.ed-locked-note > svg {
+  color: var(--tone-body);
+}
+
+.ed-locked-words {
+  margin: 0 6px 0 10px;
+  font: var(--type-action);
+  color: var(--tone-ink);
+}
+
+/* ---- A notebook that is no longer there ----------------------------------------------------- */
+
+.ed-missing {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 32px;
+  background: var(--tone-canvas);
+  pointer-events: auto;
+  text-align: center;
+}
+
+.ed-missing-title {
+  font: var(--type-title);
+  color: var(--tone-ink);
+}
+
+/* ---- The pages overview ---------------------------------------------------------------------- */
+
+.ed-pages {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 40px));
+  height: calc((100vh - 56px) * 0.88);
+  height: calc((100dvh - 56px) * 0.88);
+  border-radius: var(--corner-sheet);
+  background: var(--tone-surface);
+  overflow: hidden;
+}
+
+.ed-pages-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 10px 8px 6px 24px;
+}
+
+.ed-pages-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-title);
+  color: var(--tone-ink);
+}
+
+.ed-pages-rule {
+  flex: none;
+  height: 1px;
+  background: var(--tone-line);
+}
+
+.ed-pages-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  align-content: start;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  padding: 20px 12px 28px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ed-thumb {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ed-thumb-sheet {
+  position: relative;
+  display: block;
+  width: calc(100% - 12px);
+  border-radius: var(--corner-small);
+  overflow: hidden;
+  --edge: var(--tone-line);
+}
+
+.ed-thumb-sheet::after {
+  z-index: 1;
+}
+
+.ed-thumb-sheet[aria-current="page"]::after {
+  border-width: 2px;
+  border-color: var(--tone-accent);
+}
+
+.ed-thumb-sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ed-thumb-sheet:focus-visible {
+  outline: 2px solid var(--tone-ink);
+  outline-offset: 2px;
+}
+
+.ed-thumb-foot {
+  display: flex;
+  align-items: center;
+  height: 40px;
+}
+
+.ed-thumb-number {
+  flex: 1;
+  padding-left: 2px;
+  font: var(--type-note);
+  color: var(--tone-quiet);
+}
+
+.ed-thumb-number.ed-current {
+  font-weight: 700;
+  color: var(--tone-accent);
+}
+
+/* The row is 40 tall, and holds its menu button to that height: a patch 44 wide and 40 tall. */
+.ed-thumb-foot .ed-icon-action {
+  height: 40px;
+}
+
+.ed-thumb-foot .ed-icon-action::before {
+  inset: 0 2px;
+  border-radius: 20px;
+}
+
+/* The paper of one page: sheets to choose from, then the colours. */
+.ed-paper-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ed-paper-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+}
+
+.ed-paper-choice-sheet {
+  display: block;
+  width: 54px;
+  height: 72px;
+}
+
+.ed-paper-choice[aria-checked="true"] .ed-paper-choice-sheet {
+  padding: 4px;
+  box-shadow: inset 0 0 0 2px var(--tone-accent);
+}
+
+.ed-paper-choice-sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ed-paper-choice-name {
+  font: var(--type-note);
+  line-height: 15px;
+  color: var(--tone-quiet);
+}
+
+.ed-paper-choice[aria-checked="true"] .ed-paper-choice-name {
+  color: var(--tone-ink);
+}
+
+.ed-paper-choice:focus-visible {
+  outline: 2px solid var(--tone-ink);
+  outline-offset: 0;
+}
+
+.ed-paper-tones {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ed-bars,
+  .ed-bars.ed-away,
+  .ed-locked-note,
+  .ed-locked-note.ed-away {
+    transition: none;
+  }
+
+  .ed-grow-down,
+  .ed-pop-in,
+  .ed-hang-in,
+  .ed-popup-dialog > .ed-catcher {
+    animation: none;
+  }
+}
+
+/* What stands over the canvas: the notes and the selection bar. Touches it does not use reach the page. */
+.ed-canvas-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The tray's colour cards inside a selection's card: their small heading is one trimmed line, as Android's is. */
+.ed-selection-card .bt-section-note {
+  line-height: 15px;
+}

@@ -1,121 +1,118 @@
+/*
+ * The app: the library at `#/`, a notebook at `#/notebook/<id>/<page>`. The
+ * address says which screen is shown, so the browser's back and forward move
+ * between them; the page in view is kept in it as it changes.
+ */
+
+import "./ui/theme.css";
 import "./styles.css";
-import { Editor } from "./app/editor";
-import { PageStore, loadTools, saveTools } from "./app/store";
-import { Surface } from "./app/surface";
-import { restoreTools, type Tool } from "./app/tools";
-import { PageReadError, decodePage, encodePage } from "./model/pageFile";
-import { Bars, Toast } from "./ui/bars";
+import { EditorScreen } from "./app/editorScreen";
+import { setBlobSource } from "./ink/pictures";
+import { applyAppearance, loadAppearance, mountLibrary } from "./library";
+import { createLibraryStore } from "./store/libraryStore";
+import type { LibraryStore, LibrarySync } from "./store/types";
+import { CloudSync } from "./sync/cloud";
+import { setSettingsRecorder } from "./sync/settings";
 import { h } from "./ui/dom";
-import { Tray } from "./ui/tray";
 
 const root = document.getElementById("app")!;
-const stage = h("main", { class: "stage", "aria-label": "Page. Write with a pen, a mouse or a finger." });
-const toast = new Toast();
-const store = new PageStore((message) => toast.show(message));
-const editor = new Editor(store.load());
-const tools = restoreTools(loadTools());
 
-const tray = new Tray(tools, () => {
-  saveTools(tools);
-  surface.toolChanged();
-});
-const fileInput = h("input", { type: "file", accept: ".json,application/json", hidden: "" });
-const bars = new Bars({
-  undo: () => editor.undo(),
-  redo: () => editor.redo(),
-  open: () => fileInput.click(),
-  saveCopy,
-  clear() {
-    if (editor.page.strokes.length === 0) return;
-    editor.replace({ ...editor.page, strokes: [] });
-    toast.show("Page cleared", () => editor.undo());
-  },
-});
+/** Where the address says to be. */
+type Route = { readonly screen: "library" } | { readonly screen: "notebook"; readonly id: string; readonly page: number };
 
-tray.element.prepend(toast.element);
-root.append(stage, bars.title, bars.actions, tray.element, fileInput);
-const surface = new Surface(stage, editor, () => tools);
-
-function refresh(): void {
-  bars.update({ strokes: editor.page.strokes.length, canUndo: editor.canUndo, canRedo: editor.canRedo });
+function routeOf(hash: string): Route {
+  const match = /^#\/notebook\/([0-9a-f-]{36})(?:\/(\d+))?$/i.exec(hash);
+  if (match) return { screen: "notebook", id: match[1]!.toLowerCase(), page: Math.max(Number(match[2] ?? "1") - 1, 0) };
+  return { screen: "library" };
 }
-editor.onChange((page) => {
-  store.save(page);
-  refresh();
-});
-refresh();
 
-// Saved at once when the tab is put away or closed, not only after the pen pauses.
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") store.flush();
-});
-window.addEventListener("pagehide", () => store.flush());
+let screen: { route: Route; destroy(): Promise<void> | void } | null = null;
+/** The screen asked for last, shown or on its way. */
+let wanted: Route | null = null;
+let showing: Promise<void> = Promise.resolve();
 
-// ---- Page files in and out ----------------------------------------------------------------
+function sameScreen(a: Route | null, b: Route): boolean {
+  if (!a || a.screen !== b.screen) return false;
+  return a.screen === "library" || (b.screen === "notebook" && a.id === b.id);
+}
 
-async function openFile(file: File): Promise<void> {
-  try {
-    const page = decodePage(await file.text());
-    editor.replace(page);
-    toast.show(`Opened ${file.name}`, () => editor.undo());
-  } catch (error) {
-    if (error instanceof PageReadError && error.reason === "newer-version") {
-      toast.show(`${file.name} was written by a newer Bansho. Update this page to open it.`);
+/** Sync with Google Drive: dormant, and offline, until the person connects an account. */
+let cloud: CloudSync | null = null;
+
+function show(store: LibraryStore & LibrarySync): void {
+  const route = routeOf(location.hash);
+  if (sameScreen(wanted, route)) return;
+  wanted = route;
+  // One screen at a time: the last one has finished writing before the next one reads.
+  showing = showing.then(async () => {
+    const leaving = screen;
+    screen = null;
+    await leaving?.destroy();
+    root.replaceChildren();
+    if (route.screen === "notebook") {
+      const editor = new EditorScreen(
+        root,
+        store,
+        route.id,
+        {
+          back: () => {
+            // Back to where the notebook was opened from, when that was the library; else the library afresh.
+            if (history.state?.fromLibrary) history.back();
+            else location.hash = "#/";
+          },
+          pageShown: (page) => {
+            const hash = `#/notebook/${route.id}/${page}`;
+            if (location.hash !== hash) history.replaceState(history.state, "", hash);
+          },
+        },
+        route.page,
+        (listener) => store.onIncoming(listener),
+      );
+      document.title = "Bansho";
+      screen = { route, destroy: () => editor.destroy() };
     } else {
-      toast.show(`${file.name} is not a Bansho page.`);
+      const library = mountLibrary(
+        root,
+        store,
+        {
+          openNotebook: (id) => {
+            history.pushState({ fromLibrary: true }, "", `#/notebook/${id}/1`);
+            show(store);
+          },
+        },
+        cloud,
+      );
+      document.title = "Bansho";
+      screen = { route, destroy: () => library.destroy() };
     }
-  }
+  });
 }
 
-fileInput.addEventListener("change", () => {
-  const file = fileInput.files?.[0];
-  fileInput.value = "";
-  if (file) void openFile(file);
-});
-
-window.addEventListener("dragover", (e) => {
-  if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
-});
-window.addEventListener("drop", (e) => {
-  const file = e.dataTransfer?.files[0];
-  if (!file) return;
-  e.preventDefault();
-  void openFile(file);
-});
-
-/** A copy of the page as a file, made here and handed to the browser's own download. */
-function saveCopy(): void {
-  const blob = new Blob([encodePage(editor.page)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = h("a", { href: url, download: "scratch-page.json" });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-// ---- Keys ---------------------------------------------------------------------------------
-
-const TOOL_KEYS: Record<string, Tool> = { p: "pen", b: "ballpoint", h: "highlighter", e: "eraser" };
-
-window.addEventListener("keydown", (e) => {
-  const target = e.target as HTMLElement | null;
-  if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-  const key = e.key.toLowerCase();
-  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-    if (key === "z") {
-      e.preventDefault();
-      if (e.shiftKey) editor.redo();
-      else editor.undo();
-    } else if (key === "y") {
-      e.preventDefault();
-      editor.redo();
-    } else if (key === "s") {
-      e.preventDefault();
-      saveCopy();
-    } else if (key === "o") {
-      e.preventDefault();
-      fileInput.click();
-    }
+async function start(): Promise<void> {
+  // The theme chosen in the library's menu is put in force before anything is drawn.
+  applyAppearance(loadAppearance());
+  let store: LibraryStore & LibrarySync;
+  try {
+    store = await createLibraryStore();
+  } catch (error) {
+    root.replaceChildren(
+      h(
+        "p",
+        { class: "no-store" },
+        error instanceof Error ? error.message : "Bansho could not open its library in this browser.",
+      ),
+    );
     return;
   }
-  if (!e.altKey && !e.shiftKey && TOOL_KEYS[key]) tray.pick(TOOL_KEYS[key]);
-});
+  // Pictures on pages are read from the library's files.
+  setBlobSource((hash) => store.blob(hash));
+  // Settings the person changes are stamped in the library, to sync if they ever turn sync on.
+  setSettingsRecorder((changes) => void store.recordSettings(changes).catch(() => undefined));
+  cloud = new CloudSync({ library: store });
+  cloud.start();
+  window.addEventListener("hashchange", () => show(store));
+  window.addEventListener("popstate", () => show(store));
+  show(store);
+}
+
+void start();

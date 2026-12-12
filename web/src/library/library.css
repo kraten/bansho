@@ -1,0 +1,1566 @@
+/*
+ * The library, measured as Android's Compose code measures it: one dp is one
+ * CSS pixel, and the colours, corners and type are the tokens in
+ * `ui/theme.css`. Compose trims the spare leading off the top of a text's
+ * first line and the foot of its last; the negative block margins on text
+ * below do the same, so every row lands where it does on Android.
+ */
+@import "../ui/theme.css";
+
+.lib {
+  --gutter: 24px;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--tone-surface);
+  color: var(--tone-ink);
+  font: var(--type-body);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.lib--compact {
+  --gutter: 16px;
+}
+
+.lib *,
+.lib *::before,
+.lib *::after {
+  box-sizing: border-box;
+}
+
+/* Reset with no weight of its own, so every control's class below wins over it. */
+:where(.lib) button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+:where(.lib) button:focus {
+  outline: none;
+}
+
+:where(.lib) :is(h1, h2, p) {
+  margin: 0;
+}
+
+.lib-glyph {
+  display: inline-flex;
+  flex: none;
+  width: var(--glyph);
+  height: var(--glyph);
+}
+
+.lib-glyph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---- Head art, shelf and head ------------------------------------------------------ */
+
+.lib-head-art {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 300px;
+  pointer-events: none;
+}
+
+.lib-shelf {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.lib-shelf-inner {
+  position: relative;
+  min-height: 100%;
+  padding:
+    env(safe-area-inset-top, 0px)
+    calc(var(--gutter) + env(safe-area-inset-right, 0px))
+    calc(104px + env(safe-area-inset-bottom, 0px))
+    calc(var(--gutter) + env(safe-area-inset-left, 0px));
+}
+
+.lib-head {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 20px;
+}
+
+/* Level with the search button floating at the top: 8 above it, 48 tall. */
+.lib-greeting-line {
+  height: 56px;
+  padding-top: 8px;
+}
+
+.lib-greeting {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  overflow: hidden;
+  font: var(--type-display);
+  line-height: 48px;
+  letter-spacing: var(--type-display-tracking);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--tone-ink);
+}
+
+/* Where it would not fit beside the button, it drops below it whole: 10 under the button. */
+.lib-greeting-line--below {
+  height: auto;
+  padding-top: 66px;
+}
+
+.lib-greeting-line--below .lib-greeting {
+  line-height: 42px;
+}
+
+.lib-subline {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: calc(2px - 1.625px) 0 -1.625px;
+  font: var(--type-lead);
+  color: var(--tone-body);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.lib-head-row {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  margin-top: 14px;
+}
+
+.lib-chips,
+.lib-trail {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.lib-chips::-webkit-scrollbar,
+.lib-trail::-webkit-scrollbar {
+  display: none;
+}
+
+/* Hangs by the chip's own padding so its first word lines up with the greeting. */
+.lib-chips {
+  gap: 6px;
+  margin-left: -4px;
+}
+
+/* The house hangs in the margin by its own padding, so its drawing keeps the page's left edge. */
+.lib-trail {
+  margin-left: -12px;
+}
+
+.lib-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: var(--corner-pill);
+  font: var(--type-action);
+  white-space: nowrap;
+  color: var(--tone-quiet);
+}
+
+.lib-chip--named {
+  padding: 0 16px;
+  color: var(--tone-body);
+}
+
+.lib-chip--selected {
+  background: var(--tone-accent-soft);
+  font-weight: 600;
+  /* The chosen chip's blue is a step deeper than the accent, to read on its own tint. */
+  color: var(--tone-accent-pressed);
+}
+
+.lib-chip:not(.lib-chip--selected):active {
+  background: var(--tone-field);
+}
+
+.lib-chip:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--tone-ink);
+}
+
+.lib-crumb {
+  display: inline-flex;
+  flex: none;
+  border-radius: var(--corner-pill);
+}
+
+.lib-trail-chevron {
+  color: var(--tone-quiet);
+}
+
+.lib-trail-here {
+  flex: none;
+  padding: 0 14px;
+  font: var(--type-action);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--tone-accent);
+}
+
+/* ---- Controls ----------------------------------------------------------------------- */
+
+/* An icon that acts as a button: 48 to touch, a 44 round patch under a finger. */
+.lib-icon-action {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: var(--tint, var(--tone-ink));
+}
+
+.lib-icon-action::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  transition: background-color 90ms linear;
+}
+
+.lib-icon-action > .lib-glyph {
+  position: relative;
+}
+
+.lib-icon-action:active::before {
+  background: var(--tone-field);
+}
+
+.lib-icon-action:focus-visible::before {
+  box-shadow: inset 0 0 0 2px var(--tone-ink);
+}
+
+.lib-text-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: var(--corner-control);
+  font: var(--type-action);
+  white-space: nowrap;
+  color: var(--tone-body);
+}
+
+.lib-text-action--ink {
+  color: var(--tone-ink);
+}
+
+.lib-text-action--accent {
+  color: var(--tone-accent);
+}
+
+.lib-text-action--danger {
+  color: var(--tone-danger);
+}
+
+.lib-text-action:active {
+  background: var(--tone-field);
+}
+
+.lib-text-action:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--tone-ink);
+}
+
+.lib-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--corner-control);
+  font: var(--type-action);
+  white-space: nowrap;
+  transition: background-color 90ms linear;
+}
+
+.lib-button--primary {
+  background: var(--tone-accent);
+  color: var(--tone-on-accent);
+}
+
+.lib-button--primary:active {
+  background: var(--tone-accent-pressed);
+}
+
+.lib-button--plain {
+  background: var(--tone-field);
+  color: var(--tone-ink);
+}
+
+.lib-button--plain:active {
+  background: var(--tone-pressed);
+}
+
+.lib-button--danger {
+  background: var(--tone-danger);
+  color: var(--tone-on-accent);
+}
+
+.lib-button--danger:active {
+  background: var(--tone-danger-pressed);
+}
+
+.lib-button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--tone-ink);
+}
+
+/* A colour to pick: 40 to touch; the chosen one wears a blue ring set off by a gap. */
+.lib-swatch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.lib-swatch:active {
+  background: color-mix(in srgb, var(--tone-ink) 8%, transparent);
+}
+
+.lib-swatch:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--tone-ink);
+}
+
+.lib-swatch-dot {
+  width: var(--diameter);
+  height: var(--diameter);
+  border-radius: 50%;
+  background: var(--swatch);
+  /* A hair of edge keeps white and other pale colours from vanishing into the surface. */
+  box-shadow: inset 0 0 0 1px var(--tone-swatch-edge);
+}
+
+.lib-swatch-ring {
+  position: absolute;
+  display: none;
+  width: calc(var(--diameter) + 10px);
+  height: calc(var(--diameter) + 10px);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--tone-accent);
+}
+
+.lib-swatch[aria-checked="true"] .lib-swatch-ring {
+  display: block;
+}
+
+.lib-swatch-row {
+  display: flex;
+}
+
+.lib-section-label {
+  margin: -0.88px 0;
+  font: var(--type-note);
+  color: var(--tone-quiet);
+}
+
+.lib-field {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: var(--corner-control);
+  background: var(--tone-field);
+  cursor: text;
+}
+
+.lib-field:focus-within {
+  box-shadow: inset 0 0 0 2px var(--tone-accent);
+}
+
+.lib-field-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: var(--type-body);
+  color: var(--tone-ink);
+  caret-color: var(--tone-accent);
+}
+
+.lib-field-input::placeholder {
+  color: var(--tone-quiet);
+  opacity: 1;
+}
+
+/* A choice between a few named options in one quiet well; the chosen one a white tab lifted out of it. */
+.lib-choice-row {
+  display: flex;
+  padding: 3px;
+  border-radius: var(--corner-control);
+  background: var(--tone-field);
+}
+
+.lib-choice {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: var(--corner-small);
+  font: var(--type-action);
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--tone-quiet);
+}
+
+.lib-choice[aria-checked="true"] {
+  background: var(--tone-surface);
+  box-shadow: 0 1px 5.6px var(--tone-shadow);
+  color: var(--tone-ink);
+}
+
+.lib-choice:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--tone-ink);
+}
+
+/* ---- The shelf ---------------------------------------------------------------------- */
+
+/* Narrow enough for two cards on a phone, wide enough that a date and a time fit on one line. */
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: 20px;
+}
+
+.lib-item {
+  position: relative;
+  min-width: 0;
+}
+
+.lib-card {
+  --card-edge: var(--tone-line);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--corner-card);
+  background: var(--tone-surface);
+  transform-origin: center;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The card's edge, drawn over what it holds, as Compose's border is. */
+.lib-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--card-edge);
+  pointer-events: none;
+}
+
+.lib-card:has(.lib-card-open:active)::after {
+  box-shadow: inset 0 0 0 1px var(--tone-accent);
+}
+
+.lib-card:has(.lib-card-open:focus-visible)::after {
+  box-shadow: inset 0 0 0 2px var(--tone-accent);
+}
+
+.lib-card--folder {
+  --card-edge: var(--folder-card);
+  background: var(--folder-card);
+}
+
+.lib-card--awaited::after,
+.lib-card--awaited:has(.lib-card-open:active)::after {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--folder-ink) 55%, transparent);
+}
+
+.lib-card-open {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+}
+
+.lib-card-fact,
+.lib-card-name-row,
+.lib-card-picture {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.lib-card-more {
+  pointer-events: auto;
+}
+
+/* A line saying when, 12 below the top. */
+.lib-card-fact {
+  display: flex;
+  align-items: center;
+  padding: 12px 14px 0;
+}
+
+.lib-card-date {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: -0.88px 0;
+  overflow: hidden;
+  font: 400 13px / 17px var(--face-text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--tone-quiet);
+}
+
+.lib-card--folder .lib-card-date {
+  /* Thinned only a little: on the deepest of the folder colours it must still read with ease. */
+  color: color-mix(in srgb, var(--folder-ink) 88%, transparent);
+}
+
+/* One mark in the notebook's own colour trails the date: a dot, or a star once it is a favourite. */
+.lib-card-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.lib-card-star {
+  margin-left: 7px;
+}
+
+/* Two lines kept for the name, the menu beside its first line. */
+.lib-card-name-row {
+  display: flex;
+  padding: 3px 0 0 14px;
+}
+
+/* Exactly two lines, never stretched by the row it stands in. */
+.lib-card-name {
+  display: -webkit-box;
+  flex: 1;
+  align-self: flex-start;
+  min-width: 0;
+  height: 42px;
+  margin-top: -1.125px;
+  overflow: hidden;
+  font: 500 16px / 21px var(--face-text);
+  overflow-wrap: break-word;
+  /* A long word is broken with a hyphen where the language allows, and the lines are balanced, as a heading's. */
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  text-wrap: balance;
+  color: var(--tone-ink);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.lib-card--folder .lib-card-name {
+  color: var(--folder-ink);
+}
+
+/* Raised so the three dots sit level with the first line of the name, not between its two. */
+.lib-card-more {
+  top: -13px;
+}
+
+.lib-card-picture {
+  width: 100%;
+  margin-top: 4px;
+  aspect-ratio: 1.62;
+  background: var(--paper, transparent);
+}
+
+.lib-card--folder .lib-card-picture {
+  background: none;
+}
+
+.lib-card-thumb,
+.lib-card-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lib-card-hairline {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--tone-line);
+}
+
+.lib-card-counts {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  left: 14px;
+  color: var(--folder-ink);
+}
+
+.lib-card-counts > div {
+  margin: -0.88px 0;
+  overflow: hidden;
+  font: 400 13px / 17px var(--face-text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A dashed outline: an empty place on the shelf. Its line sits just inside the card's edge. */
+.lib-dashes {
+  position: absolute;
+  top: 0.75px;
+  left: 0.75px;
+  z-index: 4;
+  display: none;
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lib-dashes rect {
+  fill: none;
+  stroke: var(--tone-dashes);
+  stroke-width: 1.5px;
+  stroke-dasharray: 7 7;
+  stroke-linecap: round;
+}
+
+/* The place a carried card stood in: its outline in dashes. */
+.lib-card--left {
+  background: transparent;
+}
+
+.lib-card--left > :not(.lib-dashes) {
+  visibility: hidden;
+}
+
+.lib-card--left::after {
+  display: none;
+}
+
+.lib-card--left .lib-dashes {
+  display: block;
+}
+
+.lib-carry-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lib-card--carried {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.lib-ghost {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Where the first notebook will stand: the outline of a card, in dashes, exactly a card's size. */
+.lib-start {
+  position: relative;
+  display: block;
+  width: 100%;
+  border-radius: var(--corner-card);
+  text-align: center;
+}
+
+.lib-start .lib-dashes {
+  display: block;
+}
+
+.lib-start:active {
+  background: var(--tone-field);
+}
+
+.lib-start:active .lib-dashes rect,
+.lib-start:focus-visible .lib-dashes rect {
+  stroke: var(--tone-accent);
+}
+
+.lib-start:focus-visible .lib-dashes rect {
+  stroke-width: 2px;
+}
+
+/* A card's head: 12 + a date line + 3 + its 48 name row + 4, at the lines' full height. */
+.lib-start-head {
+  display: block;
+  height: 84px;
+}
+
+.lib-start-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.62;
+}
+
+.lib-start-inside {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+}
+
+.lib-start-icon {
+  color: var(--tone-accent);
+}
+
+.lib-start-label {
+  display: -webkit-box;
+  margin-top: 10px;
+  overflow: hidden;
+  font: 500 16px / 21px var(--face-text);
+  color: var(--tone-ink);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ---- Floating at the top and the foot ----------------------------------------------- */
+
+.lib-top-buttons {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  right: calc(var(--gutter) + env(safe-area-inset-right, 0px));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+}
+
+/* Search: a round button that opens out into a field, and folds away again. */
+.lib-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: var(--corner-pill);
+  background: var(--tone-surface);
+  box-shadow: 0 4px 17px var(--tone-shadow);
+  transition: width 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.lib-search::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--tone-line);
+  pointer-events: none;
+}
+
+.lib-search--open {
+  width: var(--open-width, 380px);
+}
+
+.lib-search:not(.lib-search--open) > :not(.lib-search-button),
+.lib-search--open > .lib-search-button {
+  display: none;
+}
+
+/* Stands exactly where the button's own glass stood, so nothing jumps as the pill opens. */
+.lib-search-lens {
+  margin-left: 12px;
+  color: var(--tone-quiet);
+}
+
+.lib-search-input {
+  flex: 1;
+  min-width: 0;
+  margin: 0 0 0 10px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: var(--type-body);
+  color: var(--tone-ink);
+  caret-color: var(--tone-accent);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.lib-search-input::placeholder {
+  color: var(--tone-quiet);
+  opacity: 1;
+}
+
+.lib-search-input::-webkit-search-cancel-button,
+.lib-search-input::-webkit-search-decoration {
+  display: none;
+  -webkit-appearance: none;
+}
+
+/* The round button that starts something new: the one shadow with colour in it, cast straight down. */
+.lib-fab {
+  position: absolute;
+  right: calc(var(--gutter) + env(safe-area-inset-right, 0px));
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--tone-accent);
+  box-shadow: 0 6px 17px color-mix(in srgb, var(--tone-accent) 36%, transparent);
+  color: var(--tone-on-accent);
+}
+
+.lib-fab:active {
+  background: var(--tone-accent-pressed);
+}
+
+.lib-fab:focus-visible {
+  outline: 2px solid var(--tone-ink);
+  outline-offset: 2px;
+}
+
+.lib-fab[hidden] {
+  display: none;
+}
+
+/* Says where a dropped card went, with a way to put it back. */
+.lib-notice-slot {
+  position: absolute;
+  right: calc(var(--gutter) + 72px);
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  left: var(--gutter);
+  z-index: 12;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.lib-notice {
+  display: flex;
+  align-items: center;
+  max-width: 460px;
+  min-height: 52px;
+  padding: 0 6px 0 18px;
+  border-radius: var(--corner-pill);
+  background: var(--tone-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--tone-line),
+    0 6px 19.5px var(--tone-shadow);
+  pointer-events: auto;
+}
+
+.lib-notice-icon {
+  color: var(--tone-accent);
+}
+
+.lib-notice-text {
+  min-width: 0;
+  margin: 0 6px 0 12px;
+  overflow: hidden;
+  font: var(--type-action);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--tone-ink);
+}
+
+/* ---- Menus -------------------------------------------------------------------------- */
+
+.lib-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+
+.lib-menu {
+  position: fixed;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  min-width: 112px;
+  max-height: calc(100% - 96px);
+  padding: 8px 0;
+  overflow-y: auto;
+  border-radius: var(--corner-card);
+  background: var(--tone-surface);
+  box-shadow:
+    0 2px 5px rgb(0 0 0 / 0.06),
+    0 6px 18px rgb(0 0 0 / 0.1);
+}
+
+/* The menu's hairline edge, over the rows. */
+.lib-menu {
+  outline: 1px solid var(--tone-line);
+  outline-offset: -1px;
+}
+
+/* A row is as wide as the menu, up to 280; a row of swatches may make the menu wider than that. */
+.lib-menu-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 100%;
+  max-width: 280px;
+  min-height: 48px;
+  padding: 0 12px;
+  font: var(--type-action);
+  white-space: nowrap;
+  color: var(--tone-ink);
+}
+
+.lib-menu-item--checked {
+  font-weight: 600;
+  color: var(--tone-accent);
+}
+
+.lib-menu-item--danger {
+  color: var(--tone-danger);
+}
+
+.lib-menu-item:disabled {
+  color: color-mix(in srgb, var(--tone-quiet) 60%, transparent);
+  cursor: default;
+}
+
+.lib-menu-item:not(:disabled):active,
+.lib-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--tone-ink) 8%, transparent);
+}
+
+.lib-menu-item-lead {
+  display: flex;
+  flex: none;
+  min-width: 24px;
+}
+
+.lib-menu-item-text {
+  flex: 1;
+  padding-left: 12px;
+}
+
+.lib-menu-item-trail {
+  display: flex;
+  flex: none;
+  min-width: 24px;
+  padding-left: 12px;
+  box-sizing: content-box;
+  color: var(--tone-accent);
+}
+
+.lib-menu-label--options {
+  padding: 10px 16px 2px;
+}
+
+.lib-menu-label--card {
+  padding: 8px 12px 0;
+}
+
+.lib-menu-divider {
+  flex: none;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--tone-line);
+}
+
+.lib-menu-swatches {
+  display: flex;
+  flex: none;
+  padding: 0 4px;
+}
+
+/* ---- Dialogs ------------------------------------------------------------------------ */
+
+.lib-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.lib-dialog {
+  width: 100%;
+  max-width: var(--dialog-max, 440px);
+  max-height: 100%;
+  padding: 26px 28px 18px;
+  overflow-y: auto;
+  border-radius: var(--corner-sheet);
+  background: var(--tone-surface);
+  color: var(--tone-ink);
+}
+
+.lib-dialog-title {
+  margin: 0 0 18px;
+  font: var(--type-title);
+  color: var(--tone-ink);
+}
+
+.lib-dialog-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.lib-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.lib-dialog-text {
+  margin: -1.71px 0;
+  font: var(--type-body);
+  color: var(--tone-body);
+}
+
+.lib-new-notebook {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lib-dialog-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lib-dialog-group--tight {
+  gap: 4px;
+}
+
+.lib-dialog-colours {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 32px;
+  row-gap: 8px;
+}
+
+.lib-paper-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* A small sheet showing a paper pattern, with its name under it. */
+.lib-paper-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--corner-small);
+}
+
+.lib-paper-choice:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--tone-ink);
+}
+
+.lib-paper-frame {
+  display: block;
+  width: 54px;
+  height: 72px;
+}
+
+.lib-paper-choice--selected .lib-paper-frame {
+  padding: 4px;
+  box-shadow: inset 0 0 0 2px var(--tone-accent);
+}
+
+.lib-paper-sheet {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lib-paper-name {
+  font: var(--type-note);
+  white-space: nowrap;
+  color: var(--tone-quiet);
+}
+
+.lib-paper-choice--selected .lib-paper-name {
+  color: var(--tone-ink);
+}
+
+.lib-size-row {
+  display: flex;
+  gap: 12px;
+}
+
+.lib-choice-row--size {
+  flex: 1 1 0;
+}
+
+.lib-choice-row--turn {
+  flex: 1.4 1 0;
+}
+
+.lib-move-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+/* One place in the move dialog, set in by how deep it lies. */
+.lib-place {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 4px 0 calc(4px + 22px * var(--depth, 0));
+  border-radius: var(--corner-control);
+}
+
+.lib-place:not(:disabled):not(.lib-place--chosen):active,
+.lib-place:focus-visible {
+  background: var(--tone-field);
+}
+
+.lib-place:disabled,
+.lib-place--chosen {
+  cursor: default;
+}
+
+.lib-place-icon {
+  display: inline-flex;
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.lib-place-home {
+  color: var(--tone-body);
+}
+
+.lib-place-name {
+  flex: 1;
+  min-width: 0;
+  margin-left: 12px;
+  overflow: hidden;
+  font: var(--type-action);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--tone-ink);
+}
+
+.lib-place--chosen .lib-place-name {
+  color: var(--tone-accent);
+}
+
+/* A place that cannot be chosen is drawn faint, its folder as well as its name. */
+.lib-place--closed .lib-place-icon {
+  opacity: 0.4;
+}
+
+.lib-place--closed .lib-place-name {
+  color: color-mix(in srgb, var(--tone-quiet) 60%, transparent);
+}
+
+.lib-place-check {
+  margin-left: 12px;
+  color: var(--tone-accent);
+}
+
+.lib-licences {
+  max-height: 480px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.lib-licence-heading {
+  margin: -1.21px 0;
+  padding-top: 14px;
+  font: var(--type-action);
+  font-weight: 600;
+  color: var(--tone-ink);
+}
+
+.lib-licence-text {
+  margin: -0.88px 0;
+  padding-top: 8px;
+  font: var(--type-note);
+  color: var(--tone-body);
+}
+
+/* ---- Sync ---------------------------------------------------------------------------- */
+
+/* The mark beside search once an account is connected: the same floating pill as search. */
+.lib-sync-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  min-width: 48px;
+  margin-right: 10px;
+  padding: 0 12px;
+  border-radius: var(--corner-pill);
+  background: var(--tone-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--tone-line),
+    0 4px 17px var(--tone-shadow);
+  color: var(--tone-ink);
+}
+
+.lib-sync-mark--word {
+  padding-right: 18px;
+}
+
+.lib-sync-mark[data-look="trouble"] {
+  color: var(--tone-danger);
+}
+
+.lib-sync-mark[data-look="offline"] {
+  color: var(--tone-body);
+}
+
+.lib-sync-mark:active {
+  background: var(--tone-field);
+}
+
+.lib-sync-mark:focus-visible {
+  box-shadow:
+    inset 0 0 0 2px var(--tone-ink),
+    0 4px 17px var(--tone-shadow);
+}
+
+.lib-top-buttons--searching > .lib-sync-mark {
+  display: none;
+}
+
+.lib-sync-mark-word {
+  font: var(--type-action);
+  white-space: nowrap;
+}
+
+.lib-sync-glyph {
+  display: inline-flex;
+  flex: none;
+  width: var(--glyph);
+  height: var(--glyph);
+}
+
+.lib-sync-glyph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* While a sync runs, the arc keeps turning round its faint ring. */
+.lib-sync-glyph--syncing .lib-orbit-arc {
+  transform-origin: 12px 12px;
+  animation: lib-orbit 1100ms linear infinite;
+}
+
+@keyframes lib-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-sync-glyph--syncing .lib-orbit-arc {
+    animation: none;
+  }
+}
+
+/* The Sync dialog: who it syncs as and how it stands. */
+.lib-sync-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lib-sync-row-glyph {
+  display: inline-flex;
+  color: var(--tone-ink);
+}
+
+.lib-sync-row-glyph--trouble {
+  color: var(--tone-danger);
+}
+
+.lib-sync-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lib-sync-account {
+  overflow: hidden;
+  font: var(--type-action);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--tone-ink);
+}
+
+.lib-sync-line {
+  font: var(--type-note);
+  color: var(--tone-quiet);
+}
+
+.lib-sync-line--danger {
+  color: var(--tone-danger);
+}
+
+.lib-sync-hint {
+  margin-top: 12px;
+  font: var(--type-note);
+  color: var(--tone-quiet);
+}
+
+.lib-sync-failure {
+  margin-top: 12px;
+  font: var(--type-note);
+  color: var(--tone-danger);
+}
+
+.lib-sync-failure[hidden] {
+  display: none;
+}
+
+.lib-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* The offer to sync: a card that rises at the foot, standing clear above the create button. */
+.lib-sync-offer {
+  position: absolute;
+  right: calc(var(--gutter) + env(safe-area-inset-right, 0px));
+  bottom: calc(20px + 56px + 16px + env(safe-area-inset-bottom, 0px));
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 360px;
+  max-width: calc(100% - var(--gutter) * 2);
+  padding: 18px 20px 10px;
+  border-radius: 24px;
+  background: var(--tone-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--tone-line),
+    0 6px 19.5px var(--tone-shadow);
+  text-align: center;
+}
+
+/* On a phone it spans the width between the margins. */
+.lib--compact .lib-sync-offer {
+  left: calc(var(--gutter) + env(safe-area-inset-left, 0px));
+  width: auto;
+  max-width: none;
+}
+
+.lib-sync-offer-art {
+  display: block;
+  width: 240px;
+  height: 112px;
+}
+
+.lib-sync-offer-title {
+  margin-top: 12px;
+  font: 600 20px / 26px var(--face-display);
+  color: var(--tone-ink);
+}
+
+.lib-sync-offer-body {
+  margin-top: 6px;
+  font: var(--type-body);
+  color: var(--tone-body);
+}
+
+.lib-sync-offer-failure {
+  margin-top: 10px;
+}
+
+/* Google's own button, as its branding asks: dark on a light card, light on a dark one. */
+.lib-google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  height: 48px;
+  margin-top: 18px;
+  padding: 0 20px;
+  border-radius: var(--corner-pill);
+  background: #131314;
+  box-shadow: inset 0 0 0 1px #8e918f;
+  color: #e3e3e3;
+  font: 500 15px / 20px var(--face-text);
+  white-space: nowrap;
+}
+
+.lib-google-button:active {
+  background: #2b2b2d;
+}
+
+.lib-google-button:focus-visible {
+  outline: 2px solid var(--tone-accent);
+  outline-offset: 2px;
+}
+
+.lib-google-button:disabled {
+  cursor: default;
+}
+
+.lib-google-g {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.lib-google-g svg {
+  display: block;
+}
+
+:root[data-theme="dark"] .lib-google-button {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px #747775;
+  color: #1f1f1f;
+}
+
+:root[data-theme="dark"] .lib-google-button:active {
+  background: #f1f3f4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lib-google-button {
+    background: #ffffff;
+    box-shadow: inset 0 0 0 1px #747775;
+    color: #1f1f1f;
+  }
+
+  :root:not([data-theme="light"]) .lib-google-button:active {
+    background: #f1f3f4;
+  }
+}
+
+.lib-sync-offer-later {
+  margin-top: 4px;
+  color: var(--tone-quiet);
+}
+
+/* With a mouse, what can be pressed shows it under the pointer too. */
+@media (hover: hover) {
+  .lib-icon-action:hover::before,
+  .lib-chip:not(.lib-chip--selected):hover,
+  .lib-text-action:hover,
+  .lib-place:not(:disabled):not(.lib-place--chosen):hover,
+  .lib-start:hover {
+    background: var(--tone-field);
+  }
+
+  .lib-menu-item:not(:disabled):hover {
+    background: color-mix(in srgb, var(--tone-ink) 8%, transparent);
+  }
+
+  .lib-swatch:hover {
+    background: color-mix(in srgb, var(--tone-ink) 6%, transparent);
+  }
+
+  .lib-button--primary:hover {
+    background: var(--tone-accent-pressed);
+  }
+
+  .lib-button--danger:hover {
+    background: var(--tone-danger-pressed);
+  }
+
+  .lib-button--plain:hover {
+    background: var(--tone-pressed);
+  }
+
+  .lib-fab:hover {
+    background: var(--tone-accent-pressed);
+  }
+
+  .lib-sync-mark:hover {
+    background: var(--tone-field);
+  }
+
+  .lib-google-button:not(:disabled):hover {
+    background: #2b2b2d;
+  }
+
+  :root[data-theme="dark"] .lib-google-button:not(:disabled):hover {
+    background: #f1f3f4;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .lib-google-button:not(:disabled):hover {
+      background: #f1f3f4;
+    }
+  }
+
+  .lib-card:has(.lib-card-open:hover)::after {
+    box-shadow: inset 0 0 0 1px var(--tone-accent);
+  }
+
+  .lib-card--folder:has(.lib-card-open:hover)::after {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--folder-ink) 35%, transparent);
+  }
+}

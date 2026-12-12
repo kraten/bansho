@@ -19,8 +19,8 @@ Ordered by what a student misses most. Nothing here is a promise of a date.
 
 ## Sync
 
-Built on Android: each person's own Google Drive, in its hidden app data
-folder, free and without conflicts ([sync-format.md](spec/sync-format.md),
+Built on Android and the web: each person's own Google Drive, in its hidden
+app data folder, free and without conflicts ([sync-format.md](spec/sync-format.md),
 [google-drive-setup.md](google-drive-setup.md)). Next:
 
 - end-to-end encryption, with a key only the person's devices hold
@@ -40,12 +40,18 @@ Realtime collaboration comes after plain sync is solid.
   with PencilKit, by the owner's choice: notes are shared with Android through
   the same saved samples, and a line may look a little different from how
   Android draws it.
-- **Web**, started in `web` as a static site: strokes read and write exactly
-  as on Android, checked against the shared vectors in `docs/spec/fixtures`,
-  and a scratch page takes a pen, a mouse or a finger and keeps Bansho strokes
-  in the browser, with no account and no network. Next are the other formats
-  and a library, then reading the same Google Drive folder as the other apps,
-  once sync is tried on Android, and deploying to Cloudflare Pages.
+- **Web**, in `web` as a static site: the Android app in the browser, with
+  the library and notebooks of pages, the same tray, bars, selection and
+  pages overview, strokes read and written exactly as on Android (checked
+  against the shared vectors in `docs/spec/fixtures`), one undo history for a
+  notebook, sharing as a PDF made in the browser, and sync through the same
+  Google Drive folder as the other apps, proven against stores Android and the
+  iPad wrote. It goes online only for sync, once turned on, and to fetch a
+  YouTube video's title and picture as it is added; it fetches no previews of
+  other web pages and cannot take a picture's background out. Next are trying
+  sync against a real Google account, a quieter way to renew Google's access
+  than a tap after each hour (the browser has no Play services to do it),
+  snapping while sizing, and deploying to Cloudflare Pages.
 
 ## Later
 

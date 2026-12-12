@@ -12,8 +12,9 @@ following work by others.
   google/fonts collection (https://github.com/google/fonts)
 - Licence: SIL Open Font License, Version 1.1, for every family. Some keep a
   Reserved Font Name, named in their line below. The files are shipped as
-  Google Fonts serves them, not changed here, under their own names. The
-  iPhone and iPad app bundles the same files from the same folder.
+  Google Fonts serves them, not changed here, under their own names. The web
+  client serves the same files, unchanged, as `fonts/<id>.ttf` in its build.
+  The iPhone and iPad app bundles the same files from the same folder.
 
 - Open Sans: Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)
 - Lato: Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic (team@latofonts.com) with Reserved Font Name "Lato"
@@ -213,9 +214,10 @@ reworked, each under the licence it was given.
 
 ### How shapes are sketched, from rough.js and Excalidraw
 
-- Files: `android/core/model/src/main/kotlin/app/bansho/model/geometry/Sketcher.kt`
-  (and its ports, `web/src/model/sketcher.ts` and the Sketcher of
-  `ios/BanshoModel`) follows the way rough.js draws a hand-drawn line, ellipse and curve (its
+- Files: `android/core/model/src/main/kotlin/app/bansho/model/geometry/Sketcher.kt`,
+  its port on the web, `web/src/model/sketcher.ts` and `web/src/ink/drawShape.ts`,
+  and its port on iPhone and iPad, the Sketcher of `ios/BanshoModel`,
+  follow the way rough.js draws a hand-drawn line, ellipse and curve (its
   constants and random number generator included); the shape options and the
   light background colours follow Excalidraw's.
 - rough.js: Copyright (c) 2019 Preet Shihn. Excalidraw: Copyright (c) 2020
@@ -234,13 +236,17 @@ reworked, each under the licence it was given.
   repository marks these drawings as third-party.
 - Imported by `tools/import_affine_stickers.py`, which records what was left
   out (AFFiNE's own logo, one leftover working file) and what was renamed.
-  The iPhone and iPad app bundles the same folder, unchanged.
+- The web client serves the same files, unchanged, as
+  `stickers/<pack>/<sticker>.svg` in its build, and reads the same
+  `index.json` into its script when it is built.
+- The iPhone and iPad app bundles the same folder, unchanged.
 
 ## Trademarks
 
 ### Google's G, on the button that signs in with Google
 
-- Files: `ios/Bansho/Library/SyncOffer.swift` (`GoogleG`) draws it; on
+- Files: `ios/Bansho/Library/SyncOffer.swift` (`GoogleG`) and
+  `web/src/library/sync.ts` (`googleMark`) draw it; on
   Android the button shows the copy Google Play services carries
   (`googleg_standard_color_18`), which is not stored in this repository.
 - What it is: the four-colour "G" mark, drawn from the four paths of the
