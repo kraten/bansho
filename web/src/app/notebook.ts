@@ -5,6 +5,12 @@
  * undo, and queued for the store. Writes reach the store one after another,
  * in order; what is on a page is written once the pen pauses, and at once
  * when the notebook is left or the tab is put away.
+ *
+ * What another device changes arrives through `bringIn`: pages it added or
+ * removed, and its ink, laid into the open pages when nothing waits to be
+ * written. A save hands the store what the page was when last read as well,
+ * so the store writes only what changed here, element by element, and an
+ * undo puts back only the elements it is about: what arrived in between stays.
  */
 
 import { Editor } from "./editor";
@@ -22,6 +28,8 @@ export interface PageEntry {
   readonly editor: Editor;
   /** Rises whenever the page would look different, so pictures of it know to refresh. */
   version: number;
+  /** The page as the store was last told it or last read it: a save sends what changed since. */
+  base: PageFile;
 }
 
 /** One step of the history, as Android's `Edit`: what changed, so it can be applied either way. */
@@ -35,6 +43,9 @@ type Edit =
 const UNDO_LIMIT = 200;
 /** How long what is on a page waits for the pen to pause before it is written. */
 const SAVE_DELAY_MS = 400;
+/** How often, and how far apart, what arrived is tried again while the page is busy (Android's `bringIn`). */
+const BRING_IN_TRIES = 20;
+const BRING_IN_WAIT_MS = 1_500;
 
 export interface NotebookListener {
   /** Pages were added, removed, reordered or re-papered. */
@@ -58,6 +69,31 @@ function inverted(edit: Edit): Edit {
     case "paper":
       return { ...edit, before: edit.after, after: edit.before };
   }
+}
+
+/**
+ * `current` with the change from `from` to `to` laid over it, element by
+ * element: what `to` removed is taken away, what it added or changed is put
+ * in. Anything else on `current`, such as what another device added in
+ * between, stays. When nothing came in between, this is `to` itself.
+ */
+export function patched(current: PageFile, from: PageFile, to: PageFile): PageFile {
+  if (current === from) return to;
+  const before = new Map(from.elements.map((element) => [element.id, element]));
+  const after = new Map(to.elements.map((element) => [element.id, element]));
+  const kept: PageElement[] = [];
+  const placed = new Set<string>();
+  for (const element of current.elements) {
+    const next = after.get(element.id);
+    if (next) {
+      kept.push(before.get(element.id) === next ? element : next);
+      placed.add(element.id);
+    } else if (!before.has(element.id)) {
+      kept.push(element);
+    }
+  }
+  for (const element of to.elements) if (!placed.has(element.id) && !before.has(element.id)) kept.push(element);
+  return { ...current, width: to.width, height: to.height, elements: kept };
 }
 
 /** A page file with every element given a fresh id, for a copy of a page. */
@@ -240,7 +276,7 @@ export class NotebookSession {
       switch (edit.kind) {
         case "ink": {
           const entry = this.pages[this.indexOf(edit.pageId)];
-          entry?.editor.restore(edit.after);
+          entry?.editor.restore(patched(entry.editor.page, edit.before, edit.after));
           break;
         }
         case "insert": {
@@ -294,10 +330,11 @@ export class NotebookSession {
     const editor = new Editor(content, (before, after) => {
       if (!this.applying) this.record({ kind: "ink", pageId: id, before, after });
     });
-    const entry: PageEntry = { id, record, editor, version: 0 };
+    const entry: PageEntry = { id, record, editor, version: 0, base: content };
     editor.onChange(() => {
       entry.version++;
-      this.scheduleSave(id);
+      // What arrived from another device is already kept: it is shown, not written back.
+      if (!this.arriving) this.scheduleSave(id);
       this.tell("ink", entry);
     });
     return entry;
@@ -322,7 +359,101 @@ export class NotebookSession {
     const entry = this.pages[this.indexOf(pageId)];
     if (!entry) return;
     const page = entry.editor.page;
-    this.enqueue(() => this.store.savePage(pageId, page));
+    const base = entry.base;
+    entry.base = page;
+    this.enqueue(() => this.store.savePage(pageId, page, base));
+  }
+
+  // ---- What arrives from other devices --------------------------------------------------------
+
+  /**
+   * Shows what another device changed in this notebook: its own row, pages
+   * added, removed, moved or re-papered, and the ink on `pageIds`. A page with
+   * a change waiting to be written, or while `busy` (words being typed, a
+   * selection held), waits, and is tried again in a moment.
+   */
+  bringIn(pageIds: ReadonlySet<string>, pageListChanged: boolean, busy: () => boolean = () => false): void {
+    if (this.status !== "ready") return;
+    const run = async (): Promise<void> => {
+      let pagesDone = !pageListChanged;
+      for (let attempt = 0; attempt < BRING_IN_TRIES && !this.closed; attempt++) {
+        await this.flush();
+        if (this.closed) return;
+        await this.takeInNotebook();
+        if (!pagesDone) pagesDone = await this.takeInPages();
+        if (pagesDone && !busy() && (await this.takeInInk(pageIds))) return;
+        await new Promise((resolve) => setTimeout(resolve, BRING_IN_WAIT_MS));
+      }
+    };
+    this.arrivals = this.arrivals.then(run).catch(() => undefined);
+  }
+
+  private arrivals: Promise<void> = Promise.resolve();
+  /** True while ink that arrived is being laid in: it is not written back. */
+  private arriving = false;
+
+  private async takeInNotebook(): Promise<void> {
+    const fresh = await this.store.notebook(this.notebookId);
+    if (!fresh || !this.notebook) return;
+    if (fresh.title !== this.notebook.title || fresh.trashed !== this.notebook.trashed) {
+      this.notebook = fresh;
+      this.tell("state");
+    } else {
+      this.notebook = fresh;
+    }
+  }
+
+  /** Brings the list of pages in line with the store's. False when a page is still waiting to be written. */
+  private async takeInPages(): Promise<boolean> {
+    if (this.dirty.size > 0) return false;
+    const stored = await this.store.pages(this.notebookId);
+    if (this.closed || this.dirty.size > 0 || stored.length === 0) return stored.length === 0;
+    const held = new Map(this.pages.map((entry) => [entry.id, entry]));
+    const next: PageEntry[] = [];
+    let changed = stored.length !== this.pages.length;
+    for (const record of stored) {
+      const { stamp: _stamp, ...kept } = record;
+      const entry = held.get(record.id);
+      if (entry) {
+        const before = entry.record;
+        if (before.order !== kept.order || before.paper !== kept.paper || before.tone !== kept.tone || before.width !== kept.width || before.height !== kept.height || before.pdf?.file !== kept.pdf?.file || before.pdf?.page !== kept.pdf?.page) {
+          entry.record = kept;
+          entry.version++;
+          changed = true;
+        }
+        next.push(entry);
+      } else {
+        const content = await this.store.loadPage(record.id);
+        if (this.closed) return true;
+        next.push(this.entry(kept, content));
+        changed = true;
+      }
+    }
+    if (!changed && next.every((entry, index) => entry === this.pages[index])) return true;
+    for (const entry of this.pages) if (!next.includes(entry)) this.cancelSave(entry.id);
+    this.pages.splice(0, this.pages.length, ...next);
+    this.tell("pages");
+    return true;
+  }
+
+  /** Lays the store's ink into the open pages it changed on. False when one of them is busy and must wait. */
+  private async takeInInk(pageIds: ReadonlySet<string>): Promise<boolean> {
+    for (const id of pageIds) {
+      const entry = this.pages[this.indexOf(id)];
+      if (!entry) continue;
+      if (this.dirty.has(id)) return false;
+      const content = await this.store.loadPage(id);
+      if (this.closed) return true;
+      if (this.dirty.has(id) || !this.pages.includes(entry)) return false;
+      entry.base = content;
+      this.arriving = true;
+      try {
+        entry.editor.restore(content);
+      } finally {
+        this.arriving = false;
+      }
+    }
+    return true;
   }
 
   /** Writes everything waiting, now: when the notebook is left or the tab is put away. */

@@ -10,4 +10,4 @@
 *.pdf binary
 *.gz binary
 # Stored files in the shared sync stores are raw bytes named by their hash.
-docs/spec/fixtures/sync/*/blobs/* binary
+docs/spec/fixtures/sync/**/blobs/* binary

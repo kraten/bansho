@@ -47,7 +47,7 @@ import org.junit.Test
  * A web device and an Android device share one sync store, so each must read
  * what the other writes. The files in `docs/spec/fixtures/sync`:
  *
- * - `android/` is a small store written by this code: a folder, a notebook
+ * - `android-snapshot/` is a small store written by this code: a folder, a notebook
  *   with two pages, an element of every kind, a deletion, settings, a
  *   snapshot and a stored picture. The web's `syncInterop.test.ts` reads it.
  *   This test writes it when it is missing and checks it is still exactly
@@ -59,7 +59,7 @@ class SyncFixturesTest {
 
     @Test
     fun `the store Android writes is the one in the shared fixtures`() {
-        val dir = fixtureDir("android")
+        val dir = fixtureDir("android-snapshot")
         val files = androidStore()
         if (!dir.isDirectory) {
             for ((name, bytes) in files) File(dir, name).apply { parentFile.mkdirs() }.writeBytes(bytes)

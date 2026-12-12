@@ -2,7 +2,7 @@
  * A web device and an Android device share one sync store. The files in
  * `docs/spec/fixtures/sync`:
  *
- * - `android/` was written by Android's own code (`SyncFixturesTest` in
+ * - `android-snapshot/` was written by Android's own code (`SyncFixturesTest` in
  *   `android/core/model`): a web device joins that store here and must end up
  *   with everything in it, the newest version of each row winning.
  * - `web/` is written by the web's code here, when it is missing, and checked
@@ -66,7 +66,7 @@ function readTree(root: string): Map<string, Uint8Array> {
 describe("a web device and an Android device share one store", () => {
   test("the web brings in a store Android wrote, snapshot and logs", async () => {
     const remote = new MemoryStore();
-    for (const [name, bytes] of readTree(fixtures("android"))) remote.files.set(name, bytes);
+    for (const [name, bytes] of readTree(fixtures("android-snapshot"))) remote.files.set(name, bytes);
     const before = new Map(remote.files);
     const laptop = await Device.make(remote, "Laptop", HlcClock.millisOf(HlcClock.pack(1_765_000_200_000, 0)));
 

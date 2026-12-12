@@ -635,7 +635,8 @@ class IdbLibraryStore implements LibraryStore, LibrarySync {
       const record: PageRecord = { ...bare(page), ...size, paper: paper.template, tone: paper.tone, stamp: this.stamp() };
       t.objectStore(PAGES).put(local(record));
       t.objectStore(TOMBS).delete(page.id);
-      if (content) await this.saveContent(t, page.id, { ...content, ...size }, null);
+      // A page brought back keeps whatever arrived on it while it was gone: nothing is taken off.
+      if (content) await this.saveContent(t, page.id, { ...content, ...size }, null, true);
       this.markChanged(t, book);
     });
   }
@@ -1031,11 +1032,13 @@ class IdbLibraryStore implements LibraryStore, LibrarySync {
   }
 
   /**
-   * Writes what is on a page. Without `base`, the page replaces what is kept;
-   * with it, only what changed since `base` is laid over what is kept. Every
-   * element added, changed or removed gets a fresh stamp in its own row.
+   * Writes what is on a page. With `base`, only what changed since `base` is
+   * laid over what is kept, so an element another device added or changed in
+   * between stays as it arrived; with `onlyAdd`, elements are put in and none
+   * taken off; with neither, the page replaces what is kept. Every element
+   * added, changed or removed gets a fresh stamp in its own row.
    */
-  private async saveContent(t: IDBTransaction, id: string, page: PageFile, base: PageFile | null): Promise<void> {
+  private async saveContent(t: IDBTransaction, id: string, page: PageFile, base: PageFile | null, onlyAdd = false): Promise<void> {
     const content = (await request(t.objectStore(CONTENTS).get(id))) as ContentRow | undefined;
     let stored: PageFile | null = null;
     if (content) {
@@ -1048,8 +1051,9 @@ class IdbLibraryStore implements LibraryStore, LibrarySync {
     let next: PageFile;
     let changed: PageElement[];
     let removed: string[];
-    if (base && stored) {
-      ({ changed, removed } = difference(base, page));
+    if (stored && (base || onlyAdd)) {
+      ({ changed, removed } = difference(base ?? stored, page));
+      if (onlyAdd) removed = [];
       const kept = new Map(stored.elements.map((element) => [element.id, element]));
       for (const gone of removed) kept.delete(gone);
       for (const element of changed) kept.set(element.id, element);
