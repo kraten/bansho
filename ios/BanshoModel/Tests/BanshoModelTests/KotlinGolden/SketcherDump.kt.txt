@@ -1,0 +1,66 @@
+import app.bansho.model.*
+import app.bansho.model.geometry.*
+
+fun num(v: Float): String = if (v.isNaN()) "null" else v.toDouble().toString()
+
+fun pathJson(p: SketchPath?): String {
+    if (p == null) return "null"
+    val verbs = (0 until p.verbCount).joinToString(",") { p.verbs[it].toString() }
+    val coords = (0 until p.coordCount).joinToString(",") { num(p.coords[it]) }
+    return "{\"verbs\":[$verbs],\"coords\":[$coords]}"
+}
+
+fun pointsJson(points: List<Pair<Float, Float>>): String = points.joinToString(",", "[", "]") { "[${num(it.first)},${num(it.second)}]" }
+
+fun styleOf(kind: String) = kind
+
+fun main() {
+    val cases = linkedMapOf<String, VectorElement>()
+    fun box(name: String, kind: VectorKind, style: VectorStyle, seed: Int, w: Float, h: Float) {
+        cases[name] = VectorElement(name, "p", 0L, kind, style, seed, width = w, height = h)
+    }
+    fun line(name: String, style: VectorStyle, seed: Int, points: FloatArray, type: LineType, start: LineHead, end: LineHead) {
+        cases[name] = VectorElement(name, "p", 0L, VectorKind.LINE, style, seed, points = points, lineType = type, startHead = start, endHead = end)
+    }
+    val ink = 0xFF1E1E1E.toInt()
+    box("testDiamond", VectorKind.DIAMOND, VectorStyle(ink, 0xFFA5D8FF.toInt(), FillStyle.CROSS_HATCH, 4f, StrokeStyle.DASHED, 2, true, 60), 123_456, 120f, 80f)
+    box("roughRect", VectorKind.RECTANGLE, VectorStyle(ink, 0xFFFFEC99.toInt(), FillStyle.SOLID, 2f, StrokeStyle.SOLID, 1, false, 100), 1, 100f, 60f)
+    box("roughRoundRect", VectorKind.RECTANGLE, VectorStyle(ink, 0, FillStyle.SOLID, 2f, StrokeStyle.SOLID, 1, true, 100), 77, 100f, 60f)
+    box("hachureEllipse", VectorKind.ELLIPSE, VectorStyle(ink, 0x80B2F2BB.toInt(), FillStyle.HACHURE, 2.5f, StrokeStyle.SOLID, 2, false, 100), 42, 150.5f, 90.25f)
+    box("tinyDottedEllipse", VectorKind.ELLIPSE, VectorStyle(ink, 0, FillStyle.SOLID, 1f, StrokeStyle.DOTTED, 1, false, 100), -7, 12f, 8f)
+    box("roundTriangle", VectorKind.TRIANGLE, VectorStyle(ink, 0xFFFFC9C9.toInt(), FillStyle.CROSS_HATCH, 1.3f, StrokeStyle.SOLID, 1, true, 100), 2024, 200f, 140f)
+    box("bigRect", VectorKind.RECTANGLE, VectorStyle(ink, 0xFFD0BFFF.toInt(), FillStyle.HACHURE, 3f, StrokeStyle.SOLID, 2, false, 100), Int.MAX_VALUE, 1000f, 600f)
+    box("minSeedDiamond", VectorKind.DIAMOND, VectorStyle(ink, 0, FillStyle.SOLID, 2f, StrokeStyle.SOLID, 2, false, 100), Int.MIN_VALUE, 40f, 30f)
+    box("zeroSeedRect", VectorKind.RECTANGLE, VectorStyle(ink, 0, FillStyle.SOLID, 2f, StrokeStyle.SOLID, 1, false, 100), 0, 18f, 16f)
+    box("smallRect", VectorKind.RECTANGLE, VectorStyle(ink, 0, FillStyle.SOLID, 2f, StrokeStyle.SOLID, 2, false, 100), 5, 9f, 6f)
+    box("ruledRoundRect", VectorKind.RECTANGLE, VectorStyle(ink, 0xFFFFFFFF.toInt(), FillStyle.SOLID, 2f, StrokeStyle.SOLID, 0, true, 100), 1, 300f, 200f)
+    box("ruledEllipse", VectorKind.ELLIPSE, VectorStyle(ink, 0, FillStyle.SOLID, 2f, StrokeStyle.SOLID, 0, false, 100), 1, 80f, 50f)
+    box("ruledRect", VectorKind.RECTANGLE, VectorStyle(0xFF000000.toInt(), roughness = 0), 1, 30f, 20f)
+    line("curvedArrow", VectorStyle(ink, strokeWidth = 2f, roughness = 2), 99, floatArrayOf(0f, 0f, 50f, -30f, 120f, 20f, 160f, -10f), LineType.CURVED, LineHead.TRIANGLE, LineHead.ARROW)
+    line("elbowDown", VectorStyle(ink, strokeWidth = 3f, roughness = 1), 5, floatArrayOf(0f, 0f, 30f, 80f), LineType.ELBOW, LineHead.BAR, LineHead.DOT)
+    line("elbowAcrossBent", VectorStyle(ink, strokeWidth = 1f, roughness = 1, strokeStyle = StrokeStyle.DASHED), 11, floatArrayOf(0f, 0f, 20f, 999f, 100f, 60f), LineType.ELBOW, LineHead.NONE, LineHead.TRIANGLE)
+    line("straightArrow80", VectorStyle(ink, strokeWidth = 2f, roughness = 0), 7, floatArrayOf(0f, 0f, 80f, 0f), LineType.STRAIGHT, LineHead.DOT, LineHead.ARROW)
+    line("roughPolyline", VectorStyle(ink, strokeWidth = 0.7f, roughness = 2), -123_456_789, floatArrayOf(10.1f, 20.2f, 300.3f, 40.4f, 310.5f, 700.7f, 5f, 6f), LineType.STRAIGHT, LineHead.ARROW, LineHead.BAR)
+    line("shortCurve", VectorStyle(ink, strokeWidth = 2f, roughness = 1), 3, floatArrayOf(0f, 0f, 10f, 5f, 20f, 0f), LineType.CURVED, LineHead.NONE, LineHead.ARROW)
+
+    val pen = Class.forName("app.bansho.model.geometry.Sketcher\$Pen")
+    val ctor = pen.getDeclaredConstructor(Int::class.javaPrimitiveType, Float::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
+    ctor.isAccessible = true
+    val random = pen.getDeclaredMethod("random").also { it.isAccessible = true }
+    fun sequence(seed: Int): String {
+        val p = ctor.newInstance(seed, 1f, false)
+        return (0 until 8).joinToString(",", "[", "]") { num(random.invoke(p) as Float) }
+    }
+
+    val out = StringBuilder("{\"random\":{")
+    out.append(listOf(123_456, 1, 0, -1, Int.MAX_VALUE, Int.MIN_VALUE).joinToString(",") { "\"$it\":${sequence(it)}" })
+    out.append("},\"cases\":{")
+    out.append(cases.entries.joinToString(",") { (name, e) ->
+        val s = Sketcher.sketch(e)
+        val route = if (e.kind == VectorKind.LINE) pointsJson(Sketcher.route(e)) else "null"
+        "\"$name\":{\"fill\":${pathJson(s.fill)},\"hatches\":${pathJson(s.hatches)},\"hatchWidth\":${num(s.hatchWidth)},\"outline\":${pathJson(s.outline)},\"heads\":${pathJson(s.heads)},\"solidHeads\":${pathJson(s.solidHeads)},\"route\":$route,\"hitOutline\":[${Sketcher.hitOutline(e).joinToString(",") { pointsJson(it) }}],\"flatOutline\":${pointsJson(Sketcher.flatten(s.outline))}}"
+    })
+    out.append("}}")
+    java.io.File(System.getProperty("user.dir"), "golden.json").writeText(out.toString())
+    println("ok ${cases.size}")
+}

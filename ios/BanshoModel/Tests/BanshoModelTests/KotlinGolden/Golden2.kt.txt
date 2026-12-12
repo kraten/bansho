@@ -1,0 +1,99 @@
+import app.bansho.model.*
+import app.bansho.model.geometry.*
+import app.bansho.model.layout.*
+import java.io.File
+
+fun n(v: Float): String = if (v.isNaN()) "null" else v.toDouble().toString()
+fun digest(p: StrokePoints): String {
+    val sx = p.x.sumOf { it.toDouble() }; val sy = p.y.sumOf { it.toDouble() }; val st = p.t.sumOf { it.toLong() }
+    val sp = p.pressure?.sumOf { it.toDouble() }; val so = p.orientation?.sumOf { it.toDouble() }; val sti = p.tilt?.sumOf { it.toDouble() }
+    return "{\"n\":${p.size},\"sx\":$sx,\"sy\":$sy,\"st\":$st,\"sp\":${sp ?: "null"},\"so\":${so ?: "null"},\"stilt\":${sti ?: "null"}," +
+        "\"first\":[${if (p.size > 0) n(p.x[0]) + "," + n(p.y[0]) else ""}],\"last\":[${if (p.size > 0) n(p.x[p.size - 1]) + "," + n(p.y[p.size - 1]) + "," + p.t[p.size - 1] else ""}],\"tool\":${p.tool.id}}"
+}
+fun pieces(list: List<StrokePoints>?): String = list?.joinToString(",", "[", "]") { digest(it) } ?: "null"
+
+fun main(args: Array<String>) {
+    val out = StringBuilder("{")
+    // Eraser: the long winding strokes of EraserTest, every sweep recorded.
+    val random = java.util.Random(7)
+    val eraser = ArrayList<String>()
+    repeat(12) { strokeIndex ->
+        var x = 300f; var y = 400f
+        var heading = random.nextFloat() * 6f
+        val builder = StrokePoints.Builder(hasPressure = true, hasTilt = false, hasOrientation = true, tool = InputTool.STYLUS)
+        for (i in 0 until 1500) {
+            heading += (random.nextFloat() - 0.5f) * 0.7f
+            x = (x + kotlin.math.cos(heading) * 1.6f).coerceIn(10f, 590f)
+            y = (y + kotlin.math.sin(heading) * 1.6f).coerceIn(10f, 830f)
+            builder.add(x, y, i * 4 + (i % 3), pressure = (i % 50) / 50f, orientation = (i % 70) / 10f)
+        }
+        val transform = if (strokeIndex % 3 == 0) Affine.IDENTITY else Affine.rotation(0.1f * strokeIndex, 300f, 400f).then(Affine.scale(1.1f, 0.9f))
+        val stroke = StrokeElement("s$strokeIndex", "p", 0L, BrushSpec(BrushKind.PEN, 0, 1.4f + strokeIndex), builder.build(), transform)
+        val sweeps = ArrayList<String>()
+        repeat(60) {
+            val x0 = random.nextFloat() * 600f
+            val y0 = random.nextFloat() * 840f
+            val sweep = Eraser.Sweep(x0, y0, x0 + random.nextFloat() * 20f - 10f, y0 + random.nextFloat() * 20f - 10f, 4f + random.nextFloat() * 12f)
+            sweeps += "{\"touches\":${Eraser.touches(stroke, sweep)},\"cut\":${pieces(Eraser.cut(stroke, sweep))}}"
+        }
+        eraser += "{\"stroke\":${digest(stroke.points)},\"sweeps\":[${sweeps.joinToString(",")}]}"
+    }
+    out.append("\"eraser\":[${eraser.joinToString(",")}],")
+    // Shapes.
+    val shapes = ArrayList<String>()
+    for (kind in ShapeKind.entries) for ((x0, y0, x1, y1) in listOf(listOf(10f, 20f, 110.5f, 20f), listOf(90f, 70f, 10f, 30f), listOf(0f, 0f, 200f, 100f), listOf(3.3f, -7.7f, 5.1f, 61.9f), listOf(0f, 0f, 0.5f, 0.2f))) {
+        shapes += "{\"kind\":${kind.id},\"from\":[${n(x0)},${n(y0)},${n(x1)},${n(y1)}],\"points\":${digest(Shapes.build(kind, x0, y0, x1, y1))}}"
+    }
+    out.append("\"shapes\":[${shapes.joinToString(",")}],")
+    // Shape ink.
+    val ink = 0xFF1E1E1E.toInt()
+    val inks = linkedMapOf(
+        "solidFill" to VectorElement("a", "p", 0L, VectorKind.RECTANGLE, VectorStyle(ink, 0xFFA5D8FF.toInt(), FillStyle.SOLID, 2f, StrokeStyle.SOLID, 1, false, 100), 11, 120f, 80f),
+        "hachure" to VectorElement("b", "p", 0L, VectorKind.ELLIPSE, VectorStyle(ink, 0xFFA5D8FF.toInt(), FillStyle.HACHURE, 2.5f, StrokeStyle.DOTTED, 2, false, 70), 12, 140f, 90f),
+        "dashed" to VectorElement("c", "p", 0L, VectorKind.DIAMOND, VectorStyle(ink, 0, FillStyle.SOLID, 1f, StrokeStyle.DASHED, 1, true, 35), 13, 100f, 60f),
+        "arrow" to VectorElement("d", "p", 0L, VectorKind.LINE, VectorStyle(ink, strokeWidth = 2f, roughness = 0), 5, points = floatArrayOf(0f, 0f, 160f, 40f), endHead = LineHead.ARROW),
+        "curve" to VectorElement("e", "p", 0L, VectorKind.LINE, VectorStyle(ink, strokeWidth = 3f, roughness = 1, strokeStyle = StrokeStyle.DOTTED), 6, points = floatArrayOf(0f, 0f, 50f, -30f, 120f, 20f), lineType = LineType.CURVED, startHead = LineHead.TRIANGLE, endHead = LineHead.DOT),
+        "crossTriangle" to VectorElement("f", "p", 0L, VectorKind.TRIANGLE, VectorStyle(0, 0xFFFFC9C9.toInt(), FillStyle.CROSS_HATCH, 1.3f, StrokeStyle.SOLID, 1, true, 100), 2024, 200f, 140f),
+    )
+    out.append("\"shapeInk\":{" + inks.entries.joinToString(",") { (name, e) ->
+        val r = ShapeInk.of(e)
+        "\"$name\":{\"hasLines\":${ShapeInk.hasLines(e)},\"fill\":${r.fill != null},\"fillStroke\":${r.fill?.style?.strokeColor ?: 0},\"lines\":[" +
+            r.lines.joinToString(",") { "{\"color\":${it.brush.colorArgb.toLong() and 0xFFFFFFFFL},\"size\":${n(it.brush.size)},\"points\":${digest(it.points)}}" } + "]}"
+    } + "},")
+    // Lasso.
+    val lasso = Lasso(floatArrayOf(0f, 40f, 40f, 60f, 60f, 100f, 100f, 0f), floatArrayOf(0f, 0f, 60f, 60f, 0f, 0f, 100f, 100f))
+    val lassoOut = ArrayList<String>()
+    for ((x0, y0, x1, y1) in listOf(listOf(10f, 10f, 90f, 90f), listOf(-20f, 30f, 120f, 30f), listOf(50f, 0f, 50f, 100f), listOf(5f, 95f, 95f, 95.5f))) {
+        val e = StrokeElement("l", "p", 0L, BrushSpec(BrushKind.BALLPOINT, 0, 1f), Shapes.build(ShapeKind.ELLIPSE, x0, y0, x1, y1), Affine.rotation(0.2f, 50f, 50f))
+        lassoOut += n(lasso.coverage(e))
+    }
+    out.append("\"lasso\":[${lassoOut.joinToString(",")}],")
+    // Ruling.
+    val rulings = ArrayList<String>()
+    for (t in PaperTemplate.entries) for (s in listOf(PageSize.A4, PageSize.A4.rotated(), PageSize.LETTER, PageSize(400f, 300f), PageSize(36f, 36f))) {
+        val r = Ruling.of(t, s)
+        rulings += "{\"t\":\"${t.id}\",\"w\":${n(s.width)},\"h\":${n(s.height)},\"lines\":[${r.lines.joinToString(",") { n(it) }}],\"accents\":[${r.accentLines.joinToString(",") { n(it) }}],\"dots\":[${n(r.dotSpacing)},${n(r.dotOriginX)},${n(r.dotOriginY)}]}"
+    }
+    out.append("\"ruling\":[${rulings.joinToString(",")}],")
+    // Picture eraser on a turned picture.
+    val picture = ImageElement("i", "p", 2L, "a".repeat(64), 200f, 100f, Affine.rotation(0.4f, 10f, 10f).then(Affine.translation(50f, 40f)))
+    val rub = PictureEraser.erase(picture, listOf(Eraser.Sweep(60f, 60f, 90f, 60f, 5f), Eraser.Sweep(90f, 60f, 120f, 70f, 5f), Eraser.Sweep(500f, 500f, 510f, 500f, 5f), Eraser.Sweep(70f, 90f, 70f, 90f, 7f)))!!
+    out.append("\"picture\":[" + rub.erased.joinToString(",") { e -> "{\"r\":${n(e.radius)},\"p\":[${e.points.joinToString(",") { n(it) }}]}" } + "],")
+    // Affine and bounds.
+    val a = Affine.rotation((Math.PI / 5).toFloat(), 30f, 40f).then(Affine.scale(1.7f, 0.6f, 5f, 5f)).then(Affine.translation(-12f, 8f))
+    val inv = a.inverse()!!
+    out.append("\"affine\":[${a.toFloatArray().joinToString(",") { n(it) }}],\"inverse\":[${inv.toFloatArray().joinToString(",") { n(it) }}],")
+    val b = Bounds(-3f, 2f, 10.5f, 7f).transformed(a)
+    out.append("\"bounds\":[${n(b.left)},${n(b.top)},${n(b.right)},${n(b.bottom)}],")
+    // Sketcher hit testing.
+    val hits = ArrayList<String>()
+    val ell = VectorElement("h", "p", 0L, VectorKind.ELLIPSE, VectorStyle(ink, 0xFF000000.toInt(), roughness = 1), 4, 100f, 60f, transform = Affine.rotation(0.3f).then(Affine.translation(20f, 30f)))
+    for (i in 0 until 40) {
+        val px = (i * 37 % 140).toFloat(); val py = (i * 53 % 110).toFloat()
+        hits += "[${Sketcher.hit(ell, px, py, 2f)},${Sketcher.touchesLines(ell, px, py, px + 9f, py - 4f, 3f)},${n(Sketcher.distanceTo(ell, px - 20f, py - 30f))},${Sketcher.insideFilled(ell, px - 20f, py - 30f)}]"
+    }
+    out.append("\"hits\":[${hits.joinToString(",")}]")
+    out.append("}")
+    File(args[0]).writeText(out.toString())
+    println("ok " + out.length)
+}
