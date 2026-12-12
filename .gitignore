@@ -23,6 +23,9 @@ keystore.properties
 .env.*
 !.env.example
 
+# The iOS app's Google client id, set per machine (see ios/Config/Sync.xcconfig)
+ios/Config/Sync.local.xcconfig
+
 # Xcode and Swift
 .build/
 .swiftpm/

@@ -18,11 +18,25 @@
 		B0A000000000000000000003 /* Bansho.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Bansho.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EE9383B0B051C638426C76F2 /* stickers */ = {isa = PBXFileReference; lastKnownFileType = folder; name = stickers; path = ../android/app/src/main/assets/stickers; sourceTree = "<group>"; };
 		A7F3C21E9B4D5E6F70812345 /* font */ = {isa = PBXFileReference; lastKnownFileType = folder; name = font; path = ../android/app/src/main/res/font; sourceTree = "<group>"; };
+		B0A0000000000000000000D1 /* Sync.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Sync.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		B0A0000000000000000000D3 /* Exceptions for "Bansho" folder in "Bansho" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = B0A000000000000000000008 /* Bansho */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		B0A000000000000000000004 /* Bansho */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				B0A0000000000000000000D3 /* Exceptions for "Bansho" folder in "Bansho" target */,
+			);
 			path = Bansho;
 			sourceTree = "<group>";
 		};
@@ -46,10 +60,19 @@
 			isa = PBXGroup;
 			children = (
 				B0A000000000000000000004 /* Bansho */,
+				B0A0000000000000000000D2 /* Config */,
 				EE9383B0B051C638426C76F2 /* stickers */,
 				A7F3C21E9B4D5E6F70812345 /* font */,
 				B0A000000000000000000007 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		B0A0000000000000000000D2 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				B0A0000000000000000000D1 /* Sync.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		B0A000000000000000000007 /* Products */ = {
@@ -200,6 +223,7 @@
 		};
 		B0A00000000000000000000C /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = B0A0000000000000000000D1 /* Sync.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -207,6 +231,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Bansho/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Bansho;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -231,6 +256,7 @@
 		};
 		B0A00000000000000000000D /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = B0A0000000000000000000D1 /* Sync.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -238,6 +264,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Bansho/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Bansho;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
