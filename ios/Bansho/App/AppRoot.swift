@@ -17,6 +17,7 @@ struct AppRoot: View {
                 EditorHost(notebookId: opened, library: DeviceLibrary.shared) {
                     self.opened = nil
                     // What was written, and any new name, show on the shelf.
+                    FirstPageInk.forget()
                     library.load()
                 }
                 .id(opened)
@@ -34,7 +35,7 @@ struct AppRoot: View {
                 }
             } else {
                 ArtGalleryGate {
-                    LibraryScreen(store: library, onOpen: { opened = $0 }, firstPage: LibraryScenes.firstPage(library))
+                    LibraryScreen(store: library, onOpen: { opened = $0 }, firstPage: LibraryScenes.firstPage(library) ?? FirstPageInk.view(DeviceLibrary.shared))
                 }
                 .iconGalleryIfAsked()
             }
