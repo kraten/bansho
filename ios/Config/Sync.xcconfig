@@ -1,0 +1,18 @@
+// Google Drive sync for this build of Bansho.
+//
+// GOOGLE_IOS_CLIENT_ID is the client id of an OAuth client of type iOS in
+// Bansho's Google Cloud project (the project the Android app uses), made for
+// the bundle id app.bansho. It looks like
+// 1234567890-abcdefghijklmnopqrstuvwxyz123456.apps.googleusercontent.com.
+// It is not a secret, but it belongs to whoever publishes the app, so it is
+// kept out of the repository: put it in Sync.local.xcconfig, next to this
+// file, which git ignores, as one line:
+//
+//     GOOGLE_IOS_CLIENT_ID = 1234567890-abcdefghijklmnopqrstuvwxyz123456.apps.googleusercontent.com
+//
+// It reaches the app as BanshoGoogleClientID in its Info.plist. Left empty,
+// the app builds and runs with sync not set up. See docs/google-drive-setup.md.
+
+GOOGLE_IOS_CLIENT_ID =
+
+#include? "Sync.local.xcconfig"
