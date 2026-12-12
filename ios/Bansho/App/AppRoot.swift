@@ -6,7 +6,7 @@ struct AppRoot: View {
     @State private var overlays = Overlays()
 
     var body: some View {
-        LibraryView()
+        ArtGalleryGate { LibraryView() }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay { OverlayHost() }
             .coordinateSpace(.named(rootSpace))
