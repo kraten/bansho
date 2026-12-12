@@ -72,6 +72,11 @@ xcodebuild -project ios/Bansho.xcodeproj -scheme Bansho -configuration Debug -de
 BANSHO_SCENE=editor-tool BANSHO_SNAPSHOT=/tmp/editor.png BANSHO_WINDOW=1280x800 /tmp/bansho-dd/Build/Products/Debug-maccatalyst/Bansho.app/Contents/MacOS/Bansho
 ```
 
+The library's scenes are named after Android's renders and staged in
+`Bansho/Library/LibrarySeed.swift` (`library-sync-mark`, `library-sync-offer`
+and the rest of sync among them); `BANSHO_SCENE=library-checks` tries the
+library's rules and `library-sync-clicks` and `library-sync-offer-clicks`
+press the sync controls, each printing a line per check, with no window to save.
 The canvas's scenes are listed in `Bansho/Editor/Canvas/CanvasScenes.swift`;
 `BANSHO_SCENE=canvas-web-cards` (or `canvas-vector-items`, `canvas-selection-upright`
 and the like) draws one of the canvas's pieces alone, at the size of Android's
