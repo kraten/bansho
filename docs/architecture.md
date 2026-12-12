@@ -80,17 +80,29 @@ numbers per stroke, not its samples.
 ## The web client
 
 `web` is plain TypeScript, built by Vite into static files for any static host
-(Cloudflare Pages is the plan; see `web/README.md`). It starts local only: one
-scratch page, the same page file as the iPhone and iPad app's, kept in the
-browser's own storage, with no account, no analytics and no network calls. The
-deployed site's content security policy lets the page reach no server at all.
-Pages move in and out as files the person opens or saves. Reading the same
-Google Drive folder as the other apps comes once sync has been tried on
-Android.
+(Cloudflare Pages is the plan; see `web/README.md`). It is local only: a
+library of notebooks kept in the browser's IndexedDB (`web/src/store`), with
+the linked folder's record fields and hybrid-clock stamps so that syncing
+later is a matter of moving records, no account, no analytics and no network
+calls. The deployed site's content security policy lets the page reach no
+server at all. Reading the same Google Drive folder as the other apps comes
+once sync has been tried on Android.
 
-The page holds strokes, shapes and typed words, which it draws, and keeps
-every other element whole (pictures, stickers, web cards, tables, and kinds
-from newer apps), with any record field it does not use, so a page that
+The screens follow Android's. `src/main.ts` shows the library or a notebook,
+as the address says. A notebook open on the editor is a `NotebookSession`
+(`src/app/notebook.ts`, Android's `EditorSession`): its pages in memory, one
+undo history for ink and for pages added, moved, re-papered and deleted, and
+a queue of writes to the store, what is on a page written once the pen
+pauses. The pages are laid out and viewed by ports of `PageLayout` and
+`Camera` (`src/app/layout.ts`), and drawn and touched by `src/app/surface.ts`,
+the web's `InkCanvasView`: down the screen or across, fit width at 100%,
+picking things up with any tool, the selection's frame and handles, typing,
+links. Round it stand the chrome (`src/editor`) and the tray (`src/tray`),
+ports of Android's Compose screens, kept in step by `src/app/editorScreen.ts`.
+
+Pages hold every element Android writes (strokes, shapes, typed words,
+pictures, stickers, web cards and tables) and draw them, and keep kinds from
+newer apps whole, with any record field the web does not use, so a page that
 passes through the web comes out with everything it went in with. Shapes are
 drawn by a port of `Sketcher.kt` that matches Android to the bit, and the
 precise eraser by a port of `Eraser.kt`. A moved, turned or sized selection
@@ -199,7 +211,8 @@ random order, and checks they end up with the same library.
   vectors. The iOS workflow runs it, and builds the app for the simulators and
   for devices, whenever `ios` or `docs/spec` changes.
 - `web`: `npm test` checks the TypeScript port against the same shared vectors,
-  with the page file, the editor's history and the eraser. The web workflow
+  with the page file, the library store, the open notebook and its history,
+  the page layout, the eraser and the editor's chrome. The web workflow
   runs it, and builds the site, whenever `web` or `docs/spec` changes.
 - `core/data`: the database, the file store, the linked folder, sync between
   simulated devices and the Drive transport against a stand-in for Drive,

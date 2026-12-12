@@ -1,11 +1,26 @@
 import { cssColor, widthFactor } from "../model/brush";
 import { touches as sweepTouches, type Sweep } from "../model/eraser";
-import { isIdentity, type Affine, type KeptElement, type PageElement, type StrokeElement } from "../model/pageFile";
+import {
+  elementLink,
+  isIdentity,
+  type Affine,
+  type ImageElement,
+  type KeptElement,
+  type PageElement,
+  type StickerElement,
+  type StrokeElement,
+  type TableElement,
+  type WebElement,
+} from "../model/pageFile";
 import { touches as shapeTouches, hit as shapeHit } from "../model/sketcher";
 import { sampleBounds } from "../model/strokePoints";
 import { paddedLocalBounds } from "../model/vector";
+import { drawStickerArt, stickerPackOf } from "../stickers/shelf";
 import { drawShape } from "./drawShape";
+import { drawPicture } from "./pictures";
+import { drawTable, tableHeight, tableWidth } from "./tables";
 import { drawText, textBox } from "./text";
+import { drawLinkBadge, drawWebCard } from "./webCards";
 
 /**
  * How strongly a highlighter covers what is beneath it, as on Android. It is
@@ -184,24 +199,64 @@ function segmentDistanceSquared(px: number, py: number, ax: number, ay: number, 
 export interface PageRoom {
   /** The page's width, so a box of words that follows its words knows where to wrap. */
   readonly pageWidth: number;
+  /** The paper is dark (night), so web cards, tables and link marks take their colours for it. */
+  readonly dark?: boolean;
 }
 
-/** Draws any element in page points: the caller sets the page-to-screen transform. */
+/**
+ * Draws any element in page points: the caller sets the page-to-screen
+ * transform. Anything that leads somewhere wears a small chain at its top
+ * right, as on Android; a web card is a link already.
+ */
 export function drawElement(ctx: CanvasRenderingContext2D, element: PageElement, room: PageRoom): void {
+  const dark = room.dark === true;
   switch (element.type) {
     case "stroke":
       drawStroke(ctx, element);
-      return;
+      break;
     case "shape":
       drawShape(ctx, element.shape, element.transform);
-      return;
+      break;
     case "text":
       drawText(ctx, element, growLimit(element, room));
+      break;
+    case "sticker":
+      inOwnSpace(ctx, element.transform, () => drawSticker(ctx, element));
+      break;
+    case "image":
+      inOwnSpace(ctx, element.transform, () => drawPicture(ctx, element));
+      break;
+    case "web":
+      inOwnSpace(ctx, element.transform, () => drawWebCard(ctx, element, dark));
       return;
+    case "table":
+      inOwnSpace(ctx, element.transform, () => drawTable(ctx, element, dark));
+      break;
     case "kept":
       drawKept(ctx, element);
       return;
   }
+  if (elementLink(element) !== null) {
+    const bounds = elementBounds(element, room);
+    if (bounds) drawLinkBadge(ctx, bounds, dark);
+  }
+}
+
+/** Runs `draw` with the element's own space mapped onto the page. */
+function inOwnSpace(ctx: CanvasRenderingContext2D, transform: Affine, draw: () => void): void {
+  ctx.save();
+  if (!isIdentity(transform)) ctx.transform(...transform);
+  draw();
+  ctx.restore();
+}
+
+/**
+ * A sticker's drawing replayed into its box. A sticker from a pack this app
+ * does not carry is left unseen, as on Android, and kept on the page for an
+ * app that does; one whose drawing is still on its way shows once it arrives.
+ */
+function drawSticker(ctx: CanvasRenderingContext2D, element: StickerElement): void {
+  drawStickerArt(ctx, element.sticker, element.tint, element.width, element.height);
 }
 
 /** How wide a box of words that follows its words may grow before it wraps: up to the page's margin. */
@@ -210,16 +265,10 @@ export function growLimit(element: PageElement, room: PageRoom): number {
   return Math.max(room.pageWidth - 24 - left, 24);
 }
 
-const KEPT_NAMES: Record<string, string> = {
-  image: "Picture",
-  sticker: "Sticker",
-  web: "Link",
-  table: "Table",
-};
 
 /**
- * Something this app cannot draw yet, kept safe: a quiet dashed frame where
- * it stands, named, so it can be seen, moved and taken away.
+ * An element of a kind from a newer app, kept safe: a quiet dashed frame
+ * where it stands, named, so it can be seen, moved and taken away.
  */
 function drawKept(ctx: CanvasRenderingContext2D, element: KeptElement): void {
   if (!element.box) return;
@@ -239,7 +288,7 @@ function drawKept(ctx: CanvasRenderingContext2D, element: KeptElement): void {
   ctx.roundRect(0, 0, width, height, Math.min(6 * unit, width / 4, height / 4));
   ctx.fill();
   ctx.stroke();
-  const label = KEPT_NAMES[String(element.record.type)] ?? "Kept from another app";
+  const label = "Kept from another app";
   const size = Math.min(12 * view, height * 0.4);
   if (size * 4 < width) {
     ctx.font = `500 ${size}px system-ui, sans-serif`;
@@ -266,9 +315,21 @@ export function localBox(element: PageElement, room: PageRoom): Box | null {
       const box = textBox(element, growLimit(element, room));
       return { left: 0, top: 0, right: box.width, bottom: box.height };
     }
+    case "sticker":
+      // A sticker this app does not carry is not shown, so it cannot be found or picked up either, as on Android.
+      return stickerPackOf(element.sticker) ? boxOf(element) : null;
+    case "image":
+    case "web":
+      return boxOf(element);
+    case "table":
+      return { left: 0, top: 0, right: tableWidth(element), bottom: tableHeight(element) };
     case "kept":
       return element.box ? { left: 0, top: 0, right: element.box.width, bottom: element.box.height } : null;
   }
+}
+
+function boxOf(element: StickerElement | ImageElement | WebElement): Box {
+  return { left: 0, top: 0, right: element.width, bottom: element.height };
 }
 
 /** The box an element covers on the page. */
@@ -295,7 +356,7 @@ export function toLocal(transform: Affine, x: number, y: number): { x: number; y
 /**
  * Whether a tap at a page point, with `slop` page points to spare, lands on
  * an element: on a stroke's ink or a line's outline, on a shape's outline or
- * its filled inside, or anywhere in a box of words or a kept element.
+ * its filled inside, or anywhere in the box of anything else.
  */
 export function elementHit(element: PageElement, x: number, y: number, slop: number, room: PageRoom): boolean {
   switch (element.type) {
@@ -306,6 +367,10 @@ export function elementHit(element: PageElement, x: number, y: number, slop: num
       return local !== null && shapeHit(element.shape, local.x, local.y, slop * local.unit);
     }
     case "text":
+    case "sticker":
+    case "image":
+    case "web":
+    case "table":
     case "kept": {
       const box = localBox(element, room);
       const local = toLocal(element.transform, x, y);
@@ -318,8 +383,10 @@ export function elementHit(element: PageElement, x: number, y: number, slop: num
 
 /**
  * Whether one step of the eraser touches an element it can take away: the
- * ink of a stroke or the outline of a shape. Words and kept elements are
- * never erased; they are taken away with the lasso.
+ * ink of a stroke or the outline of a shape. Words, stickers, web cards,
+ * tables and kept elements are never erased; they are taken away with the
+ * lasso. A picture is not taken away either: the eraser clears it where it
+ * passes (`erasePicture` in `pictures.ts`).
  */
 export function eraserSweepTouches(element: PageElement, sweep: Sweep): boolean {
   if (element.type === "stroke") return sweepTouchesStroke(element, sweep);

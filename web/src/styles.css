@@ -1,56 +1,8 @@
 /*
- * Bansho is clean paper (docs/design.md): white surfaces, near-black ink for
- * text and icons, one blue for what is chosen, one quiet grey behind the page.
- * The tones are Android's `LightTones` and `DarkTones`, and the tray keeps its
- * own colour table, as there. By night the wall, the bars and the tray go
- * dark; the page stays white, since inks are chosen for paper.
+ * The app's frame: the page, the editor's surface, and the box words are
+ * typed in. Colours, corners and type come from `ui/theme.css`, Android's
+ * tones; the library, the tray and the editor's chrome carry their own sheets.
  */
-:root {
-  color-scheme: light dark;
-  --wall: #f1f1f3;
-  --surface: #ffffff;
-  --line: #e3e4e9;
-  --pressed: #e3e5ec;
-  --ink: #1b1c20;
-  --body: #3f424a;
-  --quiet: #666a75;
-  --accent: #2f6fed;
-  --danger: #d03a2f;
-  --bar-shadow: 0 2px 6px -2px rgb(27 28 32 / 0.16), 0 0 0 1px rgb(27 28 32 / 0.04);
-
-  --tray-panel: #fbfbfc;
-  --tray-border: #e3e2e4;
-  --tray-pool: rgb(0 0 0 / 0.08);
-  --tray-sink: rgb(0 0 0 / 0.07);
-  --tray-shadow: rgb(0 0 0 / 0.14);
-  --dot-edge: rgb(0 0 0 / 0.1);
-  --tray-scale: 1.2;
-
-  --display: ui-serif, "New York", "Iowan Old Style", Georgia, "Times New Roman", serif;
-  --text: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --wall: #141413;
-    --surface: #1e1d1b;
-    --line: #393835;
-    --pressed: #383733;
-    --ink: #f1efea;
-    --body: #d2cec7;
-    --quiet: #a29e97;
-    --accent: #7aa5ff;
-    --danger: #ff8f80;
-    --bar-shadow: 0 2px 6px -2px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.04);
-
-    --tray-panel: #282725;
-    --tray-border: #3b3a37;
-    --tray-pool: rgb(255 255 255 / 0.14);
-    --tray-sink: rgb(0 0 0 / 0.32);
-    --tray-shadow: rgb(0 0 0 / 0.5);
-    --dot-edge: rgb(255 255 255 / 0.32);
-  }
-}
 
 * {
   box-sizing: border-box;
@@ -61,37 +13,43 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--wall);
-  color: var(--ink);
-  font: 15px/1.4 var(--text);
+  background: var(--tone-canvas);
+  color: var(--tone-ink);
+  font: var(--type-body);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
 
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  margin: 0;
-  cursor: pointer;
-}
-
-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+#app {
+  position: fixed;
+  inset: 0;
 }
 
 [hidden] {
   display: none !important;
 }
 
-/* ---- The page --------------------------------------------------------------------------- */
+.no-store {
+  max-width: 420px;
+  margin: 30vh auto 0;
+  padding: 0 24px;
+  text-align: center;
+  font: var(--type-lead);
+  color: var(--tone-body);
+}
+
+/* ---- The editor ----------------------------------------------------------------------------- */
+
+.editor-screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--tone-canvas);
+}
 
 .stage {
-  position: fixed;
+  position: absolute;
   inset: 0;
   touch-action: none;
   user-select: none;
@@ -126,6 +84,18 @@ button:focus-visible {
   cursor: grabbing;
 }
 
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* While a highlighter is being drawn, it multiplies into the page as it will once it is down. */
+.page-wet.multiply {
+  mix-blend-mode: multiply;
+}
+
 /*
  * The box being typed into lies exactly over where its words stand on the
  * page, turned and zoomed with it: its size is in page points, and the
@@ -145,607 +115,24 @@ button:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: break-word;
   transform-origin: 0 0;
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--tone-accent);
   outline-offset: 3px;
   user-select: text;
   -webkit-user-select: text;
 }
 
-.stage canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+/* Locked, or words typed on a screen keyboard, or everything put away: the tray goes down out of sight. */
+.bt-tray {
+  transition: transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* While a highlighter is being drawn, it multiplies into the page as it will once it is down. */
-.page-wet.multiply {
-  mix-blend-mode: multiply;
-}
-
-/* ---- The bars over the page's upper corners ------------------------------------------------ */
-
-.bar {
-  position: fixed;
-  top: max(14px, env(safe-area-inset-top));
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  height: 46px;
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: var(--bar-shadow);
-}
-
-.bar-title {
-  left: max(14px, env(safe-area-inset-left));
-  gap: 12px;
-  padding: 0 20px 0 20px;
-  max-width: calc(100vw - 200px);
-}
-
-.bar-title h1 {
-  margin: 0;
-  font: 600 18px/1 var(--display);
-  letter-spacing: 0.005em;
-  white-space: nowrap;
-}
-
-.fact {
-  color: var(--quiet);
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* While something is selected, the title steps aside for what can be done with it. */
-.bar-title.covered {
-  visibility: hidden;
-}
-
-.bar-selection {
-  left: max(14px, env(safe-area-inset-left));
-  gap: 2px;
-  padding: 0 5px 0 18px;
-  animation: menu-open 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.selection-count {
-  margin-right: 8px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.bar-actions {
-  right: max(14px, env(safe-area-inset-right));
-  gap: 2px;
-  padding: 0 5px;
-}
-
-.icon-button {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  color: var(--ink);
-  transition: background-color 150ms ease;
-}
-
-.icon-button:hover:not(:disabled) {
-  background: var(--wall);
-}
-
-.icon-button:active:not(:disabled),
-.icon-button[aria-expanded="true"] {
-  background: var(--pressed);
-}
-
-.icon-button[aria-pressed="true"] {
-  background: var(--pressed);
-  color: var(--accent);
-}
-
-.icon-button.danger {
-  color: var(--danger);
-}
-
-.icon-button.accent {
-  color: var(--accent);
-}
-
-.icon-button:disabled {
-  color: var(--quiet);
-  opacity: 0.45;
-  cursor: default;
-}
-
-.icon {
-  display: block;
-  width: 22px;
-  height: 22px;
-}
-
-/* ---- The page's menu ------------------------------------------------------------------------ */
-
-.menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 264px;
-  padding: 8px;
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: 0 8px 24px -10px rgb(27 28 32 / 0.28), 0 0 0 1px var(--line);
-  transform-origin: top right;
-  animation: menu-open 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-@keyframes menu-open {
-  from {
-    transform: translateY(-4px) scale(0.97);
-  }
-}
-
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 12px;
-  text-align: left;
-  color: var(--ink);
-}
-
-.menu-item:hover:not(:disabled),
-.menu-item:focus-visible {
-  background: var(--wall);
-  outline: none;
-}
-
-.menu-item:disabled {
-  color: var(--quiet);
-  opacity: 0.5;
-  cursor: default;
-}
-
-.menu-item.danger:not(:disabled) {
-  color: var(--danger);
-}
-
-.menu-group {
-  margin-top: 10px;
-}
-
-.menu-heading {
-  margin: 6px 12px 4px;
-  color: var(--quiet);
-  font-size: 13px;
-}
-
-.menu-item[aria-checked="true"] {
-  font-weight: 600;
-}
-
-.menu-item[aria-checked="true"] svg {
-  color: var(--accent);
-}
-
-.menu-note {
-  margin: 10px 12px 6px;
-  color: var(--quiet);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-/* ---- The tray --------------------------------------------------------------------------------- */
-
-.dock {
-  position: fixed;
-  left: max(12px, env(safe-area-inset-left));
-  right: max(12px, env(safe-area-inset-right));
-  bottom: max(16px, env(safe-area-inset-bottom));
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  /* The dock spans the width only to centre what is in it: the page beneath still takes the pen. */
-  pointer-events: none;
-}
-
-.dock > * {
-  pointer-events: auto;
-  max-width: 100%;
-}
-
-.tray {
-  position: relative;
-  display: flex;
-  gap: calc(4px * var(--tray-scale));
-  height: calc(64px * var(--tray-scale));
-  padding: 0 calc(12px * var(--tray-scale));
-  border-radius: 16px;
-  background: var(--tray-panel);
-  /* Only scrolls where the screen is narrower than the tray, as on Android. */
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  /* Cast down only: the options standing on the tray must stay clean. */
-  box-shadow: 0 6px 14px -6px var(--tray-shadow), 0 2px 4px -2px var(--tray-shadow);
-}
-
-/* A shade along the foot: the tools go down into the tray rather than being cut off at its edge. */
-.tray::after,
-.tray::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.tray::after {
-  background: linear-gradient(to bottom, transparent calc(100% - 14px), var(--tray-sink));
-}
-
-/* The edge is drawn last, so the tools standing in the tray are cut cleanly by it. */
-.tray::before {
-  z-index: 2;
-  box-shadow: inset 0 0 0 1px var(--tray-border);
-}
-
-.tool {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  width: calc(var(--slot) * 1px * var(--tray-scale));
-  height: 100%;
-  border-radius: 12px 12px 0 0;
-  background: linear-gradient(to bottom, transparent, transparent);
-  transition: background-color 200ms ease;
-}
-
-/* The tool in hand sits in a pool of tone that deepens toward the tray's foot. */
-.tool[aria-checked="true"] {
-  background: linear-gradient(to bottom, transparent, var(--tray-pool));
-}
-
-.tool .art {
-  display: block;
-  line-height: 0;
-  transform: translateY(calc(8px * var(--tray-scale)));
-  transition: transform 300ms cubic-bezier(0.42, 0, 0.58, 1);
-}
-
-.tool .art svg {
-  display: block;
-  width: calc(var(--art-w) * 1px * var(--tray-scale));
-  height: calc(var(--art-h) * 1px * var(--tray-scale));
-  overflow: visible;
-}
-
-/* A tool stands up when it is pointed at or pressed, and stays standing while it is in hand. */
-.tool:hover .art,
-.tool:active .art,
-.tool[aria-checked="true"] .art {
-  transform: translateY(0);
-}
-
-.tool:focus-visible {
-  outline-offset: -3px;
-}
-
-/*
- * The shapes stand on their own: the slot does not rise, each shape does,
- * by its own height, when it is pointed at or is the one in hand.
- */
-.tool-shape .art,
-.tool-shape:hover .art,
-.tool-shape:active .art,
-.tool-shape[aria-checked="true"] .art {
-  transform: none;
-}
-
-.shape-body {
-  transition: transform 300ms cubic-bezier(0.42, 0, 0.58, 1);
-}
-
-.shape[data-shape="rectangle"]:hover .shape-body,
-.shape[data-shape="rectangle"].in-use .shape-body {
-  transform: translateY(-8px);
-}
-
-.shape[data-shape="ellipse"]:hover .shape-body,
-.shape[data-shape="ellipse"].in-use .shape-body {
-  transform: translateY(-16px);
-}
-
-.shape[data-shape="triangle"]:hover .shape-body,
-.shape[data-shape="triangle"].in-use .shape-body {
-  transform: translateY(-18px);
-}
-
-.night-edge {
-  display: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  .night-edge {
-    display: inline;
-  }
-
-  .day-edge {
-    display: none;
-  }
-}
-
-/* ---- The options standing on the tray's upper edge ---------------------------------------- */
-
-.strip {
-  position: relative;
-  z-index: -1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: 8px;
-  padding: 0 8px;
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-radius: 14px;
-  background: var(--tray-panel);
-  box-shadow: inset 0 0 0 1px var(--tray-border), 0 4px 10px -6px var(--tray-shadow);
-}
-
-.strip.rising {
-  animation: strip-rise 300ms cubic-bezier(0.42, 0, 0.58, 1);
-}
-
-@keyframes strip-rise {
-  from {
-    transform: translateY(calc(100% + 8px));
-  }
-}
-
-.strip-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-height: 44px;
-}
-
-
-.strip-group {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.strip-gap {
-  flex: none;
-  width: 2px;
-  height: 22px;
-  margin: 0 8px;
-  border-radius: 1px;
-  background: var(--tray-border);
-}
-
-.option {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-}
-
-.swatch {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--mark);
-  box-shadow: inset 0 0 0 1px var(--dot-edge);
-  transition: box-shadow 150ms ease;
-}
-
-/* The chosen ink is ringed, a hair away, in the tray's own ink, so a dark ink is ringed as clearly as a light one. */
-.option-ink[aria-pressed="true"] .swatch {
-  box-shadow:
-    inset 0 0 0 1px var(--dot-edge),
-    0 0 0 2px var(--tray-panel),
-    0 0 0 4px var(--ink);
-}
-
-/* Pointed at, an ink is ringed faintly; chosen, firmly. */
-.option-ink:hover:not([aria-pressed="true"]) .swatch {
-  box-shadow:
-    inset 0 0 0 1px var(--dot-edge),
-    0 0 0 2px var(--tray-panel),
-    0 0 0 4px var(--tray-border);
-}
-
-.weight {
-  width: var(--d);
-  height: var(--d);
-  border-radius: 50%;
-  background: var(--quiet);
-  opacity: 0.45;
-  transition:
-    opacity 150ms ease,
-    background-color 150ms ease;
-}
-
-.option-size:hover .weight {
-  opacity: 0.8;
-}
-
-.option-size[aria-pressed="true"] .weight {
-  background: var(--ink);
-  opacity: 1;
-}
-
-/* Marks for the choices that are not a colour: the thing they make, in quiet ink, firm when chosen. */
-.glyph {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  color: var(--quiet);
-  transition:
-    color 150ms ease,
-    background-color 150ms ease;
-}
-
-.glyph .icon {
-  width: 20px;
-  height: 20px;
-}
-
-.option-glyph:hover .glyph {
-  color: var(--ink);
-}
-
-.option-glyph[aria-pressed="true"] .glyph {
-  color: var(--ink);
-  background: var(--tray-pool);
-}
-
-.letter {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  color: var(--quiet);
-  font: 600 var(--d) / 1 var(--display);
-  opacity: 0.7;
-  transition: opacity 150ms ease;
-}
-
-.option-letter:hover .letter {
-  opacity: 1;
-}
-
-.option-letter[aria-pressed="true"] .letter {
-  color: var(--ink);
-  opacity: 1;
-}
-
-.font-pick {
-  flex: none;
-  height: 32px;
-  max-width: 170px;
-  padding: 0 28px 0 12px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--tray-pool);
-  color: var(--ink);
-  font: 500 14px/1 var(--text);
-  appearance: none;
-  -webkit-appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--quiet) 50%), linear-gradient(135deg, var(--quiet) 50%, transparent 50%);
-  background-position:
-    calc(100% - 15px) 14px,
-    calc(100% - 10px) 14px;
-  background-size: 5px 5px;
-  background-repeat: no-repeat;
-  cursor: pointer;
-}
-
-.font-pick:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.ring {
-  width: var(--d);
-  height: var(--d);
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--quiet);
-  opacity: 0.55;
-}
-
-.option-size[aria-pressed="true"] .ring {
-  box-shadow: inset 0 0 0 2px var(--ink);
-  opacity: 1;
-}
-
-/* ---- The note at the foot ------------------------------------------------------------------ */
-
-.toast {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  max-width: min(520px, 100%);
-  min-height: 44px;
-  margin-bottom: 12px;
-  padding: 10px 20px;
-  border-radius: 22px;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--bar-shadow);
-}
-
-.toast.rising {
-  animation: toast-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-@keyframes toast-rise {
-  from {
-    transform: translateY(10px);
-  }
-}
-
-.toast-action {
-  flex: none;
-  color: var(--accent);
-  font-weight: 600;
-  padding: 4px 2px;
-}
-
-@media (max-width: 520px) {
-  .fact {
-    display: none;
-  }
-}
-
-/* Where a row of options would not fit, it wraps onto the next line, so none is cut off. */
-@media (max-width: 640px) {
-  .strip {
-    padding: 2px 6px;
-  }
-
-  .strip-row {
-    flex-wrap: wrap;
-    column-gap: 14px;
-    padding: 2px 0;
-  }
-
-  /* Groups that wrap are set apart by space; a divider would be left dangling at a line's end. */
-  .strip-gap {
-    display: none;
-  }
-}
-
-/* On a phone the tray is drawn a size down, so every slot fits without scrolling. */
-@media (max-width: 480px) {
-  :root {
-    --tray-scale: 0.9;
-  }
+.bt-tray.tray-away {
+  transform: translateY(140%);
+  transition-duration: 220ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
+  .bt-tray {
+    transition: none;
   }
 }

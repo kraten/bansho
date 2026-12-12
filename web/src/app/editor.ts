@@ -6,9 +6,17 @@ const UNDO_LIMIT = 200;
 export type NewElement = PageElement extends infer E ? (E extends PageElement ? Omit<E, "z"> : never) : never;
 
 /**
- * The open page and its history. Every change replaces the page with a new
- * one, so undo is a stack of pages: elements are never changed in place, and
- * a page costs only its list of references to keep.
+ * Where a page's changes are recorded for undo, when it is one page of a
+ * notebook: the notebook keeps one history for all its pages, as Android's
+ * `EditorSession` does. Given the page as it was and as it now is.
+ */
+export type HistoryRecorder = (before: PageFile, after: PageFile) => void;
+
+/**
+ * One page and its changes. Every change replaces the page with a new one,
+ * so undo is a stack of pages: elements are never changed in place, and a
+ * page costs only its list of references to keep. A page of a notebook hands
+ * each change to the notebook's history; a page alone keeps its own.
  */
 export class Editor {
   private current: PageFile;
@@ -16,8 +24,18 @@ export class Editor {
   private readonly redoStack: PageFile[] = [];
   private readonly listeners = new Set<(page: PageFile) => void>();
 
-  constructor(page: PageFile) {
+  constructor(
+    page: PageFile,
+    private readonly history: HistoryRecorder | null = null,
+  ) {
     this.current = page;
+  }
+
+  /** Puts the page as it was or will be, from the notebook's history: no step is recorded. */
+  restore(page: PageFile): void {
+    if (page === this.current) return;
+    this.current = page;
+    this.notify();
   }
 
   get page(): PageFile {
@@ -81,6 +99,11 @@ export class Editor {
     this.notify();
   }
 
+  /** Puts back the page a gesture began on, recording nothing: the gesture is called off. */
+  abandonLive(before: PageFile): void {
+    this.restore(before);
+  }
+
   replace(page: PageFile): void {
     this.commit(page, this.current);
   }
@@ -102,12 +125,16 @@ export class Editor {
   }
 
   private commit(page: PageFile, before: PageFile): void {
-    this.push(before);
     this.current = page;
+    this.push(before);
     this.notify();
   }
 
   private push(before: PageFile): void {
+    if (this.history) {
+      this.history(before, this.current);
+      return;
+    }
     this.undoStack.push(before);
     if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
     this.redoStack.length = 0;

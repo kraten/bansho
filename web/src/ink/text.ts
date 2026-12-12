@@ -84,8 +84,9 @@ const loading = new Map<string, Promise<void>>();
 const fontListeners = new Set<() => void>();
 
 /** Called whenever a font finishes loading, so the page can be drawn again in it. */
-export function onFontLoaded(listener: () => void): void {
+export function onFontLoaded(listener: () => void): () => void {
   fontListeners.add(listener);
+  return () => fontListeners.delete(listener);
 }
 
 /**

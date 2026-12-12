@@ -51,7 +51,7 @@ export class TextEdit {
     this.area.addEventListener("blur", (event) => {
       // A choice in the tray (a colour, the font) is part of typing: the box stays open for it.
       const to = event.relatedTarget;
-      if (to instanceof Element && to.closest(".dock")) return;
+      if (to instanceof Element && to.closest(".bt-tray, .bt-layer")) return;
       this.close();
     });
     // A press inside the box places the caret; it is never a stroke on the page beneath.

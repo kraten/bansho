@@ -233,3 +233,6 @@ reworked, each under the licence it was given.
   repository marks these drawings as third-party.
 - Imported by `tools/import_affine_stickers.py`, which records what was left
   out (AFFiNE's own logo, one leftover working file) and what was renamed.
+- The web client serves the same files, unchanged, as
+  `stickers/<pack>/<sticker>.svg` in its build, and reads the same
+  `index.json` into its script when it is built.

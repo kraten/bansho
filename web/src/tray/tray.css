@@ -1,0 +1,1936 @@
+/*
+ * The tool tray and everything that opens from it, measured from Android's
+ * `ui/editor/tray` (one dp is one CSS pixel), coloured from `theme.css`:
+ * `--tray-*` is Android's `TrayColors`, `--tone-*` its `Tone`.
+ */
+
+.bt-tray,
+.bt-layer {
+  font-family: var(--face-text);
+  color: var(--tone-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bt-tray button,
+.bt-layer button,
+.bt-layer input {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+
+.bt-contents {
+  display: contents;
+}
+
+/* ---- The tray --------------------------------------------------------------------------------- */
+
+/* It stands at the foot of its host, centred, sixteen points clear of the edges. */
+.bt-tray {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px 16px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bt-tray-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The tray and everything standing in it are drawn a size up; the menu and the cards keep the page's own. */
+.bt-tray-shell {
+  position: relative;
+  zoom: 1.125;
+  pointer-events: auto;
+  max-width: calc((100vw - 32px) / 1.125);
+}
+
+/* The shadow under the tray: six units down, softened over sixteen. Nothing is cast upward, so a menu standing on it stays clean. */
+.bt-tray-shadow {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  box-shadow: 0 6px 16px var(--tray-shadow);
+  clip-path: inset(0 -64px -64px -64px);
+  pointer-events: none;
+}
+
+.bt-tray-body {
+  position: relative;
+  height: 64px;
+  border-radius: 16px;
+  background: var(--tray-panel);
+  /* Only ever scrolls where the window is narrower than the tray. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.bt-tray-body::-webkit-scrollbar {
+  display: none;
+}
+
+/* A shade along the foot, where the tools go down into the tray, and the edge drawn last so they are cut cleanly by it. */
+.bt-tray-edge {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--tray-border);
+  border-radius: 16px;
+  background: linear-gradient(to bottom, transparent calc(100% - 14px), var(--tray-sink)) border-box;
+  pointer-events: none;
+}
+
+.bt-tray-row {
+  display: flex;
+  height: 100%;
+  width: max-content;
+  padding: 0 12px;
+}
+
+.bt-pens {
+  display: flex;
+  gap: 4px;
+  height: 100%;
+}
+
+.bt-slot {
+  position: relative;
+  flex: none;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  outline: none;
+  touch-action: manipulation;
+}
+
+/* The shade that pools in a slot while its tool is in hand: deepest at the foot, its upper corners rounded. */
+.bt-slot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(to bottom, transparent, var(--tray-pool));
+  opacity: 0;
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+}
+
+.bt-slot[aria-checked="true"]::before,
+.bt-slot[aria-expanded="true"]::before {
+  opacity: 1;
+}
+
+.bt-slot:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px var(--tray-primary);
+  pointer-events: none;
+}
+
+/* A pen, the eraser or the key: eight units down at rest, standing up in hand, under a pen or a finger. */
+.bt-art {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  line-height: 0;
+  transform: translateY(8px);
+  transition: transform 300ms cubic-bezier(0.42, 0, 0.58, 1);
+  pointer-events: none;
+}
+
+.bt-art svg {
+  display: block;
+  flex: none;
+}
+
+/* The key stands a little left of the middle: its slot keeps the gap to the print beyond it. */
+.bt-art-text {
+  left: -10px;
+}
+
+.bt-standing[aria-checked="true"] .bt-art,
+.bt-standing:active .bt-art {
+  transform: none;
+}
+
+/* The pens' night edge shows only on the dark tray. */
+.bt-night-edge {
+  display: none;
+}
+
+/* The print, the link card and the table card: they stir when pointed at and rise when pressed or open. */
+.bt-slot-art {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bt-lift-art {
+  transition: transform 300ms cubic-bezier(0.42, 0, 0.58, 1);
+}
+
+.bt-print {
+  transform: translate(29px, 54px) rotate(-7deg);
+}
+
+.bt-link-card {
+  transform: translate(28px, 54px) rotate(6deg);
+}
+
+.bt-table-card-art {
+  transform: translate(37px, 54px) rotate(-5deg);
+}
+
+/* The sticker and the arrow, cut from their sheet. */
+.bt-stand-art {
+  position: absolute;
+  transition: transform 300ms cubic-bezier(0.42, 0, 0.58, 1);
+  pointer-events: none;
+}
+
+.bt-stand-canvas {
+  display: block;
+}
+
+.bt-stand[aria-expanded="true"] .bt-stand-art,
+.bt-stand.bt-holding .bt-stand-art,
+.bt-stand:active .bt-stand-art {
+  transform: translateY(-8px);
+}
+
+/* The three shapes in one slot, each rising on its own. They reach ten units past the slot either side. */
+.bt-shapes-art {
+  position: absolute;
+  left: -10px;
+  top: 0;
+  width: 116px;
+  height: 64px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bt-shape {
+  position: absolute;
+  transition: transform 300ms cubic-bezier(0.42, 0, 0.58, 1);
+  pointer-events: none;
+}
+
+.bt-shape-rectangle {
+  width: 40px;
+  height: 40px;
+}
+
+.bt-shape-ellipse {
+  width: 48px;
+  height: 48px;
+}
+
+.bt-shape-triangle {
+  width: 62px;
+  height: 50px;
+}
+
+.bt-shape-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.bt-shape-svg path,
+.bt-shape-svg filter {
+  pointer-events: none;
+}
+
+.bt-shape-svg .bt-shape-hit {
+  pointer-events: visiblePainted;
+  cursor: pointer;
+}
+
+.bt-shape-rectangle.bt-lifted {
+  transform: translateY(-8px);
+}
+
+.bt-shape-ellipse.bt-lifted {
+  transform: translateY(-16px);
+}
+
+.bt-shape-triangle.bt-lifted {
+  transform: translateY(-18px);
+}
+
+.bt-shape-mark {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.bt-shape-mark:focus-visible {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--tray-primary);
+}
+
+@media (hover: hover) {
+  .bt-standing:hover .bt-art {
+    transform: none;
+  }
+
+  .bt-card-slot:hover .bt-print {
+    transform: translate(29px, 47.4px) rotate(-5.35deg);
+  }
+
+  .bt-card-slot:hover .bt-link-card {
+    transform: translate(28px, 47.4px) rotate(4.35deg);
+  }
+
+  .bt-card-slot:hover .bt-table-card-art {
+    transform: translate(37px, 47.4px) rotate(-3.625deg);
+  }
+
+  .bt-stand:hover .bt-stand-art {
+    transform: translateY(-8px);
+  }
+}
+
+.bt-card-slot:active .bt-print,
+.bt-card-slot[aria-expanded="true"] .bt-print {
+  transform: translate(29px, 42px) rotate(-4deg);
+}
+
+.bt-card-slot:active .bt-link-card,
+.bt-card-slot[aria-expanded="true"] .bt-link-card {
+  transform: translate(28px, 42px) rotate(3deg);
+}
+
+.bt-card-slot:active .bt-table-card-art,
+.bt-card-slot[aria-expanded="true"] .bt-table-card-art {
+  transform: translate(37px, 42px) rotate(-2.5deg);
+}
+
+/* ---- The menu that slides up from behind the tray ------------------------------------------- */
+
+/* The window the menu is seen through, just above the tray: it rises from behind the tray's upper edge. */
+.bt-menu-window {
+  position: relative;
+  height: 41px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The menu's plate: rounded above, open below where it meets the tray. */
+.bt-menu-plate {
+  position: absolute;
+  left: 20px;
+  bottom: 0;
+  box-sizing: border-box;
+  display: flex;
+  height: 41px;
+  max-width: calc(100% - 40px);
+  padding-left: 10px;
+  border-radius: 8px 8px 0 0;
+  background: var(--tray-panel);
+  box-shadow:
+    inset 1px 1px 0 var(--tray-border),
+    inset -1px 0 0 var(--tray-border),
+    0 6px 16px var(--tray-shadow);
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bt-menu-plate.bt-leaving {
+  pointer-events: none;
+}
+
+.bt-menu-scroll-box {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+
+.bt-menu-scroll {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding-right: 10px;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.bt-menu-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.bt-menu-scroll > * {
+  flex: none;
+}
+
+.bt-slide-button {
+  position: absolute;
+  top: 50%;
+  width: 32px;
+  height: 32px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.bt-slide-button[hidden] {
+  display: none;
+}
+
+.bt-slide-back {
+  left: -12px;
+}
+
+.bt-slide-on {
+  right: -4px;
+}
+
+.bt-slide-dot {
+  fill: var(--tray-panel);
+  stroke: var(--tray-border);
+}
+
+.bt-slide-chevron {
+  stroke: var(--tray-icon);
+}
+
+.bt-menu-trailing {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 100%;
+  padding-right: 8px;
+}
+
+.bt-menu-divider {
+  flex: none;
+  width: 1px;
+  height: 24px;
+  margin: 0 9px;
+  background: var(--tray-border);
+}
+
+.bt-menu-divider-end {
+  margin: 0 8px 0 0;
+}
+
+.bt-settings {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--tray-icon) !important;
+  cursor: pointer;
+}
+
+.bt-settings[aria-expanded="true"] {
+  background: var(--tray-hover);
+  color: var(--tray-icon-primary) !important;
+}
+
+.bt-menu-glyphs {
+  display: flex;
+  gap: 14px;
+}
+
+.bt-menu-glyph {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--tray-icon) !important;
+  cursor: pointer;
+}
+
+.bt-menu-glyph[aria-checked="true"] {
+  background: var(--tray-hover);
+  color: var(--tray-icon-primary) !important;
+}
+
+.bt-menu-glyph-art,
+.bt-menu-glyph-art .bt-glyph {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.bt-menu-choices {
+  display: flex;
+  gap: 4px;
+}
+
+.bt-menu-choice {
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: 13px !important;
+  line-height: 18px !important;
+  font-weight: 400 !important;
+  color: var(--tray-text-quiet) !important;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bt-menu-choice[aria-checked="true"] {
+  background: var(--tray-hover);
+  font-weight: 500 !important;
+  color: var(--tray-text) !important;
+}
+
+.bt-menu-hint {
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--tray-text-quiet);
+  white-space: nowrap;
+}
+
+/* A stepped slider: points on a hairline, a knob on the one chosen. */
+.bt-steps {
+  --bt-knob: 8px;
+  position: relative;
+  flex: none;
+  height: 40px;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.bt-steps-line,
+.bt-steps-reached {
+  position: absolute;
+  left: 8px;
+  top: 19.5px;
+  height: 1px;
+}
+
+.bt-steps-line {
+  right: 8px;
+  background: var(--tray-inside-border);
+}
+
+.bt-steps-reached {
+  width: calc(var(--bt-knob) - 8px);
+  background: var(--tray-icon-primary);
+  transition: width 120ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bt-steps-dot {
+  position: absolute;
+  top: 16px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--tray-inside-border);
+}
+
+.bt-steps-dot.bt-reached {
+  background: var(--tray-icon-primary);
+}
+
+.bt-steps-knob {
+  position: absolute;
+  left: 0;
+  top: 13px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--tray-icon-primary);
+  transform: translateX(calc(var(--bt-knob) - 7px));
+  transition: transform 120ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bt-steps-point {
+  position: absolute;
+  top: 0;
+  width: 16px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.bt-steps-point:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--tray-primary);
+  border-radius: 4px;
+}
+
+.bt-colour-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 2px;
+}
+
+/* ---- Colours ---------------------------------------------------------------------------------- */
+
+/* A colour to pick: a dot with a hair of edge, ringed in blue when it is the one in use. */
+.bt-dot {
+  --bt-dot: 16px;
+  position: relative;
+  flex: none;
+  width: calc(var(--bt-dot) + 4px);
+  height: calc(var(--bt-dot) + 4px);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.bt-dot-fill {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px var(--tray-dot-edge);
+}
+
+.bt-dot-ring {
+  position: absolute;
+  inset: -3.5px;
+  display: none;
+  border: 1.5px solid var(--tray-primary);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.bt-dot[aria-checked="true"] .bt-dot-ring,
+.bt-dot:focus-visible .bt-dot-ring {
+  display: block;
+}
+
+/* The way to any colour: a dot ringed in every hue, with the colour in use inside when no swatch holds it. */
+.bt-any-band {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--bt-band)), #000 calc(100% - var(--bt-band) + 0.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--bt-band)), #000 calc(100% - var(--bt-band) + 0.5px));
+}
+
+.bt-any-inner {
+  position: absolute;
+  inset: calc(2px + var(--bt-band) + 1px);
+  border-radius: 50%;
+  background: var(--tray-panel);
+}
+
+.bt-any-colour {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bt-any-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bt-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.bt-picker-field {
+  --bt-hue: #f00;
+  position: relative;
+  height: 128px;
+  border-radius: 10px;
+  background:
+    linear-gradient(to bottom, transparent, #000),
+    linear-gradient(to right, #fff, rgb(255 255 255 / 0)),
+    var(--bt-hue);
+  touch-action: none;
+  cursor: crosshair;
+  outline: none;
+}
+
+.bt-picker-field::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--tray-dot-edge);
+  pointer-events: none;
+}
+
+.bt-picker-hue {
+  position: relative;
+  height: 26px;
+  touch-action: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.bt-picker-hue-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7px;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+/* A ring where the colour is: white, with a thin dark edge so it shows on white. */
+.bt-picker-thumb {
+  position: absolute;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1.25px #fff,
+    0 0 0 1.25px #fff,
+    0 0 0 2.25px rgb(0 0 0 / 0.28);
+  pointer-events: none;
+}
+
+.bt-picker-hue .bt-picker-thumb {
+  top: 50%;
+}
+
+.bt-picker-field:focus-visible .bt-picker-thumb,
+.bt-picker-hue:focus-visible .bt-picker-thumb {
+  box-shadow:
+    inset 0 0 0 1.25px #fff,
+    0 0 0 1.25px #fff,
+    0 0 0 3px var(--tray-primary);
+}
+
+.bt-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bt-picker-sample {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--tray-dot-edge);
+}
+
+.bt-picker-code {
+  font-size: 14px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--tray-text);
+}
+
+/* The wider palette, in a small light panel above the colour it will replace. */
+.bt-palette {
+  box-sizing: border-box;
+  width: max-content;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  outline: 1px solid var(--tray-border);
+  outline-offset: -1px;
+  border-radius: 8px;
+  background: var(--tray-panel);
+  box-shadow: 0 6px 16px var(--tray-shadow);
+}
+
+.bt-palette-title {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--tray-text-quiet);
+}
+
+.bt-palette-rows {
+  display: contents;
+}
+
+.bt-palette-row {
+  display: flex;
+  gap: 10px;
+}
+
+.bt-colours,
+.bt-dot-rows,
+.bt-swap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bt-dot-rows-tight {
+  gap: 8px;
+}
+
+.bt-dot-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.bt-swap-label {
+  padding-top: 6px;
+}
+
+/* ---- The cards -------------------------------------------------------------------------------- */
+
+.bt-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.bt-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+
+.bt-popup {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+}
+
+/* The white card a tool's settings and the pickers are made of. */
+.bt-sheet {
+  box-sizing: border-box;
+  /* Drawn over the content, taking no room, as Compose draws a border. */
+  outline: 1px solid var(--tone-line);
+  outline-offset: -1px;
+  border-radius: 28px;
+  background: var(--tone-surface);
+  box-shadow: 0 8px 21px var(--tone-shadow);
+  color: var(--tone-ink);
+  transform-origin: 50% 100%;
+}
+
+.bt-tool-panel {
+  width: 332px;
+  max-height: max(280px, calc(100vh - 176px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 20px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.bt-tool-panel::-webkit-scrollbar,
+.bt-sticker-scroll::-webkit-scrollbar,
+.bt-font-list::-webkit-scrollbar {
+  display: none;
+}
+
+.bt-tool-panel > * {
+  flex: none;
+}
+
+.bt-picker-card {
+  width: min(372px, calc(100vw - 44px));
+  display: flex;
+  flex-direction: column;
+  padding: 10px 16px 0;
+}
+
+.bt-card-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+}
+
+.bt-card-head-tall {
+  height: 52px;
+}
+
+.bt-card-title {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--tone-ink);
+}
+
+.bt-card-head > .bt-head-button:last-child {
+  position: absolute;
+  right: 0;
+}
+
+.bt-card-head > .bt-head-button:first-child,
+.bt-card-head > .bt-head-room:first-child {
+  position: absolute;
+  left: 0;
+}
+
+.bt-head-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tone-field);
+  color: var(--tone-body) !important;
+  cursor: pointer;
+}
+
+.bt-head-button:active {
+  background: var(--tone-pressed);
+}
+
+.bt-icon-16 {
+  width: 16px;
+  height: 16px;
+}
+
+.bt-icon-18 {
+  width: 18px;
+  height: 18px;
+}
+
+.bt-icon-20 {
+  width: 20px;
+  height: 20px;
+}
+
+.bt-icon-24 {
+  width: 24px;
+  height: 24px;
+}
+
+.bt-row {
+  display: flex;
+  align-items: center;
+}
+
+.bt-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.bt-label {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--tone-body);
+}
+
+.bt-ink {
+  color: var(--tone-ink);
+}
+
+.bt-value-text {
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 500;
+  color: var(--tone-body);
+}
+
+.bt-note {
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--tone-body);
+}
+
+.bt-quiet {
+  color: var(--tone-quiet);
+}
+
+.bt-value-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--tone-field);
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 500;
+  color: var(--tone-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.bt-rule {
+  height: 1px;
+  background: var(--tone-line);
+}
+
+/* A window onto dotted paper, white by night too. */
+.bt-preview {
+  position: relative;
+  height: 80px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.bt-preview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--tone-line);
+  pointer-events: none;
+}
+
+.bt-preview-canvas {
+  display: block;
+  width: 292px;
+  height: 80px;
+}
+
+.bt-thickness {
+  display: flex;
+  flex-direction: column;
+}
+
+.bt-slider-room {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+}
+
+/* An icon that acts as a button, bare until a finger is on it. */
+.bt-layer .bt-icon-action {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--tone-ink) !important;
+  cursor: pointer;
+  transition: color 90ms;
+}
+
+.bt-icon-action:active {
+  background: var(--tone-field);
+}
+
+.bt-icon-action:disabled {
+  color: color-mix(in srgb, var(--tone-quiet) 45%, transparent) !important;
+  cursor: default;
+  background: none;
+}
+
+/* Material 3's slider: an accent track up to a tall thin thumb, a pale one after it ending in a dot. */
+.bt-slider {
+  --bt-share: 0;
+  position: relative;
+  height: 44px;
+  touch-action: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.bt-slider-active,
+.bt-slider-inactive {
+  position: absolute;
+  top: 14px;
+  height: 16px;
+}
+
+.bt-slider-active {
+  left: 2px;
+  width: max(0px, calc((100% - 4px) * var(--bt-share) - 8px));
+  border-radius: 8px 2px 2px 8px;
+  background: var(--tone-accent);
+}
+
+.bt-slider-thumb {
+  position: absolute;
+  top: 0;
+  left: calc(2px + (100% - 4px) * var(--bt-share) - 2px);
+  width: 4px;
+  height: 44px;
+  border-radius: 2px;
+  background: var(--tone-accent);
+  transition: width 90ms, margin 90ms;
+}
+
+.bt-slider.bt-pressed .bt-slider-thumb {
+  width: 2px;
+  margin-left: 1px;
+}
+
+.bt-slider:focus-visible .bt-slider-thumb {
+  box-shadow: 0 0 0 2px var(--tone-surface), 0 0 0 4px var(--tone-accent);
+}
+
+.bt-slider-inactive {
+  left: calc(2px + (100% - 4px) * var(--bt-share) + 8px);
+  right: 2px;
+  border-radius: 2px 8px 8px 2px;
+  background: var(--tone-accent-soft);
+}
+
+.bt-slider-stop {
+  position: absolute;
+  top: 20px;
+  right: 8px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--tone-accent);
+}
+
+/* Material 3's switch: the accent when on, a quiet ringed track when off. */
+/* It keeps a touch target 48 tall, as Material's does. */
+.bt-layer .bt-switch {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: 52px;
+  height: 32px;
+  margin: 8px 0;
+  padding: 0;
+  border: 2px solid var(--tone-quiet);
+  border-radius: 16px;
+  background: var(--tone-field);
+  cursor: pointer;
+  transition:
+    background 150ms,
+    border-color 150ms;
+}
+
+.bt-switch-thumb {
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: var(--tone-quiet);
+  transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bt-switch[aria-checked="true"] {
+  border-color: var(--tone-accent);
+  background: var(--tone-accent);
+}
+
+.bt-switch[aria-checked="true"] .bt-switch-thumb {
+  left: 22px;
+  width: 24px;
+  height: 24px;
+  margin-top: -12px;
+  background: var(--tone-on-accent);
+}
+
+.bt-switch:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.bt-switch:focus-visible {
+  outline: 2px solid var(--tone-accent);
+  outline-offset: 2px;
+}
+
+/* Choices as small tiles, each a drawing of itself. */
+.bt-tiles {
+  display: flex;
+  gap: 8px;
+}
+
+.bt-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tone-field);
+  color: var(--tone-body) !important;
+  cursor: pointer;
+  outline: none;
+}
+
+.bt-tile[aria-checked="true"] {
+  background: var(--tone-accent-soft);
+  color: var(--tone-accent) !important;
+}
+
+.bt-tile:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--tone-accent);
+}
+
+.bt-tile-art,
+.bt-tile-art .bt-glyph {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.bt-look {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bt-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bt-head-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bt-head-row {
+  display: flex;
+  align-items: center;
+}
+
+.bt-head-label {
+  flex: none;
+  width: 40px;
+  height: 20px;
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 500;
+  color: var(--tone-quiet);
+}
+
+.bt-bg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* A background swatch; the first stands for none, and shows a small chequer. */
+.bt-bg-dot {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.bt-bg-fill {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px var(--tray-dot-edge);
+}
+
+.bt-bg-none {
+  background: repeating-conic-gradient(var(--tone-surface) 0% 25%, var(--tone-pressed) 0% 50%) 0 0 / 10px 10px;
+}
+
+.bt-bg-ring {
+  position: absolute;
+  inset: -2.25px;
+  display: none;
+  border: 1.5px solid var(--tone-accent);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.bt-bg-dot[aria-checked="true"] .bt-bg-ring,
+.bt-bg-dot:focus-visible .bt-bg-ring {
+  display: block;
+}
+
+.bt-opacity {
+  display: flex;
+  flex-direction: column;
+}
+
+.bt-danger-action {
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  text-align: start;
+  font-size: 15px !important;
+  line-height: 20px !important;
+  font-weight: 500 !important;
+  color: var(--tone-danger) !important;
+  cursor: pointer;
+}
+
+.bt-danger-action:active {
+  background: var(--tone-field);
+}
+
+/* A single-line field: a quiet filled shape that takes a blue edge while it has the cursor. */
+.bt-field {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--tone-field);
+  cursor: text;
+}
+
+.bt-field-pill {
+  border-radius: 999px;
+}
+
+.bt-field:focus-within {
+  box-shadow: inset 0 0 0 2px var(--tone-accent);
+}
+
+.bt-field-leading {
+  flex: none;
+  color: var(--tone-quiet);
+}
+
+.bt-field-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 15px !important;
+  line-height: 21px !important;
+  color: var(--tone-ink) !important;
+  caret-color: var(--tone-accent);
+}
+
+.bt-field-input::placeholder {
+  color: var(--tone-quiet);
+  opacity: 1;
+}
+
+.bt-text-action {
+  flex: none;
+  min-width: 48px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font-size: 15px !important;
+  line-height: 20px !important;
+  font-weight: 500 !important;
+  color: var(--tone-body) !important;
+  cursor: pointer;
+}
+
+.bt-text-action-accent {
+  color: var(--tone-accent) !important;
+}
+
+.bt-text-action:active {
+  background: var(--tone-field);
+}
+
+/* A button: it answers a press by changing tone, never by moving. */
+.bt-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tone-field);
+  font-size: 15px !important;
+  line-height: 20px !important;
+  font-weight: 500 !important;
+  color: var(--tone-ink) !important;
+  cursor: pointer;
+  transition: background 90ms;
+}
+
+.bt-button:active {
+  background: var(--tone-pressed);
+}
+
+.bt-button-primary {
+  background: var(--tone-accent);
+  color: var(--tone-on-accent) !important;
+}
+
+.bt-button-primary:active {
+  background: var(--tone-accent-pressed);
+}
+
+.bt-button:disabled {
+  background: var(--tone-field);
+  color: color-mix(in srgb, var(--tone-quiet) 70%, transparent) !important;
+  cursor: default;
+}
+
+.bt-button:focus-visible,
+.bt-text-action:focus-visible,
+.bt-head-button:focus-visible,
+.bt-icon-action:focus-visible,
+.bt-danger-action:focus-visible {
+  outline: 2px solid var(--tone-ink);
+  outline-offset: -2px;
+}
+
+.bt-field-label {
+  padding: 6px 0 8px;
+}
+
+.bt-preview-row {
+  margin-top: 10px;
+  gap: 12px;
+}
+
+.bt-offline-note {
+  margin-top: 6px;
+}
+
+.bt-wide {
+  margin: 10px 0 16px;
+}
+
+.bt-wide > .bt-button {
+  width: 100%;
+}
+
+.bt-table-size {
+  margin-top: 6px;
+}
+
+.bt-table-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 5px;
+  margin: 10px 0 16px;
+}
+
+.bt-table-cell {
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--tone-field);
+  cursor: pointer;
+  outline: none;
+}
+
+.bt-table-cell.bt-filled {
+  background: var(--tone-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--tone-accent);
+}
+
+/* A colour to pick from a card: the chosen one wears a blue ring set off by a gap. */
+.bt-swatch {
+  --bt-dot: 24px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.bt-swatch > * {
+  grid-area: 1 / 1;
+}
+
+.bt-swatch-ring {
+  box-sizing: border-box;
+  width: calc(var(--bt-dot) + 10px);
+  height: calc(var(--bt-dot) + 10px);
+  border: 2px solid var(--tone-accent);
+  border-radius: 50%;
+  visibility: hidden;
+}
+
+.bt-swatch[aria-checked="true"] .bt-swatch-ring,
+.bt-swatch:focus-visible .bt-swatch-ring {
+  visibility: visible;
+}
+
+.bt-swatch-dot {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--bt-dot);
+  height: var(--bt-dot);
+  border: 1px solid var(--tone-swatch-edge);
+  border-radius: 50%;
+}
+
+.bt-swatch-crossed::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64%;
+  height: 1.5px;
+  margin: -0.75px 0 0 -32%;
+  border-radius: 1px;
+  background: var(--tone-quiet);
+  transform: rotate(-45deg);
+}
+
+/* The sticker and arrow cards. */
+.bt-sticker-card {
+  width: min(396px, calc(100vw - 44px));
+  height: min(548px, max(300px, calc(100vh / 1.125 - 176px)));
+}
+
+.bt-sticker-choices {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+}
+
+.bt-sticker-choices:empty {
+  display: none;
+}
+
+.bt-arrow-colours {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0 8px;
+}
+
+.bt-packs {
+  display: flex;
+  gap: 8px;
+}
+
+.bt-pack {
+  box-sizing: border-box;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  height: 64px;
+  padding: 0;
+  border: 1px solid var(--tone-line);
+  border-radius: 12px;
+  background: var(--tone-surface);
+  cursor: pointer;
+  outline: none;
+}
+
+.bt-pack[aria-checked="true"] {
+  border: 2px solid var(--tone-accent);
+  background: var(--tone-accent-soft);
+}
+
+.bt-pack:focus-visible {
+  box-shadow: 0 0 0 2px var(--tone-accent);
+}
+
+.bt-pack-picture {
+  width: 50px;
+  height: 50px;
+  object-fit: contain;
+}
+
+.bt-pack-name {
+  padding: 14px 0 6px;
+}
+
+.bt-sticker-scroll {
+  flex: 1;
+  min-height: 0;
+  margin-top: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.bt-sticker-card .bt-sticker-choices:empty + .bt-sticker-scroll {
+  margin-top: 12px;
+}
+
+/* The list dissolves at an edge where it goes on; where it ends, it ends crisp. */
+.bt-sticker-scroll.bt-fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+.bt-sticker-scroll.bt-fade-top {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px);
+  mask-image: linear-gradient(to bottom, transparent, #000 28px);
+}
+
+.bt-sticker-scroll.bt-fade-top.bt-fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+
+.bt-sticker-list {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding-bottom: 16px;
+}
+
+.bt-sticker-list.bt-five {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.bt-span {
+  grid-column: 1 / -1;
+}
+
+.bt-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+
+.bt-search-note {
+  padding: 8px 4px;
+}
+
+.bt-search-row {
+  width: 100%;
+  gap: 10px;
+}
+
+.bt-sticker-tile {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  overflow: hidden;
+  cursor: pointer;
+  outline: none;
+}
+
+.bt-sticker-tile:active {
+  background: var(--tone-pressed) !important;
+}
+
+.bt-sticker-tile:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--tone-accent);
+}
+
+.bt-sticker-picture {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: transform var(--bt-tilt-time, 400ms) var(--bt-tilt-easing, ease);
+}
+
+.bt-sticker-tinted {
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-origin: content-box;
+  mask-clip: content-box;
+  -webkit-mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-origin: content-box;
+  -webkit-mask-clip: content-box;
+}
+
+.bt-sticker-tile:active .bt-sticker-picture {
+  transform: rotate(var(--bt-turn));
+}
+
+@media (hover: hover) {
+  .bt-sticker-tile:hover {
+    background: var(--tone-field);
+  }
+
+  .bt-sticker-tile:hover .bt-sticker-picture {
+    transform: rotate(var(--bt-turn));
+  }
+}
+
+/* ---- Menus ------------------------------------------------------------------------------------ */
+
+/* A drop-down menu: a white card with a hairline edge and a soft shadow. */
+.bt-menu {
+  --bt-room: 100vh;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--tone-line);
+  border-radius: 16px;
+  background: var(--tone-surface);
+  box-shadow:
+    0 5px 5px -3px rgb(0 0 0 / 0.2),
+    0 8px 10px 1px rgb(0 0 0 / 0.14),
+    0 3px 14px 2px rgb(0 0 0 / 0.12);
+}
+
+.bt-font-menu {
+  width: 280px;
+}
+
+.bt-font-list {
+  max-height: calc(var(--bt-room) - 2px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 0;
+  box-sizing: border-box;
+  scrollbar-width: none;
+}
+
+.bt-font-group {
+  padding: 10px 16px 4px;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--tone-quiet);
+}
+
+.bt-font-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+  outline: none;
+}
+
+.bt-font-row:hover,
+.bt-font-row:focus-visible {
+  background: var(--tone-field);
+}
+
+.bt-font-row[aria-selected="true"] {
+  background: var(--tone-accent-soft);
+}
+
+.bt-font-sample {
+  flex: none;
+  width: 40px;
+  font-size: 18px;
+  color: var(--tone-ink);
+  white-space: nowrap;
+}
+
+.bt-font-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  color: var(--tone-ink);
+}
+
+.bt-font-row[aria-selected="true"] .bt-font-name {
+  color: var(--tone-accent-pressed);
+}
+
+.bt-font-check {
+  flex: none;
+  color: var(--tone-accent);
+}
+
+/* The font in use, named in its own face: a field on a card, or quiet words in the tray's menu. */
+.bt-font-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 44px;
+  padding: 0 8px 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tone-field);
+  color: var(--tone-quiet) !important;
+  cursor: pointer;
+  text-align: start;
+}
+
+.bt-font-button-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  color: var(--tone-ink);
+}
+
+.bt-font-button-quiet {
+  width: auto;
+  max-width: 150px;
+  height: 32px;
+  padding: 0 8px;
+  background: none;
+  color: var(--tray-icon) !important;
+}
+
+.bt-font-button-quiet[aria-expanded="true"] {
+  background: var(--tray-hover);
+}
+
+.bt-font-button-quiet .bt-font-button-name {
+  flex: 0 1 auto;
+  font-size: 14px;
+  color: var(--tray-text);
+}
+
+.bt-font-button svg {
+  flex: none;
+}
+
+/* ---- For the selection bar ---------------------------------------------------------------- */
+
+.bt-selection-style {
+  box-sizing: border-box;
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 18px;
+}
+
+.bt-selection-colours {
+  width: max-content;
+  padding: 2px 6px;
+}
+
+.bt-section-note {
+  padding: 6px 0 2px 8px;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--tone-quiet);
+}
+
+.bt-swatch-row {
+  display: flex;
+}
+
+.bt-swatch-none {
+  display: flex;
+  align-items: center;
+}
+
+.bt-swatch-none .bt-value-text {
+  padding-left: 4px;
+}
+
+.bt-selection-any {
+  padding: 6px 8px;
+}
+
+/*
+ * Compose sets a single line of words in its face's own height: the line
+ * height a style asks for is trimmed off above the first line and below the
+ * last. Labels here are one line, so they take the face's height too.
+ */
+.bt-card-title,
+.bt-label,
+.bt-value-text,
+.bt-note,
+.bt-value-pill,
+.bt-palette-title,
+.bt-menu-choice,
+.bt-menu-hint,
+.bt-picker-code,
+.bt-button,
+.bt-text-action,
+.bt-danger-action,
+.bt-field-input,
+.bt-font-group,
+.bt-section-note {
+  line-height: 1.172 !important;
+}
+
+/* Words that may wrap keep the style's own line height between their lines. */
+.bt-offline-note {
+  line-height: 17px !important;
+}
+
+/* By night: the pens' night edge shows. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .bt-night-edge {
+    display: inline;
+  }
+}
+
+:root[data-theme="dark"] .bt-night-edge {
+  display: inline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-tray *,
+  .bt-layer * {
+    transition-duration: 1ms !important;
+  }
+}

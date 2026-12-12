@@ -40,15 +40,15 @@ Realtime collaboration comes after plain sync is solid.
   with PencilKit, by the owner's choice: notes are shared with Android through
   the same saved samples, and a line may look a little different from how
   Android draws it.
-- **Web**, started in `web` as a static site: strokes read and write exactly
-  as on Android, checked against the shared vectors in `docs/spec/fixtures`,
-  and a scratch page takes a pen, a mouse or a finger, with Android's pens,
-  eraser (whole or precise), shapes, arrows, typed words and lasso, and keeps
-  the page in the browser, with no account and no network. Pictures,
-  stickers, web cards and tables are kept whole but not yet drawn. Next are
-  those, and a library, then reading the same Google Drive folder as the
-  other apps, once sync is tried on Android, and deploying to Cloudflare
-  Pages.
+- **Web**, in `web` as a static site: the Android app in the browser, with
+  the library and notebooks of pages, the same tray, bars, selection and
+  pages overview, strokes read and written exactly as on Android (checked
+  against the shared vectors in `docs/spec/fixtures`), one undo history for a
+  notebook, and sharing as a PDF made in the browser. Everything is kept in
+  the browser, with no account and no network, so it fetches no previews of
+  web pages and cannot take a picture's background out. Next are reading the
+  same Google Drive folder as the other apps, once sync is tried on Android,
+  snapping while sizing, and deploying to Cloudflare Pages.
 
 ## Later
 

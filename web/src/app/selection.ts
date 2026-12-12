@@ -1,4 +1,6 @@
 import { elementBounds, elementHit, type Box, type PageRoom } from "../ink/draw";
+import { resizedTable } from "../ink/tables";
+import { resizedWebCard } from "../ink/webCards";
 import { isIdentity, type Affine, type PageElement, type StrokeElement, TEXT_MAX_FONT_SIZE, TEXT_MAX_SIDE, TEXT_MIN_FONT_SIZE, TEXT_MIN_SIDE } from "../model/pageFile";
 import { MAX_SIDE, MIN_SIDE } from "../model/vector";
 
@@ -144,15 +146,21 @@ function tidy(affine: Affine): Affine {
 }
 
 /**
- * Moves, turns or sizes an element by `m`, on the page. Ink and kept
- * elements take the change into their transform. Shapes and boxes of words
+ * Moves, turns or sizes an element by `m`, on the page. Ink, stickers,
+ * pictures and kept elements take the change into their transform. A web
+ * card's box grows and a table's columns widen, as Android's
+ * `WebCards.resized` and `Tables.resized`. Shapes and boxes of words
  * are never enlarged by a transform, as Android keeps them: their box, their
  * points or their letters grow instead, so outlines keep their width and
  * words stay crisp, and only the move and the turn go into the transform.
  */
 export function transformElement(element: PageElement, m: Affine): PageElement {
   const moved = compose(m, element.transform);
-  if (element.type === "stroke" || element.type === "kept") return { ...element, transform: tidy(moved) };
+  if (element.type === "stroke" || element.type === "kept" || element.type === "sticker" || element.type === "image") {
+    return { ...element, transform: tidy(moved) };
+  }
+  if (element.type === "web") return resizedWebCard(element, moved);
+  if (element.type === "table") return resizedTable(element, moved);
   const grow = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
   if (Math.abs(grow - 1) < 1e-9) return { ...element, transform: tidy(moved) };
   const rigid = tidy([moved[0] / grow, moved[1] / grow, moved[2] / grow, moved[3] / grow, moved[4], moved[5]]);

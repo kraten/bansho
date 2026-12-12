@@ -1,172 +1,103 @@
+/*
+ * The app: the library at `#/`, a notebook at `#/notebook/<id>/<page>`. The
+ * address says which screen is shown, so the browser's back and forward move
+ * between them; the page in view is kept in it as it changes.
+ */
+
+import "./ui/theme.css";
 import "./styles.css";
-import { Editor } from "./app/editor";
-import { PageStore, loadTools, saveTools } from "./app/store";
-import { Surface } from "./app/surface";
-import { TOOLS, restoreTools, type Tool } from "./app/tools";
-import { PageReadError, decodePage, encodePage } from "./model/pageFile";
-import { Bars, Toast } from "./ui/bars";
+import { EditorScreen } from "./app/editorScreen";
+import { setBlobSource } from "./ink/pictures";
+import { applyAppearance, loadAppearance, mountLibrary } from "./library";
+import { createLibraryStore } from "./store/libraryStore";
+import type { LibraryStore } from "./store/types";
 import { h } from "./ui/dom";
-import { onFontLoaded } from "./ink/text";
-import { TOOL_KEYS, Tray } from "./ui/tray";
 
 const root = document.getElementById("app")!;
-const stage = h("main", { class: "stage", "aria-label": "Page. Write with a pen, a mouse or a finger." });
-const toast = new Toast();
-const store = new PageStore((message) => toast.show(message));
-const editor = new Editor(store.load());
-const tools = restoreTools(loadTools());
 
-const tray = new Tray(tools, () => {
-  saveTools(tools);
-  surface.toolChanged();
-  refresh();
-});
-const fileInput = h("input", { type: "file", accept: ".json,application/json", hidden: "" });
-const bars = new Bars({
-  undo() {
-    surface.finishTyping();
-    editor.undo();
-  },
-  redo() {
-    surface.finishTyping();
-    editor.redo();
-  },
-  open: () => fileInput.click(),
-  saveCopy,
-  clear() {
-    if (editor.page.elements.length === 0) return;
-    surface.finishTyping();
-    editor.replace({ ...editor.page, elements: [] });
-    toast.show("Page cleared", () => editor.undo());
-  },
-  lasso: () => tray.pick(tools.tool === "lasso" ? "pen" : "lasso"),
-  fingers(mode) {
-    tools.fingerMode = mode;
-    saveTools(tools);
-    refresh();
-  },
-  duplicate: () => surface.duplicateSelection(),
-  remove: () => surface.deleteSelection(),
-  done: () => surface.clearSelection(),
-});
+/** Where the address says to be. */
+type Route = { readonly screen: "library" } | { readonly screen: "notebook"; readonly id: string; readonly page: number };
 
-tray.element.prepend(toast.element);
-root.append(stage, bars.title, bars.selection, bars.actions, tray.element, fileInput);
-const surface = new Surface(stage, editor, () => tools);
-surface.onSelectionChange(() => refresh());
-// Words wait for their font, then are drawn again in it.
-onFontLoaded(() => surface.redraw());
+function routeOf(hash: string): Route {
+  const match = /^#\/notebook\/([0-9a-f-]{36})(?:\/(\d+))?$/i.exec(hash);
+  if (match) return { screen: "notebook", id: match[1]!.toLowerCase(), page: Math.max(Number(match[2] ?? "1") - 1, 0) };
+  return { screen: "library" };
+}
 
-function refresh(): void {
-  const strokes = editor.page.elements.filter((e) => e.type === "stroke").length;
-  bars.update({
-    strokes,
-    others: editor.page.elements.length - strokes,
-    canUndo: editor.canUndo,
-    canRedo: editor.canRedo,
-    lasso: tools.tool === "lasso",
-    fingers: tools.fingerMode,
-    selected: surface.selectionCount,
+let screen: { route: Route; destroy(): Promise<void> | void } | null = null;
+/** The screen asked for last, shown or on its way. */
+let wanted: Route | null = null;
+let showing: Promise<void> = Promise.resolve();
+
+function sameScreen(a: Route | null, b: Route): boolean {
+  if (!a || a.screen !== b.screen) return false;
+  return a.screen === "library" || (b.screen === "notebook" && a.id === b.id);
+}
+
+function show(store: LibraryStore): void {
+  const route = routeOf(location.hash);
+  if (sameScreen(wanted, route)) return;
+  wanted = route;
+  // One screen at a time: the last one has finished writing before the next one reads.
+  showing = showing.then(async () => {
+    const leaving = screen;
+    screen = null;
+    await leaving?.destroy();
+    root.replaceChildren();
+    if (route.screen === "notebook") {
+      const editor = new EditorScreen(
+        root,
+        store,
+        route.id,
+        {
+          back: () => {
+            // Back to where the notebook was opened from, when that was the library; else the library afresh.
+            if (history.state?.fromLibrary) history.back();
+            else location.hash = "#/";
+          },
+          pageShown: (page) => {
+            const hash = `#/notebook/${route.id}/${page}`;
+            if (location.hash !== hash) history.replaceState(history.state, "", hash);
+          },
+        },
+        route.page,
+      );
+      document.title = "Bansho";
+      screen = { route, destroy: () => editor.destroy() };
+    } else {
+      const library = mountLibrary(root, store, {
+        openNotebook: (id) => {
+          history.pushState({ fromLibrary: true }, "", `#/notebook/${id}/1`);
+          show(store);
+        },
+      });
+      document.title = "Bansho";
+      screen = { route, destroy: () => library.destroy() };
+    }
   });
 }
-editor.onChange((page) => {
-  store.save(page);
-  refresh();
-});
-refresh();
 
-// Saved at once when the tab is put away or closed, not only after the pen pauses.
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") store.flush();
-});
-window.addEventListener("pagehide", () => store.flush());
-
-// ---- Page files in and out ----------------------------------------------------------------
-
-async function openFile(file: File): Promise<void> {
+async function start(): Promise<void> {
+  // The theme chosen in the library's menu is put in force before anything is drawn.
+  applyAppearance(loadAppearance());
+  let store: LibraryStore;
   try {
-    const page = decodePage(await file.text());
-    surface.finishTyping();
-    editor.replace(page);
-    toast.show(`Opened ${file.name}`, () => editor.undo());
+    store = await createLibraryStore();
   } catch (error) {
-    if (error instanceof PageReadError && error.reason === "newer-version") {
-      toast.show(`${file.name} was written by a newer Bansho. Update this page to open it.`);
-    } else {
-      toast.show(`${file.name} is not a Bansho page.`);
-    }
-  }
-}
-
-fileInput.addEventListener("change", () => {
-  const file = fileInput.files?.[0];
-  fileInput.value = "";
-  if (file) void openFile(file);
-});
-
-window.addEventListener("dragover", (e) => {
-  if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
-});
-window.addEventListener("drop", (e) => {
-  const file = e.dataTransfer?.files[0];
-  if (!file) return;
-  e.preventDefault();
-  void openFile(file);
-});
-
-/** A copy of the page as a file, made here and handed to the browser's own download. */
-function saveCopy(): void {
-  surface.finishTyping();
-  const blob = new Blob([encodePage(editor.page)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = h("a", { href: url, download: "scratch-page.json" });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-// ---- Keys ---------------------------------------------------------------------------------
-
-const KEY_TOOLS = new Map<string, Tool>(TOOLS.map((tool) => [TOOL_KEYS[tool].toLowerCase(), tool] as const));
-
-window.addEventListener("keydown", (e) => {
-  const target = e.target as HTMLElement | null;
-  if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
-  const key = e.key.toLowerCase();
-  if (surface.selectionCount > 0 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    if (key === "delete" || key === "backspace") {
-      e.preventDefault();
-      surface.deleteSelection();
-      return;
-    }
-    if (key === "escape") {
-      surface.clearSelection();
-      return;
-    }
-  }
-  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-    if (key === "a") {
-      e.preventDefault();
-      if (tools.tool !== "lasso") tray.pick("lasso");
-      surface.selectAll();
-    } else if (key === "d") {
-      e.preventDefault();
-      surface.duplicateSelection();
-    } else if (key === "z") {
-      e.preventDefault();
-      if (e.shiftKey) editor.redo();
-      else editor.undo();
-    } else if (key === "y") {
-      e.preventDefault();
-      editor.redo();
-    } else if (key === "s") {
-      e.preventDefault();
-      saveCopy();
-    } else if (key === "o") {
-      e.preventDefault();
-      fileInput.click();
-    }
+    root.replaceChildren(
+      h(
+        "p",
+        { class: "no-store" },
+        error instanceof Error ? error.message : "Bansho could not open its library in this browser.",
+      ),
+    );
     return;
   }
-  const tool = KEY_TOOLS.get(key);
-  if (!e.altKey && !e.shiftKey && tool) tray.pick(tool);
-});
+  // Pictures on pages are read from the library's files.
+  setBlobSource((hash) => store.blob(hash));
+  window.addEventListener("hashchange", () => show(store));
+  window.addEventListener("popstate", () => show(store));
+  show(store);
+}
+
+void start();

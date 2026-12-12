@@ -225,9 +225,9 @@ describe("elements other than ink", () => {
     expect("fill" in line!).toBe(false);
   });
 
-  test("pictures, stickers, tables and links are kept whole, and can still be moved", () => {
-    const picture = { file: "ab".repeat(32), height: 150, id: "pic", type: "image", width: 200, z: 2, erased: [{ radius: 5, points: [[10, 20]] }] };
-    const table = { id: "tab", type: "table", z: 3, rows: 1, columns: 2, columnWidths: [40, 60], rowHeights: [20], cells: [["a", "b"]], fontSize: 12, header: false, color: "#FF000000" };
+  test("kinds from a newer app are kept whole, and can still be moved", () => {
+    const picture = { file: "ab".repeat(32), height: 150, id: "pic", type: "hologram", width: 200, z: 2, erased: [{ radius: 5, points: [[10, 20]] }] };
+    const table = { id: "tab", type: "spreadsheet", z: 3, rows: 1, columns: 2, columnWidths: [40, 60], rowHeights: [20], cells: [["a", "b"]], fontSize: 12, header: false, color: "#FF000000" };
     const file = { ...json(emptyPage()), elements: [picture, table] };
     const page = decodePage(JSON.stringify(file));
     const [kept, grid] = page.elements as KeptElement[];
