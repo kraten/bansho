@@ -1,16 +1,21 @@
 # Bansho for iPhone and iPad
 
 One universal app: the same build runs on iPhone and iPad (iOS 18 or later),
-and opens the same notes as the Android app. It is at its very start: the
-document model reads and writes strokes exactly as Android does, and the
-library holds one scratch page to write on with PencilKit.
+opens the same notes as the Android app, and looks and behaves as it does,
+screen for screen. Android (`android/`) is the reference: its Compose code
+gives the measurements, colours, wording and motion, and its Roborazzi renders
+are what the iOS screens are set beside.
 
 ## Layout
 
 | Path | What lives there |
 | --- | --- |
-| `Bansho.xcodeproj` | The app project. Its `Bansho` folder is synchronised: any file added there is part of the app. |
-| `Bansho` | The app: SwiftUI screens and the asset catalog (icon and accent colour). |
+| `Bansho.xcodeproj` | The app project. Its `Bansho` folder is synchronised: any file added there is part of the app. It also bundles Android's fonts (`android/app/src/main/res/font`) and sticker packs (`android/app/src/main/assets/stickers`) straight from their folders, so both apps carry the same files. |
+| `Bansho/App` | The app's entry, its root (the library, then a notebook's editor) and the snapshot runner. |
+| `Bansho/UI` | Android's tokens (`Theme`), controls (`Controls`), popups and dialogs (`Overlays`), icons (`Icons`), the tray's art and the strings, generated from Android's `strings.xml` by `tools/make_ios_strings.py`. |
+| `Bansho/Library` | The home page: the library of notebooks and folders. |
+| `Bansho/Editor` | The editor: its bars, the tool tray (`Tray`), the cards that open from them (`Panels`), the selection bar, the session (pages, undo, saving) and the canvas (`Canvas`). |
+| `Bansho/Stickers` | The sticker shelf: AFFiNE's four packs, read from their SVG files. |
 | `BanshoModel` | A Swift package. Its `BanshoModel` library is the document model, with no UI and no rendering, and must match `android/core/model` byte for byte. Its `BanshoPencil` library turns Bansho strokes into PencilKit strokes and back. Both are tested on the Mac. |
 
 ## Building
@@ -38,47 +43,43 @@ choose your team under Signing & Capabilities, plug the device in and press
 Run. With a free Apple ID the app stops opening after seven days; TestFlight
 and the App Store need the paid Apple Developer Program.
 
-## The scratch page
+## Seeing a screen without a device
 
-Library, then Scratch page: a page of A4 fitted to the width of the screen,
-zoomable to four times that. Apple's tool picker holds what Bansho can save:
-its pen (PencilKit's pen), ballpoint (monoline) and highlighter (marker) in
-Android's starting colours and widths, the stroke eraser, the lasso and the
-ruler. On an iPhone a finger writes; an iPad follows its own Apple Pencil
-setting.
+Debug builds also run on the Mac through Mac Catalyst, which needs no
+simulator. A run can be asked to open in a named state (a scene), write the
+window to a PNG and quit, so a screen can be set beside Android's render of
+the same state:
 
-Every stroke the pen finishes is turned into Bansho samples (place, time and,
-for the Apple Pencil, pressure, tilt and orientation), saved, and drawn again
-from what was saved, so the page on screen is the page on disk. It is kept in
-the app's own storage as a page file whose elements use the linked folder's
-field names (`PageFile` in `BanshoModel`), until the app has notebooks.
+```bash
+xcodebuild -project ios/Bansho.xcodeproj -scheme Bansho -configuration Debug -destination 'generic/platform=macOS,variant=Mac Catalyst' CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO -derivedDataPath /tmp/bansho-dd build
+```
 
-Not yet checked on a device: this Mac has no iOS simulator. Things to look at
-there first:
+```bash
+BANSHO_SCENE=editor-tool BANSHO_SNAPSHOT=/tmp/editor.png BANSHO_WINDOW=1280x800 /tmp/bansho-dd/Build/Products/Debug-maccatalyst/Bansho.app/Contents/MacOS/Bansho
+```
 
-- the pen's line may narrow or widen a little as it lifts, when it is drawn
-  again with Bansho's own width for each pressure;
-- undo and redo after a stroke has been drawn again;
-- that a pen's orientation lines up with Android's on the same note.
+`BANSHO_DARK=1` puts the dark palette in force. Android's renders are 1280 by
+800 dp at twice the scale, the same as this window. See `Bansho/App/Snapshot.swift`
+for the rest. The Mac window keeps a strip at its top for the title bar,
+which a tablet does not have.
 
-The pixel eraser is left out of the picker: what it leaves of a stroke cannot
-be saved as samples yet.
+## Ink
+
+Ink is drawn with PencilKit, Apple's own pen library, for the Apple Pencil's
+best feel and lag: one PencilKit canvas spans the whole notebook, laid out and
+zoomed as Android lays out and zooms its pages. Bansho still saves its own
+samples, not PencilKit's drawing: they are turned into PencilKit strokes to be
+drawn and back to be saved, so notes open on Android too. A line may look a
+little different there, since each platform's engine shapes it its own way.
+PencilKit draws only ink; shapes, text, pictures, stickers, web cards and
+tables are the app's own drawing, beneath the ink.
 
 ## Matching Android
 
 Every format in `docs/spec` is written first in `android/core/model`, which is
 the reference. The Swift package ports it and is checked against the same
-vectors as Android, in `docs/spec/fixtures`: when the two disagree, Swift is
-wrong. Done so far:
+vectors as Android, in `docs/spec/fixtures`, and against Android's own tests:
+when the two disagree, Swift is wrong.
 
-- [x] strokes (`docs/spec/stroke-format.md`)
-- [ ] stickers, text and pictures, shapes, web cards and tables
-- [ ] the linked folder and sync
-
-Ink is drawn with PencilKit, Apple's own pen library, for the Apple Pencil's
-best feel and lag. Bansho still saves its own samples, not PencilKit's
-drawing: they are turned into PencilKit strokes to be drawn and back to be
-saved, so notes open on Android too. A line may look a little different there,
-since each platform's engine shapes it its own way. PencilKit draws only ink;
-shapes, text, pictures, stickers and tables are the app's own layer. See
-`docs/architecture.md`.
+Not yet on iPhone and iPad: Google Drive sync, writing to type and taking a
+picture's background out (Android does both with Google's ML Kit).

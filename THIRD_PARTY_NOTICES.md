@@ -12,7 +12,8 @@ following work by others.
   google/fonts collection (https://github.com/google/fonts)
 - Licence: SIL Open Font License, Version 1.1, for every family. Some keep a
   Reserved Font Name, named in their line below. The files are shipped as
-  Google Fonts serves them, not changed here, under their own names.
+  Google Fonts serves them, not changed here, under their own names. The
+  iPhone and iPad app bundles the same files from the same folder.
 
 - Open Sans: Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)
 - Lato: Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic (team@latofonts.com) with Reserved Font Name "Lato"
@@ -179,11 +180,12 @@ reworked, each under the licence it was given.
 - Files: `android/app/src/main/kotlin/app/bansho/ui/editor/tray/TrayArt.kt`,
   `android/app/src/main/kotlin/app/bansho/ui/editor/tray/ToolTray.kt`, and on
   the web `web/src/ui/art.ts`, `web/src/ui/tray.ts` and the tray's part of
-  `web/src/styles.css`
+  `web/src/styles.css`, and on iPhone and iPad `ios/Bansho/UI/Tray/TrayArt.swift`
+  and `ios/Bansho/Editor/Tray/ToolTray.swift`
 - What was taken: the layout, measurements, colours and behaviour of the tool
   tray, and the pencil, highlighter, eraser and shape drawings, redrawn from
-  the SVG originals as canvas paths on Android and as SVG on the web. No
-  AFFiNE code is linked or compiled in.
+  the SVG originals as canvas paths on Android, as SVG on the web and as
+  SwiftUI paths on iPhone and iPad. No AFFiNE code is linked or compiled in.
 - Source: https://github.com/toeverything/AFFiNE at commit
   `753aae75b3f9125fe0b36efdae5eea426a551153`, directories
   `blocksuite/affine/widgets/edgeless-toolbar`, `blocksuite/affine/gfx/brush`
@@ -212,7 +214,8 @@ reworked, each under the licence it was given.
 ### How shapes are sketched, from rough.js and Excalidraw
 
 - Files: `android/core/model/src/main/kotlin/app/bansho/model/geometry/Sketcher.kt`
-  follows the way rough.js draws a hand-drawn line, ellipse and curve (its
+  (and its ports, `web/src/model/sketcher.ts` and the Sketcher of
+  `ios/BanshoModel`) follows the way rough.js draws a hand-drawn line, ellipse and curve (its
   constants and random number generator included); the shape options and the
   light background colours follow Excalidraw's.
 - rough.js: Copyright (c) 2019 Preet Shihn. Excalidraw: Copyright (c) 2020
@@ -231,3 +234,4 @@ reworked, each under the licence it was given.
   repository marks these drawings as third-party.
 - Imported by `tools/import_affine_stickers.py`, which records what was left
   out (AFFiNE's own logo, one leftover working file) and what was renamed.
+  The iPhone and iPad app bundles the same folder, unchanged.
