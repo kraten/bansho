@@ -414,137 +414,114 @@ private struct OpacityOption: View {
 
 // MARK: - What the tool will draw
 
-/// What the shape or arrow tool will draw, fitted to the window, in a frame
-/// of 300 by 80 page points as Android's `drawVectorSample` lays it.
-///
-/// Android draws it with the whiteboard's sketcher, in its true hand-drawn
-/// look. Until the sketcher comes to the Swift model, this draws the outline
-/// the sketch would follow, in the same colours, widths, dashes and fill.
+/// What the shape or arrow tool will draw, in its true sketched look, fitted
+/// to the window: the element a drag across 300 by 80 page points would make,
+/// sketched by the whiteboard's own sketcher and drawn as the page draws it.
+/// Android's `drawVectorSample`.
 func drawVectorSample(_ context: inout GraphicsContext, _ size: CGSize, tool: Tool, tools: ToolState) {
     let unit = min(size.width / 300, size.height / 80)
-    let left = (size.width - 300 * unit) / 2
-    let top = (size.height - 80 * unit) / 2
-    let style = tools.vectorStyle(tool)
     let line = tool == .arrow || tools.shapeKind == .line || tools.shapeKind == .arrow
     let elbow = tools.arrowType == .elbow && tool == .arrow
-    let (x0, y0, x1, y1): (CGFloat, CGFloat, CGFloat, CGFloat) = line
+    let (x0, y0, x1, y1): (Float, Float, Float, Float) = line
         ? (60, elbow ? 18 : 52, 240, elbow ? 62 : 28)
         : (105, 12, 195, 68)
-    func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: left + x * unit, y: top + y * unit) }
-    let width = CGFloat(style.strokeWidth) * unit
-    let ink = Color(argb: style.strokeColor | 0xFF00_0000)
-    let dash: [CGFloat] = switch style.strokeStyle {
-    case .solid: []
-    case .dashed: [8 * unit, (8 + CGFloat(style.strokeWidth)) * unit]
-    case .dotted: [0.01, (6 + CGFloat(style.strokeWidth)) * unit]
-    }
-    let stroke = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round, dash: dash)
-    context.opacity = Double(style.opacity) / 100
-    if line {
-        let type: LineType = tool == .arrow ? tools.arrowType : .straight
-        var path = Path()
-        let start = at(x0, y0)
-        let end = at(x1, y1)
-        var startAngle = atan2(end.y - start.y, end.x - start.x) + .pi
-        var endAngle = atan2(end.y - start.y, end.x - start.x)
-        switch type {
-        case .straight:
-            path.move(to: start)
-            path.addLine(to: end)
-        case .curved:
-            // Gently bowed, as a curved arrow comes out: the middle lifted off the straight line.
-            let mid = CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2)
-            let length = hypot(end.x - start.x, end.y - start.y)
-            let normal = CGPoint(x: (end.y - start.y) / length, y: -(end.x - start.x) / length)
-            let control = CGPoint(x: mid.x + normal.x * length * 0.35, y: mid.y + normal.y * length * 0.35)
-            path.move(to: start)
-            path.addQuadCurve(to: end, control: control)
-            startAngle = atan2(control.y - start.y, control.x - start.x) + .pi
-            endAngle = atan2(end.y - control.y, end.x - control.x)
-        case .elbow:
-            let middle = (start.x + end.x) / 2
-            path.addLines([start, CGPoint(x: middle, y: start.y), CGPoint(x: middle, y: end.y), end])
-            startAngle = .pi
-            endAngle = 0
-        }
-        context.stroke(path, with: .color(ink), style: stroke)
-        let startHead: LineHead = tool == .arrow ? tools.arrowStart : .none
-        let endHead: LineHead = tool == .arrow ? tools.arrowEnd : (tools.shapeKind == .arrow ? .arrow : .none)
-        let length = CGFloat(VectorElement.headLength(style.strokeWidth)) * unit
-        drawHead(&context, startHead, at: start, angle: startAngle, length: length, width: width, ink: ink)
-        drawHead(&context, endHead, at: end, angle: endAngle, length: length, width: width, ink: ink)
-        return
-    }
-    let box = CGRect(x: at(x0, y0).x, y: at(x0, y0).y, width: (x1 - x0) * unit, height: (y1 - y0) * unit)
-    let shape: Path = switch tools.shapeKind {
-    case .ellipse: Path(ellipseIn: box)
-    case .triangle:
-        Path { path in
-            path.addLines([CGPoint(x: box.midX, y: box.minY), CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.minX, y: box.maxY)])
-            path.closeSubpath()
-        }
-    case .diamond:
-        Path { path in
-            path.addLines([CGPoint(x: box.midX, y: box.minY), CGPoint(x: box.maxX, y: box.midY), CGPoint(x: box.midX, y: box.maxY), CGPoint(x: box.minX, y: box.midY)])
-            path.closeSubpath()
-        }
-    default:
-        Path(roundedRect: box, cornerRadius: style.roundEdges ? min(box.width, box.height) * 0.25 : 0)
-    }
-    if style.hasFill {
-        let wash = Color(argb: style.fillColor | 0xFF00_0000)
-        if style.fillStyle == .solid {
-            context.fill(shape, with: .color(wash))
-        } else {
-            context.drawLayer { layer in
-                layer.clip(to: shape)
-                let gap = max(4, CGFloat(style.strokeWidth) * 4) * unit
-                var x = box.minX - box.height
-                while x < box.maxX {
-                    var hachure = Path()
-                    hachure.move(to: CGPoint(x: x, y: box.maxY))
-                    hachure.addLine(to: CGPoint(x: x + box.height, y: box.minY))
-                    if style.fillStyle == .crossHatch {
-                        hachure.move(to: CGPoint(x: x, y: box.minY))
-                        hachure.addLine(to: CGPoint(x: x + box.height, y: box.maxY))
-                    }
-                    layer.stroke(hachure, with: .color(wash), lineWidth: max(1, width / 2))
-                    x += gap
-                }
-            }
-        }
-    }
-    context.stroke(shape, with: .color(ink), style: stroke)
+    let element = sampleElement(tools: tools, tool: tool, x0: x0, y0: y0, x1: x1, y1: y1)
+    context.translateBy(x: (size.width - 300 * unit) / 2, y: (size.height - 80 * unit) / 2)
+    context.scaleBy(x: unit, y: unit)
+    let t = element.transform
+    context.concatenate(CGAffineTransform(
+        a: CGFloat(t.a), b: CGFloat(t.b), c: CGFloat(t.c), d: CGFloat(t.d), tx: CGFloat(t.e), ty: CGFloat(t.f)
+    ))
+    drawVector(&context, element)
 }
 
-private func drawHead(_ context: inout GraphicsContext, _ head: LineHead, at tip: CGPoint, angle: CGFloat, length: CGFloat, width: CGFloat, ink: Color) {
-    let back = angle + .pi
-    func point(_ turn: CGFloat, _ reach: CGFloat) -> CGPoint {
-        CGPoint(x: tip.x + reach * cos(back + turn), y: tip.y + reach * sin(back + turn))
+/// The seed every sample is sketched with, so the card's drawing never changes.
+private let sampleSeed: Int32 = 20_241_209
+
+/// What the shape tool or the arrow tool makes of a drag from (x0, y0) to (x1,
+/// y1): a shape fills the box the drag spans; a line runs from where the drag
+/// began to where it ends. Android's `VectorDrafts.drag`.
+private func sampleElement(tools: ToolState, tool: Tool, x0: Float, y0: Float, x1: Float, y1: Float) -> VectorElement {
+    let style = tools.vectorStyle(tool)
+    if tool == .arrow || tools.shapeKind == .line || tools.shapeKind == .arrow {
+        let (type, start, end): (LineType, LineHead, LineHead) =
+            tool == .arrow ? (tools.arrowType, tools.arrowStart, tools.arrowEnd)
+            : tools.shapeKind == .arrow ? (.straight, .none, .arrow)
+            : (.straight, .none, .none)
+        let dx = x1 - x0
+        let dy = y1 - y0
+        var points: [Float] = [0, 0, dx, dy]
+        if type == .curved {
+            // A curved line starts out gently bowed, to the left of the way it was drawn.
+            let length = max(hypot(dx, dy), 1e-3)
+            let bow = length * 0.2
+            points = [0, 0, dx / 2 + dy / length * bow, dy / 2 - dx / length * bow, dx, dy]
+        }
+        return VectorElement(
+            id: "sample", pageId: "sample", z: 0, kind: .line, style: style, seed: sampleSeed,
+            points: points, lineType: type, startHead: start, endHead: end, transform: .translation(x0, y0)
+        )
     }
-    let stroke = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
-    switch head {
-    case .none: break
-    case .arrow:
-        var path = Path()
-        path.addLines([point(.pi / 7, length), tip, point(-.pi / 7, length)])
-        context.stroke(path, with: .color(ink), style: stroke)
-    case .triangle:
-        var path = Path()
-        path.addLines([point(.pi / 7, length), tip, point(-.pi / 7, length)])
-        path.closeSubpath()
-        context.fill(path, with: .color(ink))
-        context.stroke(path, with: .color(ink), style: stroke)
-    case .dot:
-        let radius = length * 0.3
-        let center = point(0, radius)
-        context.fill(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)), with: .color(ink))
-    case .bar:
-        var path = Path()
-        path.move(to: point(.pi / 2, length * 0.45))
-        path.addLine(to: point(-.pi / 2, length * 0.45))
-        context.stroke(path, with: .color(ink), style: stroke)
+    let kind: VectorKind = switch tools.shapeKind {
+    case .ellipse: .ellipse
+    case .triangle: .triangle
+    case .diamond: .diamond
+    default: .rectangle
     }
+    return VectorElement(
+        id: "sample", pageId: "sample", z: 0, kind: kind, style: style, seed: sampleSeed,
+        width: max(abs(x1 - x0), VectorElement.minSide), height: max(abs(y1 - y0), VectorElement.minSide),
+        transform: .translation(min(x0, x1), min(y0, y1))
+    )
+}
+
+/// Draws a shape or a line in its own space, as Android's `VectorPainter`
+/// does: the fill, the hatching, the outline (dashed or dotted as its style
+/// says), then the heads, all at the shape's opacity.
+private func drawVector(_ context: inout GraphicsContext, _ element: VectorElement) {
+    let sketch = Sketcher.sketch(element)
+    let style = element.style
+    let strokeColour = Color(argb: style.strokeColor)
+    let fillColour = Color(argb: style.fillColor)
+    context.drawLayer { layer in
+        layer.opacity = Double(style.opacity) / 100
+        if let fill = sketch.fill { layer.fill(path(fill), with: .color(fillColour)) }
+        if let hatches = sketch.hatches {
+            layer.stroke(path(hatches), with: .color(fillColour),
+                         style: StrokeStyle(lineWidth: CGFloat(sketch.hatchWidth), lineCap: .round, lineJoin: .round))
+        }
+        let width = CGFloat(style.strokeStyle == .solid ? style.strokeWidth : style.strokeWidth + 0.5)
+        let dash: [CGFloat] = switch style.strokeStyle {
+        case .solid: []
+        case .dashed: [8, 8 + width]
+        case .dotted: [0.01, 5 + width * 1.5]
+        }
+        layer.stroke(path(sketch.outline), with: .color(strokeColour),
+                     style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round, dash: dash))
+        if let solid = sketch.solidHeads { layer.fill(path(solid), with: .color(strokeColour)) }
+        if let heads = sketch.heads {
+            layer.stroke(path(heads), with: .color(strokeColour),
+                         style: StrokeStyle(lineWidth: CGFloat(style.strokeWidth), lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+/// A sketched path as a SwiftUI path.
+private func path(_ sketch: SketchPath) -> Path {
+    var path = Path()
+    sketch.forEach(
+        move: { x, y in path.move(to: CGPoint(x: CGFloat(x), y: CGFloat(y))) },
+        line: { x, y in path.addLine(to: CGPoint(x: CGFloat(x), y: CGFloat(y))) },
+        cubic: { x1, y1, x2, y2, x, y in
+            path.addCurve(
+                to: CGPoint(x: CGFloat(x), y: CGFloat(y)),
+                control1: CGPoint(x: CGFloat(x1), y: CGFloat(y1)),
+                control2: CGPoint(x: CGFloat(x2), y: CGFloat(y2))
+            )
+        },
+        close: { path.closeSubpath() }
+    )
+    return path
 }
 
 // MARK: - Names
