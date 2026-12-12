@@ -19,7 +19,12 @@ let package = Package(
     targets: [
         .target(name: "BanshoModel"),
         .target(name: "BanshoPencil", dependencies: ["BanshoModel"]),
-        .testTarget(name: "BanshoModelTests", dependencies: ["BanshoModel"]),
+        .testTarget(
+            name: "BanshoModelTests",
+            dependencies: ["BanshoModel"],
+            // Files Android's model wrote, read by the tests to check the bytes match.
+            exclude: ["KotlinGolden"]
+        ),
         .testTarget(name: "BanshoPencilTests", dependencies: ["BanshoPencil", "BanshoModel"]),
     ]
 )
