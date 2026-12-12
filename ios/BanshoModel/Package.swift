@@ -7,6 +7,9 @@
 //
 // BanshoPencil turns Bansho strokes into PencilKit strokes and back. PencilKit
 // is on the Mac too, so that is tested here as well.
+//
+// BanshoSync keeps the library the same on every device through the person's
+// own Google Drive, as docs/spec/sync-format.md says and Android does.
 import PackageDescription
 
 let package = Package(
@@ -15,10 +18,12 @@ let package = Package(
     products: [
         .library(name: "BanshoModel", targets: ["BanshoModel"]),
         .library(name: "BanshoPencil", targets: ["BanshoPencil"]),
+        .library(name: "BanshoSync", targets: ["BanshoSync"]),
     ],
     targets: [
         .target(name: "BanshoModel"),
         .target(name: "BanshoPencil", dependencies: ["BanshoModel"]),
+        .target(name: "BanshoSync", dependencies: ["BanshoModel"]),
         .testTarget(
             name: "BanshoModelTests",
             dependencies: ["BanshoModel"],
@@ -26,5 +31,6 @@ let package = Package(
             exclude: ["KotlinGolden"]
         ),
         .testTarget(name: "BanshoPencilTests", dependencies: ["BanshoPencil", "BanshoModel"]),
+        .testTarget(name: "BanshoSyncTests", dependencies: ["BanshoSync", "BanshoModel"]),
     ]
 )

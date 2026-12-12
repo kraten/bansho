@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		B0A000000000000000000001 /* BanshoModel in Frameworks */ = {isa = PBXBuildFile; productRef = B0A000000000000000000002 /* BanshoModel */; };
 		B0A000000000000000000013 /* BanshoPencil in Frameworks */ = {isa = PBXBuildFile; productRef = B0A000000000000000000014 /* BanshoPencil */; };
+		B0A000000000000000000021 /* BanshoSync in Frameworks */ = {isa = PBXBuildFile; productRef = B0A000000000000000000022 /* BanshoSync */; };
 		1DC81A7CDA3723D0DD6430C0 /* stickers in Resources */ = {isa = PBXBuildFile; fileRef = EE9383B0B051C638426C76F2 /* stickers */; };
 		B8E4D32F0C5E6F7081923456 /* font in Resources */ = {isa = PBXBuildFile; fileRef = A7F3C21E9B4D5E6F70812345 /* font */; };
 /* End PBXBuildFile section */
@@ -34,6 +35,7 @@
 			files = (
 				B0A000000000000000000001 /* BanshoModel in Frameworks */,
 				B0A000000000000000000013 /* BanshoPencil in Frameworks */,
+				B0A000000000000000000021 /* BanshoSync in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -80,6 +82,7 @@
 			packageProductDependencies = (
 				B0A000000000000000000002 /* BanshoModel */,
 				B0A000000000000000000014 /* BanshoPencil */,
+				B0A000000000000000000022 /* BanshoSync */,
 			);
 			productName = Bansho;
 			productReference = B0A000000000000000000003 /* Bansho.app */;
@@ -294,6 +297,10 @@
 		B0A000000000000000000014 /* BanshoPencil */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = BanshoPencil;
+		};
+		B0A000000000000000000022 /* BanshoSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BanshoSync;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
