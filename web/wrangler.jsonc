@@ -1,0 +1,12 @@
+// How the web client is served on Cloudflare: Cloudflare Pages is now part of
+// Workers, and this site is a Worker with static assets only, no code of its
+// own. It serves the build in `dist/` as it is, with the headers in
+// `public/_headers` (copied into `dist/` by the build). Deploy with
+// `npm run build` then `npx wrangler@4 deploy` from this folder; see README.md.
+{
+  "name": "bansho",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "./dist"
+  }
+}
