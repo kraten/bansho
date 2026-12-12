@@ -143,6 +143,10 @@ public final class DeviceLibrary {
             clock.observe(state.latest)
             pagesToSend = Set(state.pagesToSend)
             resending = state.resending
+        } else if !pageOwner.isEmpty {
+            // A library kept from before sync: none of its ink has been sent, so every page may hold some.
+            pagesToSend = Set(pageOwner.keys)
+            writeSyncState()
         }
         if let bytes = try? tree.read([Self.openedFile]),
            let saved = try? JSONDecoder().decode([String: Int64].self, from: bytes) {

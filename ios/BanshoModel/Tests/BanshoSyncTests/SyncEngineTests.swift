@@ -432,3 +432,22 @@ struct SeededRandom {
         return Int((state >> 33) % UInt64(bound))
     }
 }
+
+@MainActor
+@Suite("A library kept from before sync")
+struct LibraryFromBeforeSyncTests {
+    @Test("its ink is sent the first time it syncs")
+    func inkFromBeforeSyncIsSent() async throws {
+        let tablet = SyncDevice("Tablet")
+        let phone = SyncDevice("Phone")
+        defer { tablet.remove(); phone.remove() }
+        let notebook = tablet.createNotebook("Old notes")
+        let page = try #require(tablet.pages(notebook.id).first)
+        tablet.applyEdit(notebook.id, saved: [stroke(page.id, z: 1), text(page.id, "Kept")])
+        // As a library written before sync was there: no note of what is left to send.
+        try FileManager.default.removeItem(at: tablet.root.appendingPathComponent(".sync.json"))
+        let reopened = DeviceLibrary(root: tablet.root)
+        #expect(reopened.pagesWithUnsentElements() == [page.id])
+        #expect(reopened.unsentElements(onPage: page.id).count == 2)
+    }
+}
