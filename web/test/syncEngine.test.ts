@@ -378,6 +378,26 @@ describe("sync between devices", () => {
     await expectSameEverywhere();
   });
 
+  test("ink written later on one device never undoes a rename made on another", async () => {
+    const tablet = await device("Tablet");
+    const phone = await device("Phone");
+    const notebook = await tablet.library.createNotebook(book("Biology"));
+    const page = (await tablet.library.pages(notebook.id))[0]!;
+    await tablet.sync();
+    await phone.sync();
+    tablet.now += 1_000;
+    await tablet.library.updateNotebook(notebook.id, { title: "Cell biology" });
+    // The phone writes afterwards, by its clock, without having seen the rename.
+    phone.now += 5_000;
+    await phone.edit(page.id, [], [text("later")]);
+    expect(await phone.library.unsentCount()).toBe(1);
+    await phone.sync();
+    await tablet.sync();
+    await phone.sync();
+    for (const each of devices) expect((await each.library.notebook(notebook.id))?.title).toBe("Cell biology");
+    await expectSameEverywhere();
+  });
+
   test("joining merges two libraries rather than replacing either", async () => {
     const tablet = await device("Tablet");
     const notebook = await tablet.library.createNotebook(book("From the tablet"));
