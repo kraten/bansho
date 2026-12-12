@@ -7,14 +7,19 @@ struct AppRoot: View {
     @State private var overlays = Overlays()
     @State private var editor: EditorModel? = Snapshot.scene("editor") ? DemoEditor.make() : nil
     @State private var session: EditorSession? = Snapshot.scene("editor") ? DemoEditor.session() : nil
+    @State private var library = LibraryStore.forApp()
     /// The notebook open in the editor, or nil for the library.
     @State private var opened: String? = Snapshot.scene("notebook") ? DemoEditor.seededNotebook() : nil
 
     var body: some View {
         Group {
             if let opened {
-                EditorHost(notebookId: opened, library: DeviceLibrary.shared) { self.opened = nil }
-                    .id(opened)
+                EditorHost(notebookId: opened, library: DeviceLibrary.shared) {
+                    self.opened = nil
+                    // What was written, and any new name, show on the shelf.
+                    library.load()
+                }
+                .id(opened)
             } else if let editor, let session {
                 EditorScreen(editor: editor) {
                     GeometryReader { box in
@@ -28,14 +33,17 @@ struct AppRoot: View {
                     }
                 }
             } else {
-                ArtGalleryGate { LibraryView() }.iconGalleryIfAsked()
+                ArtGalleryGate {
+                    LibraryScreen(store: library, onOpen: { opened = $0 }, firstPage: LibraryScenes.firstPage(library))
+                }
+                .iconGalleryIfAsked()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay { OverlayHost() }
         .coordinateSpace(.named(rootSpace))
         .environment(overlays)
-        .preferredColorScheme(Snapshot.forcedScheme)
+        .preferredColorScheme(Snapshot.forcedScheme ?? library.appearance.scheme)
     }
 }
 
