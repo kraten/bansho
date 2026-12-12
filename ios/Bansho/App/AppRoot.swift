@@ -12,7 +12,7 @@ struct AppRoot: View {
             if let editor {
                 EditorScreen(editor: editor) { DemoPages() }
             } else {
-                LibraryView()
+                LibraryView().iconGalleryIfAsked()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
