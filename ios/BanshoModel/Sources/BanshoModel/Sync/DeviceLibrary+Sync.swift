@@ -35,6 +35,7 @@ extension DeviceLibrary: SyncLibrary {
             var kept = record
             kept.origin = by(record.origin)
             folders[record.id] = kept
+            incoming.folders.insert(record.id)
             libraryChanged = true
             latest = max(latest, record.stamp)
         }

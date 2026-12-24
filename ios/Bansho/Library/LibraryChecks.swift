@@ -187,6 +187,36 @@ enum LibraryChecks {
         check("a deleted folder stays deleted", last.folders.isEmpty)
         check("its notebooks moved up", last.notebook(copy)?.notebook.folderId == nil)
         check("a notebook deleted for good stays deleted", last.notebook(id) == nil)
+        foldersFromElsewhere()
+    }
+
+    /// Folders another device changed a moment ago, which the shelf has not
+    /// read yet: what the person does to one folder must leave the others be.
+    private static func foldersFromElsewhere() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("library-checks-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = DeviceLibrary(root: root)
+        let store = LibraryStore(persistence: FolderLibraryPersistence(library), defaults: nil)
+        store.load()
+        let mine = store.createFolder(name: "Physics")
+        let renamed = store.createFolder(name: "Chemistry")
+        let gone = store.createFolder(name: "Old")
+        let later = HlcClock.millisOf(library.nextStamp()) + 1
+        func record(_ id: String, _ name: String, deleted: Bool = false) -> FolderRecord {
+            FolderRecord(id: id, name: name, parentId: nil, colour: Folder.autoColour, createdAt: later, stamp: HlcClock.pack(later, 0), deleted: deleted, origin: "tablet")
+        }
+        let arrived = Ids.next()
+        _ = library.apply(.init(author: "Tablet", folders: [record(arrived, "Semester 2"), record(renamed, "Biochemistry"), record(gone, "Old", deleted: true)]), device: "ipad", fallback: "tablet")
+
+        store.renameFolder(mine, to: "Optics")
+        let names = Set(library.liveFolders.map(\.name))
+        check("renaming a folder keeps one that just arrived", names.contains("Semester 2") && names.contains("Optics"))
+        check("and leaves another's new name", names.contains("Biochemistry") && !names.contains("Chemistry"))
+        check("and does not bring back a deleted one", !names.contains("Old"))
+        store.load()
+        check("read again, the shelf has them all", Set(store.folders.map(\.name)) == ["Optics", "Biochemistry", "Semester 2"])
+        store.deleteFolder(arrived)
+        check("a folder that came can be deleted here", Set(library.liveFolders.map(\.name)) == ["Optics", "Biochemistry"])
     }
 
     /// What a notebook's card shows of its first page, and when that is drawn again.

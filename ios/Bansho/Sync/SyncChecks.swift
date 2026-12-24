@@ -233,7 +233,7 @@ enum SyncChecks {
 
     /// The scenes `notebook-arriving` and `shelf-arriving`: a notebook in an
     /// empty library (`BANSHO_HOME`), open in the editor or on the shelf, whose
-    /// files come three seconds after the app starts.
+    /// files come three seconds after the app starts, and a folder with them.
     static func arriving() {
         // Never the library the person keeps on this Mac.
         guard Snapshot.environment["BANSHO_HOME"] != nil else { return }
@@ -250,6 +250,10 @@ enum SyncChecks {
             }
         }
         let waiting = notebookBeforeItsFiles(in: library, picture: CanvasScenes.landscape(), preview: CanvasScenes.landscape(), pdf: pdf)
+        // A folder comes with them: the shelf shows it, and no notebook changed.
+        let tablet = Ids.next()
+        let folder = FolderRecord(id: Ids.next(), name: "Semester 2", parentId: nil, colour: Folder.autoColour, createdAt: HlcClock.systemMillis(), stamp: library.nextStamp(), origin: tablet)
+        waiting.store.files[SyncLayout.logPath(tablet, 1)] = try? SyncFormat.encodeChanges(.init(author: "Tablet", folders: [folder], device: tablet))
         let sync = SyncEngine(library: library, info: DeviceInfo(name: "iPad", platform: "ios", app: "1", appCode: 1), scratch: { FileManager.default.temporaryDirectory })
         Task {
             try? await Task.sleep(for: .seconds(3))

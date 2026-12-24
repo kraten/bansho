@@ -1,8 +1,10 @@
 import Foundation
 
 /// What arrived from other devices in one sync, for an open notebook and the
-/// settings. Android's `Incoming`, and the files besides.
+/// settings. Android's `Incoming`, and besides it the folders, which Android's
+/// library follows in its database, and the files.
 ///
+/// - folders: folders that were made, changed or deleted.
 /// - notebooks: notebooks whose own row, pages or ink changed.
 /// - pages: pages whose ink changed.
 /// - pageLists: notebooks whose list of pages changed.
@@ -11,13 +13,15 @@ import Foundation
 ///   them. A file often comes long after the page it is on, since files wait
 ///   for Wi-Fi; its notebook is then here and not in `notebooks`.
 public struct Incoming: Equatable, Sendable {
+    public var folders: Set<String> = []
     public var notebooks: Set<String> = []
     public var pages: Set<String> = []
     public var pageLists: Set<String> = []
     public var settings: Set<String> = []
     public var files: [String: Set<String>] = [:]
 
-    public init(notebooks: Set<String> = [], pages: Set<String> = [], pageLists: Set<String> = [], settings: Set<String> = [], files: [String: Set<String>] = [:]) {
+    public init(folders: Set<String> = [], notebooks: Set<String> = [], pages: Set<String> = [], pageLists: Set<String> = [], settings: Set<String> = [], files: [String: Set<String>] = [:]) {
+        self.folders = folders
         self.notebooks = notebooks
         self.pages = pages
         self.pageLists = pageLists
@@ -27,10 +31,11 @@ public struct Incoming: Equatable, Sendable {
 
     public var isEmpty: Bool { !hasRows && files.isEmpty }
     /// Whether anything but files arrived.
-    public var hasRows: Bool { !(notebooks.isEmpty && pages.isEmpty && pageLists.isEmpty && settings.isEmpty) }
+    public var hasRows: Bool { !(folders.isEmpty && notebooks.isEmpty && pages.isEmpty && pageLists.isEmpty && settings.isEmpty) }
 
     public static func + (a: Incoming, b: Incoming) -> Incoming {
         Incoming(
+            folders: a.folders.union(b.folders),
             notebooks: a.notebooks.union(b.notebooks),
             pages: a.pages.union(b.pages),
             pageLists: a.pageLists.union(b.pageLists),

@@ -277,6 +277,35 @@ final class SyncEngineTests {
         #expect(try await phone.sync(store, files: false).incoming.files == [third.id: [first.hash]])
     }
 
+    @Test("folders alone are told of")
+    func foldersAloneAreToldOf() async throws {
+        let tablet = device("Tablet")
+        let phone = device("Phone")
+        try await tablet.sync(store)
+        try await phone.sync(store)
+
+        var folder = tablet.createFolder("Semester 1")
+        try await tablet.sync(store)
+        var told: [Incoming] = []
+        try await phone.sync(store) { told.append($0) }
+        #expect(told == [Incoming(folders: [folder.id])])
+
+        tablet.now += 1_000
+        folder.name = "Semester 2"
+        tablet.library.saveFolder(folder)
+        try await tablet.sync(store)
+        told = []
+        try await phone.sync(store) { told.append($0) }
+        #expect(told == [Incoming(folders: [folder.id])])
+
+        tablet.now += 1_000
+        tablet.library.deleteFolder(folder.id)
+        try await tablet.sync(store)
+        told = []
+        try await phone.sync(store) { told.append($0) }
+        #expect(told == [Incoming(folders: [folder.id])])
+    }
+
     @Test("a sync that fails has told what it brought in")
     func aSyncThatFailsHasToldWhatItBroughtIn() async throws {
         let tablet = device("Tablet")

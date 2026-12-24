@@ -199,7 +199,7 @@ Mac.
   the editor's saving, which never takes away what another device added, and
   pictures and a PDF that come while their notebook is open. To see the last,
   `notebook-arriving` and `shelf-arriving` with an empty `BANSHO_HOME`: the
-  files come after three seconds.
+  files, and a folder, come after three seconds.
 
 Not tried here: a real sign-in and a round trip through a real Drive, and the
 background refresh on a device.
