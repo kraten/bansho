@@ -1,6 +1,9 @@
 package app.bansho.ui
 
 import app.bansho.ui.editor.tray.WriteToTypeControl
+import app.bansho.ui.editor.tray.CutoutNotice
+import app.bansho.ui.editor.tray.WriteToTypeOffer
+import kotlinx.coroutines.flow.MutableStateFlow
 import app.bansho.ui.editor.tray.LocalWriteToType
 import app.bansho.handwriting.WriteToType
 import androidx.compose.runtime.CompositionLocalProvider
@@ -365,19 +368,108 @@ class EditorScreenTest {
     @Test
     fun writingToTypeIsTurnedOnOnlyAfterItsNoticeIsAccepted() {
         val turned = ArrayList<Boolean>()
-        show(write = WriteToTypeControl(WriteToType.State.OFF, "English") { turned += it })
+        show(write = WriteToTypeControl(WriteToType.State.OFF) { turned += it })
         compose.onNodeWithContentDescription("Text").performClick()
         compose.onNodeWithContentDescription("Tool settings").performClick()
         compose.onNodeWithContentDescription("Write to type").performScrollTo().performClick()
-        // First what it fetches and what Google's reader sends; turning away leaves it off.
-        compose.onNodeWithText("usage diagnostics", substring = true).assertIsDisplayed()
+        // Short: what it fetches and that Google gets usage data. Exactly what is sent is one tap away.
+        compose.onNodeWithText("usage data", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Turn on").assertIsDisplayed()
         captureScreen("editor-write-to-type-notice")
-        compose.onNodeWithText("Not now").performClick()
+        compose.onNodeWithText("What is sent?").performClick()
+        compose.onNodeWithText("an ID for this install", substring = true).performScrollTo().assertIsDisplayed()
+        captureScreen("editor-write-to-type-notice-sent")
+        compose.onNodeWithText("Not now").performScrollTo().performClick()
         assertThat(turned).isEmpty()
 
         compose.onNodeWithContentDescription("Write to type").performClick()
-        compose.onNodeWithText("Turn on").performClick()
+        compose.onNodeWithText("Turn on").performScrollTo().performClick()
         assertThat(turned).containsExactly(true)
+    }
+
+    @Test
+    fun theReadersDownloadIsSeenOverThePageAndOnTheTextCard() {
+        val download = MutableStateFlow(WriteToType.Download())
+        show(write = WriteToTypeControl(WriteToType.State.DOWNLOADING, download) {})
+        compose.onNodeWithText("Downloading, 0 of about 15 MB").assertIsDisplayed()
+
+        download.value = WriteToType.Download(8_400_000)
+        compose.onNodeWithText("Downloading, 8 of about 15 MB").assertIsDisplayed()
+        captureScreen("editor-write-to-type-downloading")
+        download.value = WriteToType.Download(8_400_000, stalled = true)
+        compose.onNodeWithText("Download paused. Check your internet.").assertIsDisplayed()
+        captureScreen("editor-write-to-type-stalled")
+        download.value = WriteToType.Download(16_000_000)
+        compose.onNodeWithText("Almost done").assertIsDisplayed()
+
+        download.value = WriteToType.Download(13_000_000)
+        compose.onNodeWithContentDescription("Text").performClick()
+        compose.onNodeWithContentDescription("Tool settings").performClick()
+        compose.onAllNodesWithText("Downloading, 13 of about 15 MB").assertCountEquals(2)
+        captureScreen("editor-write-to-type-downloading-card")
+    }
+
+    @Test
+    fun theBarIsThereFromTheMomentItIsTurnedOn() {
+        // What an earlier download left behind is not shown as this one's.
+        val before = MutableStateFlow(WriteToType.Download(9_000_000, stalled = true))
+        show(write = WriteToTypeControl(WriteToType.State.PREPARING, before, awaited = true) {})
+        compose.onNodeWithText("Setting up Write to type").assertIsDisplayed()
+        compose.onNodeWithText("This takes a few seconds").assertIsDisplayed()
+        captureScreen("editor-write-to-type-starting")
+    }
+
+    @Test
+    fun nothingIsSaidOverThePageWhileItComesOnWithTheApp() {
+        show(write = WriteToTypeControl(WriteToType.State.PREPARING) {})
+        compose.onNodeWithText("Setting up Write to type").assertDoesNotExist()
+    }
+
+    @Test
+    fun theDownloadNoteIsReadableInTheDark() {
+        show(dark = true, write = WriteToTypeControl(WriteToType.State.DOWNLOADING, MutableStateFlow(WriteToType.Download(8_400_000))) {})
+        captureScreen("editor-write-to-type-downloading-dark")
+    }
+
+    @Test
+    fun whenItIsReadyThatIsSaidAndTheNoteLeavesByItself() {
+        var told = 0
+        show(write = WriteToTypeControl(WriteToType.State.READY, awaited = true, told = { told++ }) {})
+        compose.onNodeWithText("Ready.", substring = true).assertIsDisplayed()
+        captureScreen("editor-write-to-type-ready")
+        compose.mainClock.advanceTimeBy(4_500)
+        assertThat(told).isEqualTo(1)
+    }
+
+    @Test
+    fun aDownloadThatFailedIsTriedAgainFromTheNoteWithoutAskingAgain() {
+        val turned = ArrayList<Boolean>()
+        show(write = WriteToTypeControl(WriteToType.State.FAILED, awaited = true) { turned += it })
+        captureScreen("editor-write-to-type-failed")
+        compose.onNodeWithText("Try again").performClick()
+        assertThat(turned).containsExactly(true)
+    }
+
+    @Test
+    fun nothingIsSaidOverThePageWhenItCameOnWithTheApp() {
+        show(write = WriteToTypeControl(WriteToType.State.READY) {})
+        compose.onNodeWithText("Ready.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theOfferAndTheCutoutNoticeAreShort() {
+        var shown by mutableStateOf(0)
+        compose.setContent {
+            BanshoTheme {
+                if (shown == 0) WriteToTypeOffer({}, {}) else CutoutNotice({}, {})
+            }
+        }
+        compose.onNodeWithText("Turn handwriting into text?").assertIsDisplayed()
+        captureScreen("editor-write-to-type-offer")
+        shown = 1
+        compose.onNodeWithText("What is sent?").performClick()
+        compose.onNodeWithText("an ID for this install and timings", substring = true).assertIsDisplayed()
+        captureScreen("editor-cutout-notice")
     }
 
     @Test

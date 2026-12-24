@@ -1,7 +1,6 @@
 package app.bansho.handwriting
 
 import android.content.Context
-import app.bansho.ink.HandwritingReader
 import app.bansho.ink.Scribble
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
@@ -13,25 +12,26 @@ import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognizerOption
 import com.google.mlkit.vision.digitalink.recognition.Ink
 import com.google.mlkit.vision.digitalink.recognition.RecognitionContext
 import com.google.mlkit.vision.digitalink.recognition.WritingArea
+import java.io.File
 import java.util.Locale
 
 /**
  * Google's ML Kit reading handwriting on this device, in one language. The
- * reader for that language is fetched once, about 20 MB; the writing itself
+ * reader for that language is fetched once, about 15 MB; the writing itself
  * is read here and not sent anywhere. ML Kit does send Google usage
  * diagnostics, which is why it is only ever started after the person agrees.
  */
-internal class MlKitReader private constructor(private val model: DigitalInkRecognitionModel) : HandwritingReader {
+internal class MlKitReader private constructor(private val model: DigitalInkRecognitionModel) : LanguageReader {
     private var recognizer: DigitalInkRecognizer? = null
 
-    /** Fetches the language's reader if it is not here yet, then opens it. [onDone] says whether it can read. */
-    fun prepare(onDone: (Boolean) -> Unit) {
+    override fun prepare(onDownloading: () -> Unit, onDone: (Boolean) -> Unit) {
         val manager = RemoteModelManager.getInstance()
         manager.isModelDownloaded(model)
             .addOnSuccessListener { here ->
                 if (here) {
                     onDone(open())
                 } else {
+                    onDownloading()
                     manager.download(model, DownloadConditions.Builder().build())
                         .addOnSuccessListener { onDone(open()) }
                         .addOnFailureListener { onDone(false) }
@@ -66,7 +66,7 @@ internal class MlKitReader private constructor(private val model: DigitalInkReco
             .addOnFailureListener { onRead(null) }
     }
 
-    fun close() {
+    override fun close() {
         recognizer?.close()
         recognizer = null
     }
@@ -74,6 +74,9 @@ internal class MlKitReader private constructor(private val model: DigitalInkReco
     companion object {
         /** ML Kit reads best with the last few words before the cursor. */
         private const val PRE_CONTEXT = 20
+
+        /** Where ML Kit's downloader keeps what it fetches, each piece growing there as it comes. */
+        suspend fun fetched(context: Context): Long = File(context.filesDir, "mlkit_digital_ink_recognition").contentSize()
 
         /**
          * Starts ML Kit, which the app does not do at launch, and makes a

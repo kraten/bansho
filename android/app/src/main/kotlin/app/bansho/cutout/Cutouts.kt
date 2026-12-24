@@ -71,7 +71,8 @@ class Cutouts(
         MlKitStart.ensure(context)
         val picture = withContext(Dispatchers.IO) { pictures.bitmap(hash) } ?: return Result.Failed(Failure.MISSING)
         val source = if (picture.config == Bitmap.Config.ARGB_8888) picture else picture.copy(Bitmap.Config.ARGB_8888, false)
-        val finder = SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder().enableForegroundBitmap().build())
+        val options = SubjectSegmenterOptions.Builder().enableForegroundBitmap().build()
+        val finder = runCatching { SubjectSegmentation.getClient(options) }.getOrNull() ?: return Result.Failed(Failure.UNAVAILABLE)
         try {
             if (!moduleReady(finder)) return Result.Failed(Failure.UNAVAILABLE)
             val found = runCatching { finder.process(InputImage.fromBitmap(source, 0)).await() }.getOrNull()

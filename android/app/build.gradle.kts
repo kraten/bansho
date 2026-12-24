@@ -146,6 +146,21 @@ abstract class CopyNotices : DefaultTask() {
     }
 }
 
+// ML Kit makes its parts by name, with their empty constructor. R8 cannot see
+// that and may drop it, and then only a release crashes, where no test runs.
+// So a release without those constructors is not built.
+tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach {
+    val kept = layout.buildDirectory.file("outputs/mapping/release/seeds.txt")
+    doLast {
+        val lines = kept.get().asFile.readLines().toSet()
+        val parts = lines.filter { it.startsWith("com.google.mlkit.") && it.endsWith("Registrar") }
+        val broken = parts.filter { "$it: ${it.substringAfterLast('.')}()" !in lines }
+        if (parts.isEmpty() || broken.isNotEmpty()) {
+            throw GradleException("R8 dropped what ML Kit starts with (see proguard-rules.pro): ${broken.ifEmpty { listOf("every part") }}")
+        }
+    }
+}
+
 val copyNotices = tasks.register<CopyNotices>("copyNotices") {
     notices.from(rootProject.file("../THIRD_PARTY_NOTICES.md"), rootProject.file("../LICENSE"))
 }
