@@ -85,10 +85,13 @@ jobs:
 
       # Tells GitHub exactly which libraries the app resolves to, so
       # Dependabot alerts cover transitive dependencies too.
+      # Submitted and not also uploaded as an artifact: nothing reads that copy,
+      # and a full artifact store failed this job after the graph was in.
       - name: Submit
         uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           build-root-directory: android
+          dependency-graph: generate-and-submit
 
   codeql:
     name: CodeQL
