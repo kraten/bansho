@@ -1,33 +1,41 @@
 import Foundation
 
 /// What arrived from other devices in one sync, for an open notebook and the
-/// settings. Android's `Incoming`.
+/// settings. Android's `Incoming`, and the files besides.
 ///
 /// - notebooks: notebooks whose own row, pages or ink changed.
 /// - pages: pages whose ink changed.
 /// - pageLists: notebooks whose list of pages changed.
 /// - settings: the names of settings that changed.
+/// - files: the pictures and PDFs that arrived, by the notebooks that now have
+///   them. A file often comes long after the page it is on, since files wait
+///   for Wi-Fi; its notebook is then here and not in `notebooks`.
 public struct Incoming: Equatable, Sendable {
     public var notebooks: Set<String> = []
     public var pages: Set<String> = []
     public var pageLists: Set<String> = []
     public var settings: Set<String> = []
+    public var files: [String: Set<String>] = [:]
 
-    public init(notebooks: Set<String> = [], pages: Set<String> = [], pageLists: Set<String> = [], settings: Set<String> = []) {
+    public init(notebooks: Set<String> = [], pages: Set<String> = [], pageLists: Set<String> = [], settings: Set<String> = [], files: [String: Set<String>] = [:]) {
         self.notebooks = notebooks
         self.pages = pages
         self.pageLists = pageLists
         self.settings = settings
+        self.files = files
     }
 
-    public var isEmpty: Bool { notebooks.isEmpty && pages.isEmpty && pageLists.isEmpty && settings.isEmpty }
+    public var isEmpty: Bool { !hasRows && files.isEmpty }
+    /// Whether anything but files arrived.
+    public var hasRows: Bool { !(notebooks.isEmpty && pages.isEmpty && pageLists.isEmpty && settings.isEmpty) }
 
     public static func + (a: Incoming, b: Incoming) -> Incoming {
         Incoming(
             notebooks: a.notebooks.union(b.notebooks),
             pages: a.pages.union(b.pages),
             pageLists: a.pageLists.union(b.pageLists),
-            settings: a.settings.union(b.settings)
+            settings: a.settings.union(b.settings),
+            files: a.files.merging(b.files) { $0.union($1) }
         )
     }
 }
@@ -75,10 +83,13 @@ public protocol SyncLibrary: AnyObject {
     func liveFiles() -> Set<String>
     func hasFile(_ hash: String) -> Bool
     func fileURL(_ hash: String) -> URL?
-    /// Keeps a fetched file whose bytes were checked against `hash`.
-    func keepFile(_ hash: String, from url: URL)
-    /// Gives every place that uses a stored file a copy of it, where the library keeps files in more than one place.
-    func spreadFiles()
+    /// Keeps a fetched file whose bytes were checked against `hash`, and says which notebooks now have it that did not.
+    @discardableResult
+    func keepFile(_ hash: String, from url: URL) -> Incoming
+    /// Gives every place that uses a stored file a copy of it, where the library keeps files in more than one place,
+    /// and says which notebooks got one.
+    @discardableResult
+    func spreadFiles() -> Incoming
 
     /// A new stamp from the library's clock, above every stamp it has issued or seen.
     func nextStamp() -> Int64

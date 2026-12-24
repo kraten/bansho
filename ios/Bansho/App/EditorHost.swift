@@ -113,8 +113,9 @@ struct EditorHost: View {
 
 extension EditorHost {
     /// What another device sent while the notebook is open: its settings are
-    /// taken in at once, and changes to this notebook open it afresh once the
-    /// person has stopped writing for a moment, so nothing is lost under the pen.
+    /// taken in at once, a picture or PDF shows where it was missing, and
+    /// changes to this notebook open it afresh once the person has stopped
+    /// writing for a moment, so nothing is lost under the pen.
     @MainActor
     private func arrived(_ incoming: Incoming) {
         if !incoming.settings.isEmpty {
@@ -132,6 +133,7 @@ extension EditorHost {
                 editor.canvas?.lockChanged()
             }
         }
+        if let files = incoming.files[notebookId] { editor.canvas?.filesArrived(files) }
         guard incoming.notebooks.contains(notebookId), !reloading else { return }
         reloading = true
         Task { @MainActor in

@@ -26,6 +26,8 @@ final class FirstPages {
 
     private let library: DeviceLibrary
     private var rounds: [String: Int] = [:]
+    /// The files each notebook's first page was last drawn without.
+    @ObservationIgnored private var lacking: [String: Set<String>] = [:]
     @ObservationIgnored private let kept = NSCache<NSString, CGImage>()
 
     init(library: DeviceLibrary) {
@@ -36,6 +38,11 @@ final class FirstPages {
     /// Makes these notebooks' pictures afresh: another device's changes to them were written.
     func refresh(_ notebookIds: Set<String>) {
         for id in notebookIds { rounds[id, default: 0] += 1 }
+    }
+
+    /// Pictures and PDFs came from another device, by notebook: the first pages drawn without them are made afresh.
+    func filesArrived(_ files: [String: Set<String>]) {
+        refresh(Set(files.filter { id, hashes in !hashes.isDisjoint(with: lacking[id] ?? []) }.keys))
     }
 
     /// The picture a card `size` points large needs now, or nil when there is no such notebook.
@@ -64,6 +71,9 @@ final class FirstPages {
         let hashes = Set(elements.compactMap { $0.image?.blob ?? $0.web?.image })
         let files = hashes.reduce(into: [String: URL]()) { $0[$1] = library.fileURL($1, in: id) }
         let pdf = page.pdf.flatMap { ref in library.fileURL(ref.blobHash, in: id).map { (url: $0, page: ref.pageIndex) } }
+        var missing = hashes.subtracting(files.keys)
+        if let ref = page.pdf, pdf == nil { missing.insert(ref.blobHash) }
+        lacking[id] = missing.isEmpty ? nil : missing
         // Reading files is slow, so it is done off the main thread; the page itself is quick to draw.
         let read = await Self.read(files, pdf: pdf, width: Int((CGFloat(page.size.width) * scale).rounded(.up)))
         if Task.isCancelled { return nil }
@@ -72,7 +82,7 @@ final class FirstPages {
         for (hash, image) in read.pictures { pictures.keep(image, as: hash) }
         guard let image = Self.draw(page, elements, pdf: read.pdf, pictures: pictures, wanted: wanted, scale: scale) else { return nil }
         // A file still on its way from another device leaves an empty frame, so that picture is not kept.
-        if files.count == hashes.count, page.pdf == nil || pdf != nil {
+        if missing.isEmpty {
             kept.setObject(image, forKey: Self.key(wanted), cost: image.bytesPerRow * image.height)
         }
         return image

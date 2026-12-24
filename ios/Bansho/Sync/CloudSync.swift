@@ -137,7 +137,8 @@ final class CloudSync {
         if saved.connected { Task { await cycle(manual: false) } }
     }
 
-    /// Called with what arrived from other devices, after it is written. Returns a token to stop listening.
+    /// Called with what arrived from other devices, after it is written: more than once in a sync
+    /// that fetches files. Returns a token to stop listening.
     @discardableResult
     func listen(_ listener: @escaping (Incoming) -> Void) -> UUID {
         let id = UUID()
@@ -298,7 +299,8 @@ final class CloudSync {
                 save: { [weak self] cloud in
                     guard let self else { return }
                     update(Saved(cloud: cloud, connected: saved.connected, lastSync: saved.lastSync))
-                }
+                },
+                arrived: { [weak self] incoming in self?.take(incoming, from: library) }
             )
             let now = HlcClock.systemMillis()
             update(Saved(cloud: outcome.state, connected: saved.connected, lastSync: now))
@@ -307,7 +309,6 @@ final class CloudSync {
             if saved.connected {
                 status = Status(account: account, lastSync: now, waitingFiles: outcome.waitingFiles, space: space)
             }
-            if !outcome.incoming.isEmpty { take(outcome.incoming, from: library) }
         } catch let failure {
             fail(Self.problem(failure))
         }
@@ -319,7 +320,7 @@ final class CloudSync {
     }
 
     /// What arrived: its settings are taken in, and whoever listens is told.
-    private func take(_ incoming: Incoming, from library: DeviceLibrary) {
+    func take(_ incoming: Incoming, from library: DeviceLibrary) {
         if !incoming.settings.isEmpty {
             SyncedSettings.apply(library.settingValues(incoming.settings.sorted()))
         }

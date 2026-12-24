@@ -364,6 +364,41 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
         chromeChanged()
     }
 
+    // MARK: Files from another device
+
+    /// Shows pictures and PDFs that came while the notebook is open, where
+    /// their pages were drawn without them. Nothing moves, and what is being
+    /// written is not touched. What was never drawn finds its file by itself.
+    func filesArrived(_ hashes: Set<String>) {
+        for sheet in pdfViews.values where hashes.contains(sheet.ref.blobHash) {
+            sheet.fileArrived(session.storage.fileURL(sheet.ref.blobHash))
+        }
+        // The sheet of pages asks again for the PDFs it lacked.
+        if session.pages.contains(where: { $0.pdf.map { hashes.contains($0.blobHash) } ?? false }) { editor.picturesMade += 1 }
+
+        let lacking = hashes.filter(pictures.isMissing).compactMap { hash in session.storage.fileURL(hash).map { (hash: hash, url: $0) } }
+        if lacking.isEmpty { return }
+        Task { [weak self] in
+            for file in lacking {
+                // A photograph takes a while to decode, and the pen may be down.
+                let image = await Task.detached(priority: .userInitiated) { (try? Data(contentsOf: file.url)).flatMap { CanvasPictures.decode($0) } }.value
+                guard let self else { return }
+                if let image { pictureCame(image, as: file.hash) }
+            }
+        }
+    }
+
+    private func pictureCame(_ image: CGImage, as hash: String) {
+        pictures.keep(image, as: hash)
+        for page in session.pages where session.elements(page.id).contains(where: { $0.image?.blob == hash || $0.web?.image == hash }) {
+            thumbnails.removeObject(forKey: Self.thumbnailKey(page.id, page.version))
+            redrawPage(page.id)
+        }
+        // A selected picture is drawn by the chrome.
+        chromeChanged()
+        editor.picturesMade += 1
+    }
+
     // MARK: What is drawn under the ink, and over it
 
     private func darkPaper(_ pageId: String) -> Bool {
@@ -599,7 +634,7 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
     func thumbnail(_ info: PageInfo) -> CGImage? {
         // Read so the sheet asks again when a picture it waits for has been made.
         _ = editor.picturesMade
-        let key = "\(info.id)@\(info.version)" as NSString
+        let key = Self.thumbnailKey(info.id, info.version)
         if let known = thumbnails.object(forKey: key) { return known }
         guard let page = session.pages.first(where: { $0.id == info.id }), page.size.width > 0 else { return nil }
         var ground: PdfGround?
@@ -623,6 +658,8 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
         if let image, page.pdf == nil || ground != nil { thumbnails.setObject(image, forKey: key, cost: image.bytesPerRow * image.height) }
         return image
     }
+
+    private static func thumbnailKey(_ pageId: String, _ version: Int) -> NSString { "\(pageId)@\(version)" as NSString }
 
     // MARK: A short note
 

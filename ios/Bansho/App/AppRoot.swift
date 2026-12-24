@@ -52,6 +52,8 @@ struct AppRoot: View {
             guard listening == nil else { return }
             listening = CloudSync.shared.listen { incoming in
                 FirstPages.shared.refresh(incoming.notebooks)
+                FirstPages.shared.filesArrived(incoming.files)
+                guard incoming.hasRows else { return }
                 library.load()
                 library.reloadPrefs()
             }

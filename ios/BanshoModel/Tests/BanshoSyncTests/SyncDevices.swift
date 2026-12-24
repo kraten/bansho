@@ -42,8 +42,9 @@ final class SyncDevice {
     }
 
     @discardableResult
-    func sync(_ store: RemoteStore, files: Bool = true) async throws -> SyncOutcome {
-        let outcome = try await engine.sync(store: store, start: state, files: files)
+    func sync(_ store: RemoteStore, files: Bool = true, arrived: (Incoming) -> Void = { _ in }) async throws -> SyncOutcome {
+        // Kept as it moves, as the app keeps it, so a sync that fails has still read what it read.
+        let outcome = try await engine.sync(store: store, start: state, files: files, save: { self.state = $0 }, arrived: arrived)
         state = outcome.state
         return outcome
     }
@@ -150,4 +151,35 @@ extension PageElement {
     func moved(_ dx: Float, _ dy: Float) -> PageElement {
         withTransform(Affine(a: 1, b: 0, c: 0, d: 1, e: dx, f: dy))
     }
+}
+
+/// A store whose connection goes when one file is read or fetched.
+final class BreakingStore: RemoteStore {
+    private let store: MemoryStore
+    private let name: String
+
+    init(_ store: MemoryStore, at name: String) {
+        self.store = store
+        self.name = name
+    }
+
+    private func hold(_ asked: String) throws {
+        if asked == name { throw URLError(.networkConnectionLost) }
+    }
+
+    func list() async throws -> [RemoteFile] { try await store.list() }
+
+    func read(_ name: String) async throws -> Data {
+        try hold(name)
+        return try await store.read(name)
+    }
+
+    func download(_ name: String, to target: URL) async throws {
+        try hold(name)
+        try await store.download(name, to: target)
+    }
+
+    func write(_ name: String, _ bytes: Data) async throws { try await store.write(name, bytes) }
+    func upload(_ name: String, from source: URL) async throws { try await store.upload(name, from: source) }
+    func delete(_ name: String) async throws { try await store.delete(name) }
 }

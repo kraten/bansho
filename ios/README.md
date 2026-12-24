@@ -136,7 +136,9 @@ same files in Drive's hidden app data folder, the same engine step for step
 seconds after each change, every minute while the app is on screen, when the
 person asks, as the app is left, and from a background refresh that iOS runs
 when it chooses. Pictures and PDFs wait for a connection that is not metered
-unless the person asks.
+unless the person asks, so they often come after the page they are on. Each is
+told of as it comes, and shows at once in the notebook that is open, its sheet
+of pages and its card, without opening anything afresh.
 
 ### What the owner sets up
 
@@ -194,7 +196,10 @@ Mac.
   same store after an iPad joined and wrote into it, which Android's
   `SharedStoreTest` reads into exactly what the iPad holds.
 - `BANSHO_SCENE=sync-checks` runs the app's own part: the settings that sync,
-  and the editor's saving, which never takes away what another device added.
+  the editor's saving, which never takes away what another device added, and
+  pictures and a PDF that come while their notebook is open. To see the last,
+  `notebook-arriving` and `shelf-arriving` with an empty `BANSHO_HOME`: the
+  files come after three seconds.
 
 Not tried here: a real sign-in and a round trip through a real Drive, and the
 background refresh on a device.

@@ -6,8 +6,8 @@ import UIKit
 /// drawn on the page, its ruling first, is above it, so writing never draws
 /// the PDF again.
 final class PdfPageView: UIView {
-    private let ref: PdfRef
-    private let url: URL?
+    let ref: PdfRef
+    private var url: URL?
     private let size: PageSize
     private let whole = CALayer()
     private let part = CALayer()
@@ -17,7 +17,7 @@ final class PdfPageView: UIView {
     /// What the picture being made is, or nil while none is.
     private var making: Piece?
     private var work: Task<Void, Never>?
-    /// The file cannot be read (damaged, or not here yet): the paper stands alone.
+    /// The file cannot be read: the paper stands alone.
     private var failed = false
 
     private var origin: CGPoint = .zero
@@ -47,6 +47,13 @@ final class PdfPageView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     var paper: Paper = .default { didSet { backgroundColor = UIColor(argb: paper.tone.argb) } }
+
+    /// The file came from another device while the page was on show.
+    func fileArrived(_ file: URL?) {
+        guard url == nil, let file else { return }
+        url = file
+        makeNext()
+    }
 
     override func didMoveToSuperview() {
         super.didMoveToSuperview()

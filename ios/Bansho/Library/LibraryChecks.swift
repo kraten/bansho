@@ -426,7 +426,7 @@ enum LibraryChecks {
     }
 
     /// The share of a picture's pixels that are as asked.
-    private static func share(_ image: CGImage?, _ asked: ((r: Int, g: Int, b: Int)) -> Bool) -> Double {
+    static func share(_ image: CGImage?, _ asked: ((r: Int, g: Int, b: Int)) -> Bool) -> Double {
         guard let image else { return -1 }
         var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
         CGContext(

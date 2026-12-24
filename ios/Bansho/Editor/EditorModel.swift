@@ -237,4 +237,6 @@ protocol EditorCanvasActions: AnyObject {
     func pageFlowChanged()
     /// The controls went away, or came back.
     func focusChanged()
+    /// Pictures and PDFs of this notebook came from another device.
+    func filesArrived(_ hashes: Set<String>)
 }

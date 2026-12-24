@@ -45,6 +45,9 @@ final class CanvasPictures {
         decoded.setObject(image, forKey: hash as NSString, cost: image.bytesPerRow * image.height)
     }
 
+    /// Whether a picture was asked for and could not be read.
+    func isMissing(_ hash: String) -> Bool { missing.contains(hash) }
+
     /// Forgets that a picture could not be read: its file may have arrived since.
     func retry(_ hash: String) { missing.remove(hash) }
 
