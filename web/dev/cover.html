@@ -1,0 +1,121 @@
+<!doctype html>
+<!--
+  The cover at the head of the repository's README, set from the homepage's own
+  paintings, headline face and pictures of the app. Take it at twice its size,
+  1280 by 800, as docs/pictures/cover.webp; with ?social it is 1280 by 640, for
+  the picture GitHub shows where the repository is shared.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Bansho cover (development)</title>
+    <link rel="stylesheet" href="../src/site/site.css" />
+    <style>
+      body {
+        margin: 0;
+      }
+      .cover {
+        position: relative;
+        width: 1280px;
+        height: 800px;
+        overflow: hidden;
+        background: linear-gradient(180deg, #9fcaf0 0%, #bfdcf5 34%, #dcecf9 62%, #edf5fb 84%);
+      }
+      .cover > * {
+        position: absolute;
+      }
+      .cover h1 {
+        inset: 56px 0 auto;
+        margin: 0;
+        color: var(--ink);
+        font: 500 72px / 1.04 var(--face);
+        letter-spacing: -0.022em;
+        text-align: center;
+      }
+      .cover .cloud--long {
+        left: -56px;
+        top: 214px;
+        width: 330px;
+      }
+      .cover .cloud--round {
+        left: auto;
+        right: 26px;
+        top: 142px;
+        width: 186px;
+      }
+      .cover .hills {
+        left: -168px;
+        top: 372px;
+        width: 1500px;
+        transform: none;
+      }
+      .cover .paper {
+        left: -60px;
+        top: 598px;
+        width: 1400px;
+        height: auto;
+        margin: 0;
+        transform: none;
+      }
+      .cover .tablet {
+        --edge: 10px;
+        --corner: 28px;
+
+        left: 149px;
+        top: 170px;
+        width: 820px;
+      }
+      .cover .tablet--phone {
+        --edge: 7px;
+        --corner: 27px;
+
+        left: 941px;
+        top: 338px;
+        width: 190px;
+      }
+      .social {
+        height: 640px;
+      }
+      .social h1 {
+        top: 36px;
+        font-size: 62px;
+      }
+      .social .hills {
+        top: 236px;
+      }
+      .social .paper {
+        top: 440px;
+      }
+      .social .cloud--long {
+        top: 152px;
+      }
+      .social .cloud--round {
+        top: 96px;
+      }
+      .social .tablet {
+        left: 237px;
+        top: 124px;
+        width: 672px;
+      }
+      .social .tablet--phone {
+        left: 885px;
+        top: 260px;
+        width: 158px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="cover">
+      <img class="cloud cloud--long" src="../src/site/pictures/cloud-long.webp" alt="" />
+      <img class="cloud cloud--round" src="../src/site/pictures/cloud-round.webp" alt="" />
+      <img class="hills" src="../src/site/pictures/hills.webp" alt="" />
+      <h1>Handwritten notes, free for good.</h1>
+      <div class="tablet"><img src="../src/site/pictures/app-page.webp" alt="" /></div>
+      <div class="tablet tablet--phone"><img src="../src/site/pictures/app-home-phone.webp" alt="" /></div>
+      <img class="paper" src="../src/site/pictures/paper.webp" alt="" />
+    </div>
+    <script type="module">
+      if (new URLSearchParams(location.search).has("social")) document.querySelector(".cover").classList.add("social");
+    </script>
+  </body>
+</html>

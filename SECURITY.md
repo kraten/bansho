@@ -11,13 +11,13 @@ tested. You will get an acknowledgement, and credit in the fix if you want it.
 
 ## What Bansho protects
 
-- **Your notes stay on your device.** The Android app requests no system
-  permissions and cannot use the network. The single permission in its
-  manifest is one AndroidX adds for the app's own private use. Data lives in
-  the app's private storage, which other apps cannot read on a device that has
-  not been rooted.
-- **Nothing is collected.** There are no analytics, no crash reporters and no
-  advertising code.
+- **Your notes stay on your device** unless you turn on sync or link a folder.
+  Data lives in the app's private storage, which other apps cannot read on a
+  device that has not been rooted. The apps go online only for things you start,
+  all listed in [docs/privacy.md](docs/privacy.md).
+- **Bansho collects nothing.** It has no analytics, no crash reporters and no
+  advertising code of its own. Two optional Android tools use Google's ML Kit,
+  which sends Google usage diagnostics while they run.
 - **Shared files are scoped.** When you share a PDF, only that one file in the
   app's export folder is offered, read-only, to the app you choose.
 

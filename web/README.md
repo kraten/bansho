@@ -29,6 +29,9 @@ The site at https://bansho.kraten.dev has three pages:
     the same.
   - Handwriting: `src/site/hand.json` is Kalam traced into pen strokes by
     `dev/handwriting.html`.
+  - The README's cover: `docs/pictures/cover.webp` is `dev/cover.html`, set from
+    this page's paintings, headline face and screenshots. `?social` is the wider
+    cut GitHub shows when the repository is shared (`social.jpg`).
   - Pictures: the paintings in `src/site/pictures/` were made with an image
     generator. `app-*.webp` there are screenshots of
     `dev/library.html?reset&notes`, twice as sharp: the shelf at 1280 by 800
