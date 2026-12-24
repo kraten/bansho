@@ -1,6 +1,6 @@
 #if DEBUG
 import BanshoModel
-import Foundation
+import UIKit
 
 /// The library's rules, tried one by one without a screen: run the app with
 /// `BANSHO_SCENE=library-checks` and it prints a line for each, then quits.
@@ -15,12 +15,14 @@ enum LibraryChecks {
         print("\(holds ? "ok  " : "FAIL") \(what)")
     }
 
-    static func run() -> Never {
+    static func run() async -> Never {
         memory()
         files()
         carrying()
         syncOffers()
         syncWords()
+        // Last, as it waits: the checks before it look at animations before they have begun.
+        await firstPages()
         print(failed == 0 ? "library checks: all passed" : "library checks: \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }
@@ -183,6 +185,92 @@ enum LibraryChecks {
         check("a deleted folder stays deleted", last.folders.isEmpty)
         check("its notebooks moved up", last.notebook(copy)?.notebook.folderId == nil)
         check("a notebook deleted for good stays deleted", last.notebook(id) == nil)
+    }
+
+    /// What a notebook's card shows of its first page, and when that is drawn again.
+    private static func firstPages() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("first-pages-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = DeviceLibrary(root: root)
+        let pages = FirstPages(library: library)
+        let size = CGSize(width: 200, height: 200 / CardMetrics.pictureAspect)
+        let red = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        }
+
+        func notebook(_ tone: PaperTone, first: PageSize = .a4) -> (id: String, page: String) {
+            let id = Ids.next()
+            let paper = Paper(template: .blank, tone: tone)
+            library.saveNotebook(Notebook(id: id, title: "Page", folderId: nil, cover: 0, paper: paper, pageSize: .a4, favorite: false, createdAt: 1, updatedAt: 1, openedAt: 1, trashedAt: nil))
+            let page = Page(id: Ids.next(), notebookId: id, orderKey: OrderKey.first, size: first, paper: paper, pdf: nil)
+            library.savePage(page)
+            return (id, page.id)
+        }
+        func words(_ page: String, _ colour: UInt32) -> PageElement {
+            .text(TextElement(id: Ids.next(), pageId: page, z: 1, text: "MMMMMMMM", width: 480, height: 80, fontSize: 60, color: colour, transform: .translation(60, 60), autoWidth: false))
+        }
+        func highlight(_ page: String) -> PageElement {
+            var points = StrokePoints.Builder(hasPressure: false, hasTilt: false, hasOrientation: false)
+            points.add(40, 100, 0)
+            points.add(560, 100, 16)
+            return .stroke(StrokeElement(id: Ids.next(), pageId: page, z: 2, brush: BrushSpec(kind: .highlighter, colorArgb: 0xFFFF_DF3D, size: 90), points: points.build()))
+        }
+        func picture(_ hash: String, on page: String, x: Float) -> PageElement {
+            .image(ImageElement(id: Ids.next(), pageId: page, z: 1, blob: hash, width: 80, height: 80, transform: .translation(x, 200)))
+        }
+        func shown(_ id: String) async -> CGImage? {
+            guard let wanted = pages.wanted(id, size: size, scale: 2) else { return nil }
+            return await pages.load(wanted)
+        }
+        func now(_ id: String) -> CGImage? { pages.wanted(id, size: size, scale: 2).flatMap(pages.cached) }
+
+        let light = notebook(.white)
+        library.saveElements([words(light.page, 0xFF00_0000), highlight(light.page)], on: light.page, in: light.id)
+        let lit = await shown(light.id)
+        check("a card's picture is as large as the card needs", lit?.width == 400 && lit?.height == 247)
+        check("typed words show through a highlight", share(lit) { $0.r < 60 && $0.g < 60 && $0.b < 60 } > 0.03)
+        check("and the highlight shows round them", share(lit) { $0.r > 240 && $0.b < 210 } > 0.05)
+        let dark = notebook(.night)
+        library.saveElements([words(dark.page, 0xFFFF_FFFF), highlight(dark.page)], on: dark.page, in: dark.id)
+        check("on dark paper too", share(await shown(dark.id)) { $0.r > 200 } > 0.03)
+
+        // Drawn once, and again when the notebook is written in or something arrives for it.
+        check("a picture is made once", lit != nil && now(light.id) === lit)
+        try? await Task.sleep(for: .milliseconds(5))
+        library.saveElements([], on: light.page, in: light.id)
+        check("writing in a notebook makes its picture out of date", now(light.id) == nil)
+        check("and the new one shows what is there now", share(await shown(light.id)) { $0.r < 60 } == 0)
+        check("the others keep theirs", now(dark.id) != nil)
+        pages.refresh([light.id])
+        check("so does what another device sent", now(light.id) == nil && now(dark.id) != nil)
+
+        // A picture whose file has not come leaves a frame, and is looked for again.
+        let hash = CanvasPictures.hash(red)
+        let waiting = notebook(.white)
+        library.saveElements([picture(hash, on: waiting.page, x: 60)], on: waiting.page, in: waiting.id)
+        let isRed: ((r: Int, g: Int, b: Int)) -> Bool = { $0.r > 200 && $0.g < 60 && $0.b < 60 }
+        check("a missing picture is not drawn", share(await shown(waiting.id), isRed) == 0 && now(waiting.id) == nil)
+        _ = library.storeFile(red, mime: "image/png", in: waiting.id)
+        check("and is once its file comes", share(await shown(waiting.id), isRed) > 0.02 && now(waiting.id) != nil)
+
+        // A first page lying on its side in an upright notebook is shown to its right edge.
+        let sideways = notebook(.white, first: PageSize.a4.rotated())
+        _ = library.storeFile(red, mime: "image/png", in: sideways.id)
+        library.saveElements([picture(hash, on: sideways.page, x: 750)], on: sideways.page, in: sideways.id)
+        check("a page on its side is shown across its whole width", share(await shown(sideways.id), isRed) > 0.01)
+    }
+
+    /// The share of a picture's pixels that are as asked.
+    private static func share(_ image: CGImage?, _ asked: ((r: Int, g: Int, b: Int)) -> Bool) -> Double {
+        guard let image else { return -1 }
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        CGContext(
+            data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let found = stride(from: 0, to: bytes.count, by: 4).count { asked((Int(bytes[$0]), Int(bytes[$0 + 1]), Int(bytes[$0 + 2]))) }
+        return Double(found) / Double(image.width * image.height)
     }
 
     private static func carrying() {

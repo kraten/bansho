@@ -13,7 +13,7 @@ are what the iOS screens are set beside.
 | `Bansho.xcodeproj` | The app project. Its `Bansho` folder is synchronised: any file added there is part of the app. It also bundles Android's fonts (`android/app/src/main/res/font`) and sticker packs (`android/app/src/main/assets/stickers`) straight from their folders, so both apps carry the same files. |
 | `Bansho/App` | The app's entry, its root (the library, then a notebook's editor) and the snapshot runner. |
 | `Bansho/UI` | Android's tokens (`Theme`), controls (`Controls`), popups and dialogs (`Overlays`), icons (`Icons`), the tray's art and the strings, generated from Android's `strings.xml` by `tools/make_ios_strings.py`. |
-| `Bansho/Library` | The home page: the library of notebooks and folders. |
+| `Bansho/Library` | The home page: the library of notebooks and folders. `FirstPages` draws the top of each notebook's first page for its card. |
 | `Bansho/Editor` | The editor: its bars, the tool tray (`Tray`), the cards that open from them (`Panels`), the selection bar, the session (pages, undo, saving) and the canvas (`Canvas`). |
 | `Bansho/Stickers` | The sticker shelf: AFFiNE's four packs, read from their SVG files. |
 | `Bansho/Sync` | Google Drive sync in the app: `CloudSync` (when to sync, and how it stands), `GoogleDrive` (signing in), the settings that sync, and the background refresh. |

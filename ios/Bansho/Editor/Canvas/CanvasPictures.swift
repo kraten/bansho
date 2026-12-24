@@ -49,7 +49,7 @@ final class CanvasPictures {
     func retry(_ hash: String) { missing.remove(hash) }
 
     /// Decodes a picture upright, at most `maxSide` along its longer side.
-    nonisolated static func decode(_ data: Data) -> CGImage? {
+    nonisolated static func decode(_ data: Data, maxSide: Int = maxSide) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -83,7 +83,7 @@ final class CanvasPictures {
     }
 
     /// Draws a picture filling `rect` in a context that is y down.
-    static func draw(_ image: CGImage, in rect: CGRect, context: CGContext) {
+    nonisolated static func draw(_ image: CGImage, in rect: CGRect, context: CGContext) {
         context.saveGState()
         context.interpolationQuality = .high
         context.translateBy(x: rect.minX, y: rect.maxY)

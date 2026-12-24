@@ -11,11 +11,7 @@ import UIKit
 /// A highlighter is Android's: its colour at 38% and, on light paper,
 /// multiplied into what is beneath it, so words under it stay dark.
 enum InkPainter {
-    /// Draws strokes in their stacking order, in page points.
-    static func draw(_ strokes: [StrokeElement], in context: CGContext, darkPaper: Bool) {
-        for stroke in strokes.sorted(by: { $0.z < $1.z }) { draw(stroke, in: context, darkPaper: darkPaper) }
-    }
-
+    /// Draws one stroke, in page points.
     static func draw(_ stroke: StrokeElement, in context: CGContext, darkPaper: Bool) {
         let points = stroke.points
         guard points.count > 0 else { return }

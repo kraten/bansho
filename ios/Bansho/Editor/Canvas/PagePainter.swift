@@ -15,12 +15,14 @@ enum PagePainter {
     private static let dotRadiusFactor: CGFloat = 1.25
 
     /// The paper, at `scale` screen points per page point (the rule is kept at least a pixel wide).
-    static func drawBackground(_ context: CGContext, size: PageSize, paper: Paper, scale: CGFloat, pixel: CGFloat = 1) {
+    /// `pdf` is the page of an imported PDF that stands on the paper, under the ruling.
+    static func drawBackground(_ context: CGContext, size: PageSize, paper: Paper, scale: CGFloat, pixel: CGFloat = 1, pdf: CGImage? = nil) {
         let width = CGFloat(size.width)
         let height = CGFloat(size.height)
         let tone = paper.tone
         context.setFillColor(UIColor(argb: tone.argb).cgColor)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        if let pdf { CanvasPictures.draw(pdf, in: CGRect(x: 0, y: 0, width: width, height: height), context: context) }
 
         let ruling = Ruling.of(paper.template, size)
         if ruling.isBlank { return }

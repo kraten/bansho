@@ -344,7 +344,8 @@ private struct NotebookFact: View {
 }
 
 /// The top of the notebook's first page, on its own paper, under a hairline.
-/// The ink comes from `firstPage`, laid out at the page's own size in points.
+/// `firstPage` gives what is laid over it, filling it: the page with everything
+/// on it, once that is drawn.
 struct NotebookPicture: View {
     let item: NotebookSummary
     var firstPage: ((String) -> AnyView?)? = nil
@@ -366,11 +367,8 @@ struct NotebookPicture: View {
                         PagePainter.drawBackground(cg, size: notebook.pageSize, paper: notebook.paper, scale: scale, pixel: 1 / displayScale)
                     }
                 }
-                if let ink = firstPage?(notebook.id) {
-                    ink
-                        .frame(width: page.width, height: page.height)
-                        .scaleEffect(scale, anchor: .topLeading)
-                        .offset(x: left)
+                if let first = firstPage?(notebook.id) {
+                    first.frame(width: box.size.width, height: box.size.height)
                 }
                 Tone.line.frame(height: 1)
             }
