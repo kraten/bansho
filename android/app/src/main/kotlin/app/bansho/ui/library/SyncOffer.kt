@@ -80,11 +80,11 @@ enum class SyncOfferKind {
 }
 
 /**
- * The offer to sync: a card that rises at the foot of the library, above the
- * create button. Three notebooks stand fanned in the middle of an orbit, the
- * same ring that marks sync at the top of the library, with a light that keeps
- * travelling round them. Under them, what sync does, Google's own button to
- * start, and a quiet way to put it away.
+ * The offer to sync: a card that rises at the foot of the library, in the
+ * create button's place until it is put away. Three notebooks stand fanned in
+ * the middle of an orbit, the same ring that marks sync at the top of the
+ * library, with a light that keeps travelling round them. Under them, what
+ * sync does, Google's own button to start, and a quiet way to put it away.
  */
 @Composable
 internal fun SyncOfferCard(

@@ -61,7 +61,8 @@ struct BanshoButton: View {
             return AnyView(
                 HStack(spacing: 8) {
                     if let icon { IconView(icon, size: 20, color: ink) }
-                    Text(text).font(BanshoType.action).foregroundStyle(ink).lineLimit(1)
+                    // A little smaller rather than cut short, on the narrowest phones.
+                    Text(text).font(BanshoType.action).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
@@ -210,6 +211,8 @@ struct Swatch: View {
     var diameter: CGFloat = 24
     /// Drawn crossed through, standing for no colour at all.
     var crossed: Bool = false
+    /// How little room across it can do with, where its row is short of it.
+    var narrowest: CGFloat = 40
     let action: () -> Void
 
     var body: some View {
@@ -233,7 +236,8 @@ struct Swatch: View {
                         }
                     }
             }
-            .frame(width: 40, height: 40)
+            .frame(minWidth: narrowest, idealWidth: 40, maxWidth: 40)
+            .frame(height: 40)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -255,10 +259,8 @@ struct BanshoDialog<Content: View, Actions: View>: View {
             Spacer().frame(height: 18)
             content()
             Spacer().frame(height: 22)
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                actions()
-            }
+            HStack(spacing: 8) { actions() }
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.leading, 28)
         .padding(.trailing, 28)
@@ -266,6 +268,59 @@ struct BanshoDialog<Content: View, Actions: View>: View {
         .padding(.bottom, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Tone.surface, in: RoundedRectangle(cornerRadius: Corners.sheet))
+    }
+}
+
+/// What a dialog holds, as tall as it is while the window has room for it, and
+/// scrolled where it has not. It is one scroll view either way, so a field in
+/// it keeps the cursor when the keyboard comes up and takes the room.
+/// Where there is more to see it fades towards that edge.
+struct DialogScroll<Content: View>: View {
+    /// The tallest it may be, however much room there is.
+    var most: CGFloat = .infinity
+    @ViewBuilder var content: () -> Content
+    @State private var more = Beyond()
+
+    private struct Beyond: Equatable {
+        var above = false
+        var below = false
+    }
+
+    var body: some View {
+        AsTallAsItsContent(most: most) {
+            // It reaches a little past what it holds on both sides, so that nothing at the edge is cut.
+            ScrollView { content().padding(.horizontal, 12) }
+                .scrollBounceBehavior(.basedOnSize)
+                .onScrollGeometryChange(for: Beyond.self) { view in
+                    Beyond(
+                        above: view.contentOffset.y > 1,
+                        below: view.contentOffset.y + view.containerSize.height < view.contentSize.height - 1
+                    )
+                } action: { _, now in more = now }
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: more.above ? 28 : 0)
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: more.below ? 28 : 0)
+                    }
+                }
+                .padding(.horizontal, -12)
+        }
+    }
+}
+
+/// Gives the one view in it the height it would like, or what there is if that is less, and never over `most`.
+private struct AsTallAsItsContent: Layout {
+    let most: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        let ideal = view.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? ideal.width, height: min(ideal.height, proposal.height ?? ideal.height, most))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

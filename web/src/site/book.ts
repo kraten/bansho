@@ -4,7 +4,7 @@
  * over a picture of the same thing.
  */
 
-import { EditorScreen } from "../app/editorScreen";
+import { EditorScreen, type EditorScreenActions } from "../app/editorScreen";
 import { forgetSettings } from "../app/storage";
 import { setBlobSource } from "../ink/pictures";
 import { closeAllPopups } from "../tray";
@@ -55,7 +55,9 @@ export class Book {
       this.written = true;
       this.store.write(PAGE_ID, PLANT_PAGE.last());
     }
-    this.screen = new EditorScreen(holder, this.store, NOTEBOOK_ID, { back: () => location.assign("/app/"), pageShown: () => undefined, listening }, 0, this.store.arrivals);
+    // The homepage says to write on it, so the pen is in hand already.
+    const actions: EditorScreenActions = { back: () => location.assign("/app/"), pageShown: () => undefined, listening, holding: "pen" };
+    this.screen = new EditorScreen(holder, this.store, NOTEBOOK_ID, actions, 0, this.store.arrivals);
     // A wheel over the notebook moves the homepage on, as everywhere else on it; with Ctrl, or two fingers pinching, it is the notebook's.
     holder.addEventListener(
       "wheel",

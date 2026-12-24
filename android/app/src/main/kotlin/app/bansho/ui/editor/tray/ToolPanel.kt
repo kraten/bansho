@@ -234,7 +234,7 @@ internal fun ToolPanel(
                                 .padding(vertical = 12.dp),
                         )
                     }
-                    Tool.LASSO -> Unit
+                    Tool.LASSO, Tool.HAND -> Unit
                 }
             }
         }

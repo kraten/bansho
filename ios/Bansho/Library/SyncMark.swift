@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 // How sync stands, as Android's ui/library/SyncMark.kt shows it: one short
-// line, a pill at the head of the library beside search, and the orbit that
+// line, a mark at the head of the library beside search, and the orbit that
 // marks sync wherever it shows.
 
 /// How sync stands, boiled down to what the mark at the head of the library shows.
@@ -83,27 +83,18 @@ func relativeTimeSpan(_ time: Int64, now: Int64, calendar: Calendar = .current) 
     return dates.string(from: then)
 }
 
-/// The pill's height, the same as the search pill it sits beside.
-private let pillHeight: CGFloat = 48
-
 /// The mark that floats at the head of the library beside search once an
-/// account is connected: the orbit, closed with a tick when everything is up
-/// and turning while a sync runs, and a short word beside it only when
-/// something needs the person. Tapping it opens the Sync dialog.
+/// account is connected: the orbit, closed with a tick when everything is up,
+/// turning while a sync runs, and red with a mark in it when something needs
+/// the person. It is the same round button in every state, so nothing at the
+/// head moves when sync's standing changes; the words are in the Sync dialog,
+/// which a tap opens, and are read out by a screen reader.
 struct SyncPill: View {
     let status: CloudSync.Status
     let action: () -> Void
 
     var body: some View {
         let look = syncLook(status)
-        let word: String? = switch status.problem {
-        case nil: nil
-        case .offline: S.syncMarkOffline
-        case .signIn: S.syncMarkSignIn
-        case .full: S.syncMarkFull
-        case .update: S.syncMarkUpdate
-        case .failed: S.syncMarkFailed
-        }
         let colour: Color = switch look {
         case .trouble: Tone.danger
         case .offline: Tone.body
@@ -112,29 +103,20 @@ struct SyncPill: View {
         Button(action: action) { EmptyView() }
             .buttonStyle(PressStyle { pressed in
                 AnyView(
-                    HStack(spacing: 0) {
-                        SyncGlyph(look: look, colour: colour, size: 24)
-                        if let word {
-                            Color.clear.frame(width: 8, height: 1)
-                            Text(word)
-                                .font(BanshoType.action)
-                                .foregroundStyle(colour)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                    }
-                    .padding(.leading, 12)
-                    .padding(.trailing, word == nil ? 12 : 18)
-                    .frame(minWidth: pillHeight, minHeight: pillHeight, maxHeight: pillHeight)
-                    .background(pressed ? Tone.field : Tone.surface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Tone.line, lineWidth: 1))
-                    .background(Capsule().fill(Tone.surface).floatShadow())
-                    .contentShape(Capsule())
+                    SyncGlyph(look: look, colour: colour, size: 24)
+                        .frame(width: pillSize, height: pillSize)
+                        .background(pressed ? Tone.field : Tone.surface, in: Circle())
+                        .overlay(Circle().strokeBorder(Tone.line, lineWidth: 1))
+                        .background(Circle().fill(Tone.surface).floatShadow())
+                        .contentShape(Circle())
                 )
             })
             .accessibilityLabel(S.syncMarkLabel(syncLine(status).text))
     }
 }
+
+/// The mark is as large as the search pill it sits beside.
+private let pillSize: CGFloat = 48
 
 /// The orbit: a ring on the same 24-unit grid and 2-unit round stroke as the
 /// rest of Bansho's icons. It closes with a tick when everything is up, an arc

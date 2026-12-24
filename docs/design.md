@@ -103,6 +103,12 @@ A page of cards under a wash of their own colours.
   the only place that does.
 - **Search** floats at the upper end as a round white button and opens out
   into a field when it is asked for.
+- **How sync stands** is a round white button of the same size beside search,
+  once an account is connected: a mark and never a word, by the owner's wish,
+  so the greeting beside it does not move when sync stops or starts. A ring
+  closed with a tick is synced, an arc running round is syncing, a ring in
+  dashes is offline, and a red ring with an exclamation mark needs the person.
+  The words are in the Sync dialog, a tap away.
 - **The views.** The one in force is a tinted pill with its name; the others
   wait as bare icons. Inside a folder the same line is the way back out: a
   house, then each folder down to the open one.
@@ -206,6 +212,10 @@ thumbnails over the editor.
   for the title, then the cue column beside the notes, then the summary across
   the foot, behind three strong lines that meet. Its small pictures in the tray
   and in the new-notebook dialog are drawn the same way.
+- A dialog fits the screen it is on, with a margin all round. On a phone its
+  rows fold: the paper sheets share the width, and what stood side by side
+  stacks. On a short screen what it holds scrolls, fading at the edge, and its
+  title and buttons stay in view.
 
 ### The tool tray
 
@@ -219,6 +229,16 @@ consistent.
 - A standing tool sits eight units low. It stands up when a pen hovers over
   it or a finger presses it, and stays standing while it is in hand: the
   same 300 milliseconds, eased in and out.
+- **Touching the tool in hand puts it down**, by the owner's wish: it sinks,
+  its options go with it, and with nothing in hand a finger, a pen and a mouse
+  all move the page, as a plain scroll does. A tap still follows a link. The
+  shape in use and the arrow, raised while arrows are drawn, are put down the
+  same way. The next touch picks a tool up again.
+- **A notebook or PDF opens with nothing in hand**, by the owner's wish: it is
+  there to be read and moved about in first, and nothing is written on it by
+  accident. Colours, widths and every other setting of a tool are kept from
+  one notebook to the next; which tool was held is not. Only the notebook on
+  the homepage, which asks to be written on, opens with the pen.
 - The three shapes are three ways into the shape tool. Each rises on its own
   when it is pointed at, and touching one picks the tool up with that shape,
   which then stays raised in front of the other two. The line and the arrow
@@ -280,6 +300,8 @@ consistent.
   them back. While they are away a finger only moves the page, so its tap is
   always free to bring them back; the pen still writes, and back brings them
   back first.
+- Where the screen is narrower than the tray, a finger scrolls it from any tool
+  in it, the shapes included: a touch that moves on scrolls and picks nothing up.
 - The options used most slide out from behind the tray's upper edge. They are
   part of the page, not a popup, so writing is never blocked by them.
 - A button at the end of that strip opens the tool's settings card: a picture
@@ -302,9 +324,10 @@ consistent.
   nothing; with a pen or the highlighter, resting the pen on a thing for a
   moment selects it, and keeping it down carries it, while a quick tap still
   writes a dot, so a full stop inside a box or a table stays a full stop.
-  Handwriting is left to the lasso. There is no separate hand: fingers move
-  the page whatever tool is in hand. Touched again, the lasso is put down and
-  the tool held before comes back.
+  Handwriting is left to the lasso. There is no separate hand in the tray:
+  nothing in hand is the hand, and once a pen has been used fingers move the
+  page whatever is held. Touched again, the lasso is put down and what was held
+  before comes back: a tool, or nothing.
 - The last things in the tray are not tools to hold but things to add, in
   this order by the owner's wish: a picture, links, videos and tables, then
   stickers and arrows. Each opens a

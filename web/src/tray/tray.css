@@ -296,7 +296,7 @@
 }
 
 @media (hover: hover) {
-  .bt-standing:hover .bt-art {
+  .bt-standing:hover:not(.bt-put-down) .bt-art {
     transform: none;
   }
 
@@ -312,7 +312,7 @@
     transform: translate(37px, 47.4px) rotate(-3.625deg);
   }
 
-  .bt-stand:hover .bt-stand-art {
+  .bt-stand:hover:not(.bt-put-down) .bt-stand-art {
     transform: translateY(-8px);
   }
 }

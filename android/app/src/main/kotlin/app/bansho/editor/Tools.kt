@@ -20,6 +20,13 @@ enum class Tool(val id: String) {
 
     /** Lines and arrows that stretch and bend, picked from the arrows card. */
     ARROW("arrow"),
+
+    /**
+     * Nothing held: a finger, a pen and a mouse all move the page. Every
+     * notebook opens this way. It has no place in the tray; touching the tool
+     * in hand puts it down and leaves this.
+     */
+    HAND("hand"),
     ;
 
     /** True for the tools that put ink on the page and so have a colour and a width. */
@@ -27,10 +34,6 @@ enum class Tool(val id: String) {
 
     /** True for the tools that draw shapes and lines with a style rather than ink. */
     val drawsVectors: Boolean get() = this == SHAPE || this == ARROW
-
-    companion object {
-        fun fromId(id: String?): Tool = entries.firstOrNull { it.id == id } ?: PEN
-    }
 }
 
 enum class EraserMode(val id: String) {
@@ -76,9 +79,10 @@ data class InkPreset(
         copy(sizes = sizes.toMutableList().also { it[index] = size }, sizeIndex = index)
 }
 
-/** Everything about the tools that the user can change. Saved between sessions. */
+/** Everything about the tools that the user can change. Saved between sessions, all but the tool in hand. */
 data class ToolState(
-    val tool: Tool = Tool.PEN,
+    /** A notebook opens with nothing in hand, to be read and moved about in before anything is written. */
+    val tool: Tool = Tool.HAND,
     val pen: InkPreset = Defaults.PEN,
     val ballpoint: InkPreset = Defaults.BALLPOINT,
     val highlighter: InkPreset = Defaults.HIGHLIGHTER,
@@ -102,7 +106,7 @@ data class ToolState(
     /** The font new boxes of words are set in: an id from [app.bansho.model.TextFonts]. */
     val textFont: String = "",
 ) {
-    /** Whether a finger touching the page draws with the current tool. */
+    /** Whether a finger touching the page does what the tool in hand does, rather than moving the page. */
     val fingerDraws: Boolean
         get() = fingerMode == FingerMode.DRAW || (fingerMode == FingerMode.AUTO && !stylusSeen)
 
@@ -116,7 +120,7 @@ data class ToolState(
         Tool.SHAPE -> shape
         Tool.TEXT -> text
         Tool.ARROW -> arrow
-        Tool.ERASER, Tool.LASSO -> null
+        Tool.ERASER, Tool.LASSO, Tool.HAND -> null
     }
 
     fun withPreset(tool: Tool, preset: InkPreset): ToolState = when (tool) {
@@ -126,7 +130,7 @@ data class ToolState(
         Tool.SHAPE -> copy(shape = preset)
         Tool.TEXT -> copy(text = preset)
         Tool.ARROW -> copy(arrow = preset)
-        Tool.ERASER, Tool.LASSO -> this
+        Tool.ERASER, Tool.LASSO, Tool.HAND -> this
     }
 
     /** The whole look of what the shape tool or the arrow tool draws next. */

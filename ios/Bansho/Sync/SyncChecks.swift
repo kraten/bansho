@@ -44,7 +44,7 @@ enum SyncChecks {
         check("a pen preset reads as colours, index, sizes, index", values["tools.pen"]?.split(separator: "|").count == 4)
         check("the eraser's mode and size go as Android writes them", values["tools.eraserMode"] == "precise" && values["tools.eraserSize"] == "2")
         check("the shape goes as its id", values["tools.shapeKind"] == String(ShapeKind.ellipse.id))
-        check("the tool in hand stays on this device", values.keys.allSatisfy { !$0.hasPrefix("tool.") } && values["tools.tool"] == nil)
+        check("the tool in hand does not sync", values.keys.allSatisfy { !$0.hasPrefix("tool.") } && values["tools.tool"] == nil)
         check("whether a pen was seen stays on this device", !values.keys.contains { $0.lowercased().contains("stylus") })
         LibraryStore.writePrefs(LibraryPrefs(), to: d)
         let library = SyncedSettings.values(d)
@@ -170,7 +170,7 @@ enum SyncChecks {
 
         var reopened = 0
         let window = UIWindow(windowScene: windows)
-        window.rootViewController = UIHostingController(rootView: EditorHost(notebookId: waiting.notebook, library: library, onBack: {}, onRemoteChange: { reopened += 1 })
+        window.rootViewController = UIHostingController(rootView: EditorHost(notebookId: waiting.notebook, library: library, onBack: {}, onRemoteChange: { _ in reopened += 1 })
             .environment(Overlays()).environment(CloudSync.shared))
         window.makeKeyAndVisible()
         defer { window.isHidden = true }

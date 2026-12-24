@@ -222,6 +222,8 @@ export function toolMenu(scope: Scope, tool: Tool, context: PanelContext): HTMLE
       );
       break;
     }
+    case "hand":
+      break;
     case "lasso":
       content.push(el("span", "bt-menu-hint", "Tap a thing to pick it up, or draw a loop around several."));
       break;

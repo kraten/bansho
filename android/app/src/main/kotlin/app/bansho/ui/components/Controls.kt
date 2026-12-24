@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +34,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLengthTrim
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -44,16 +46,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -66,7 +74,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import app.bansho.ui.icons.BanshoIcons
 import app.bansho.ui.theme.BanshoType
 import app.bansho.ui.theme.Corners
@@ -377,6 +387,26 @@ fun Swatch(
     }
 }
 
+/** Scrolls what a dialog holds where the screen is too short for it, fading towards an edge that has more past it. */
+fun Modifier.dialogScroll(state: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = 28.dp.toPx()
+        if (state.canScrollBackward) {
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = fade), size = size.copy(height = fade), blendMode = BlendMode.DstIn)
+        }
+        if (state.canScrollForward) {
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fade, endY = size.height),
+                topLeft = Offset(0f, size.height - fade),
+                size = size.copy(height = fade),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+    .verticalScroll(state)
+
 /** A dialog: a white sheet with round corners, floating over a veil. */
 @Composable
 fun BanshoDialog(
@@ -387,17 +417,21 @@ fun BanshoDialog(
     actions: @Composable RowScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    // Sized here rather than by the system, whose dialogs run to the very edge of some phones and are cramped on others.
+    val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             modifier = modifier
-                .widthIn(max = maxWidth)
+                .widthIn(max = minOf(maxWidth, screen.width - 32.dp))
+                .heightIn(max = screen.height - 48.dp)
                 .fillMaxWidth()
                 .background(Tone.Surface, Corners.Sheet)
                 .padding(start = 28.dp, end = 28.dp, top = 26.dp, bottom = 18.dp),
         ) {
             Text(title, style = BanshoType.Title, color = Tone.Ink)
             Spacer(Modifier.height(18.dp))
-            content()
+            // The buttons are given their room first; on a short screen what is over them scrolls in the rest.
+            Column(Modifier.weight(1f, fill = false), content = content)
             Spacer(Modifier.height(22.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),

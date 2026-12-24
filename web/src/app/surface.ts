@@ -915,8 +915,10 @@ export class Surface {
       dismissed = true;
     }
 
-    if (!draws || pageIndex < 0) {
+    // Beside the pages, locked, or nothing in hand: whatever touches the page moves it.
+    if (!draws || pageIndex < 0 || tools.tool === "hand") {
       this.startPress(event, pageIndex, { kind: "pan", lastX: at.x, lastY: at.y, trail: [{ x: at.x, y: at.y, t: event.timeStamp }] }, dismissed);
+      if (mouse && tools.tool === "hand") this.stage.classList.add("panning");
       return;
     }
     const point = this.toPage(pageIndex, at.x, at.y);
@@ -1191,7 +1193,7 @@ export class Surface {
       case "pan": {
         const velocity = velocityOf(mode.trail);
         if (!press.moved && quick && !press.dismissed) {
-          // One finger, or a pen beside the pages, tapped and did nothing else. On something that
+          // One finger, or a pen or mouse beside the pages or with nothing in hand, tapped and did nothing else. On something that
           // leads somewhere, the tap follows it: reading a locked notebook, links work like links.
           const docX = this.camera.toDocX(press.downX);
           const docY = this.camera.toDocY(press.downY);
@@ -1202,7 +1204,7 @@ export class Surface {
           else this.host.tapped(onPage >= 0);
         } else if (this.horizontal && press.moved) {
           this.settleAcross(velocity.x);
-        } else if (press.moved && press.pointerType === "touch") {
+        } else if (press.moved && press.pointerType !== "mouse") {
           this.fling(velocity.x, velocity.y);
         }
         break;

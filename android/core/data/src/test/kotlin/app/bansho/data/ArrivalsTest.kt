@@ -267,6 +267,32 @@ class ArrivalsTest {
         assertThat(told.last()).isEqualTo(Incoming(files = mapOf(notebook to files.toSet())))
     }
 
+    @Test
+    fun aSyncThatIsStoppedWhileTellingStillTellsIt() = runBlocking<Unit> {
+        val (notebook, _, files) = sent(byteArrayOf(1, 2, 3))
+        for (stopAt in 1..2) {
+            val phone = Device("Phone $stopAt")
+            val told = ArrayList<Incoming>()
+            var telling = 0
+            lateinit var job: Job
+            job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
+                phone.engine.sync(store, CloudState(Ids.next()), arrived = {
+                    // Stopped after the telling has begun, and before whoever listens has taken it in.
+                    if (++telling == stopAt) job.cancel()
+                    yield()
+                    told += it
+                })
+            }
+            job.join()
+
+            assertThat(job.isCancelled).isTrue()
+            assertThat(told.reduce(Incoming::plus).notebooks).containsExactly(notebook)
+            // Every file that was kept has been told of.
+            assertThat(told.reduce(Incoming::plus).allFiles).isEqualTo(files.filter { phone.blobs.exists(it) }.toSet())
+            if (stopAt == 2) assertThat(told.last()).isEqualTo(Incoming(files = mapOf(notebook to files.toSet())))
+        }
+    }
+
     private companion object {
         const val START = 1_765_300_000_000L
     }

@@ -12,16 +12,22 @@ struct AppRoot: View {
     @State private var opened: String? = Snapshot.scene("notebook") ? DemoEditor.seededNotebook() : nil
     /// How many times the open notebook was opened afresh after another device changed it.
     @State private var reopened = 0
+    /// The tool that was in hand then, which stays there.
+    @State private var holding: Tool = .hand
     @State private var listening: UUID?
 
     var body: some View {
         Group {
             if let opened {
-                EditorHost(notebookId: opened, library: DeviceLibrary.shared, onBack: {
+                EditorHost(notebookId: opened, library: DeviceLibrary.shared, holding: holding, onBack: {
                     self.opened = nil
+                    holding = .hand
                     // What was written, and any new name, show on the shelf.
                     library.load()
-                }, onRemoteChange: { reopened += 1 })
+                }, onRemoteChange: { tool in
+                    holding = tool
+                    reopened += 1
+                })
                 .id("\(opened)#\(reopened)")
             } else if let editor, let session {
                 EditorScreen(editor: editor) {

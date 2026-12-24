@@ -127,7 +127,7 @@ class SyncEngine(
         try {
             bringInAndSend(store, start, files, progress, save, arrivals)
         } finally {
-            withContext(NonCancellable) { arrivals.tell() }
+            arrivals.tell()
         }
     }
 
@@ -146,7 +146,8 @@ class SyncEngine(
             if (untold.isEmpty) return
             val news = untold
             untold = Incoming()
-            arrived(news)
+            // A sync stopped here still finishes telling: what is written is not brought in, or told of, again.
+            withContext(NonCancellable) { arrived(news) }
         }
     }
 

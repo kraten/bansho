@@ -32,10 +32,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -51,6 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -194,9 +196,9 @@ private enum class TrayMenu { NONE, TOOL, STICKERS, ARROWS, INSERT, TABLE }
  * tool, with the options of the one in hand sliding out from behind it.
  *
  * The tools stand in the tray with only their working ends showing,
- * and the one in hand stands a little taller. Tapping the tool in hand opens
- * or shuts its menu; tapping another picks it up and shows what it offers.
- * The last ones are not tools to hold but things to add, each with a card of
+ * and the one in hand stands a little taller. Tapping a tool picks it up and
+ * shows what it offers; tapping the one in hand puts it down, and with nothing
+ * in hand whatever touches the page moves it. The last ones are not tools to hold but things to add, each with a card of
  * its own. The print opens the system's picture picker, the link card the card
  * for links and videos, the table card the card for a table, and the sticker
  * and the arrow the cards of stickers and of arrows to put on the page. The page's own paper is chosen from the bar at the top: everything
@@ -222,11 +224,12 @@ internal fun ToolTray(
             setTools { it.copy(tool = tool) }
             open = TrayMenu.TOOL
         } else {
-            open = if (open == TrayMenu.TOOL) TrayMenu.NONE else TrayMenu.TOOL
+            setTools { it.copy(tool = Tool.HAND) }
+            open = TrayMenu.NONE
         }
     }
     // What slides out from behind the tray: the options of the tool in hand, or nothing at all.
-    val shown: Tool? = if (open == TrayMenu.TOOL) tools.tool else null
+    val shown: Tool? = if (open == TrayMenu.TOOL && tools.tool != Tool.HAND) tools.tool else null
     val overshoot = with(LocalDensity.current) { 10.dp.roundToPx() }
     val outer = LocalDensity.current
     val inTray = remember(outer) { Density(outer.density * TrayScale, outer.fontScale) }
@@ -339,7 +342,14 @@ internal fun ToolTray(
                             holding = which == StickerStand.ARROW && tools.tool == Tool.ARROW,
                             arrowTint = panel.arrowTint,
                             stickers = stickers,
-                            onOpen = { open = if (open == menu) TrayMenu.NONE else menu },
+                            onOpen = {
+                                // Raised as a tool in hand, the arrow is put down like one.
+                                if (which == StickerStand.ARROW && tools.tool == Tool.ARROW) {
+                                    pick(Tool.ARROW)
+                                } else {
+                                    open = if (open == menu) TrayMenu.NONE else menu
+                                }
+                            },
                         ) {
                             StickerPanel(
                                 stickers = stickers,
@@ -467,8 +477,9 @@ private fun StandingTool(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val hovered by interaction.collectIsHoveredAsState()
+    var putDown by rememberPutDown(hovered)
     val sunk by animateDpAsState(
-        targetValue = if (picked || pressed || hovered) 0.dp else 8.dp,
+        targetValue = if (picked || pressed || (hovered && !putDown)) 0.dp else 8.dp,
         animationSpec = tween(300, easing = EaseInOut),
         label = "tool stand",
     )
@@ -478,7 +489,10 @@ private fun StandingTool(
             .width(width)
             .fillMaxHeight()
             .slotShade { patch }
-            .clickable(interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, role = Role.RadioButton) {
+                putDown = picked && hovered
+                onClick()
+            }
             .semantics {
                 contentDescription = label
                 selected = picked
@@ -487,6 +501,17 @@ private fun StandingTool(
     ) {
         Box(Modifier.offset { IntOffset(0, sunk.roundToPx()) }) { art() }
     }
+}
+
+/**
+ * True once a tool is put down by a pen or pointer that is still over it, until
+ * it moves away: the tool sinks at once, and stirs again at the next visit.
+ */
+@Composable
+internal fun rememberPutDown(hovered: Boolean): MutableState<Boolean> {
+    val putDown = remember { mutableStateOf(false) }
+    LaunchedEffect(hovered) { if (!hovered) putDown.value = false }
+    return putDown
 }
 
 /** A tool that fills a whole slot of the tray with a drawing, which lifts while it is in hand. */
@@ -565,9 +590,13 @@ private const val HOVER_LIFT = 0.55f
 @Composable
 private fun ShapesTool(picked: Boolean, kind: ShapeKind, fill: Color, onPick: (ShapeKind?) -> Unit) {
     val density = LocalDensity.current.density
-    var hovered by remember { mutableIntStateOf(-1) }
+    var under by remember { mutableIntStateOf(-1) }
     var pressed by remember { mutableIntStateOf(-1) }
+    var putDown by rememberPutDown(under >= 0)
+    val hovered = if (putDown) -1 else under
     val inUse = if (picked) TrayShapes.indexOf(kind) else -1
+    val currentPicked by rememberUpdatedState(picked)
+    val currentInUse by rememberUpdatedState(inUse)
     val lifts = List(TrayShapes.size) { shape ->
         animateFloatAsState(
             targetValue = if (shape == hovered || shape == pressed || shape == inUse) 1f else 0f,
@@ -606,9 +635,9 @@ private fun ShapesTool(picked: Boolean, kind: ShapeKind, fill: Color, onPick: (S
                         when (event.type) {
                             PointerEventType.Enter, PointerEventType.Move ->
                                 if (event.changes.none { it.pressed }) {
-                                    hovered = shapeAt(event.changes.first().position, size)
+                                    under = shapeAt(event.changes.first().position, size)
                                 }
-                            PointerEventType.Exit -> hovered = -1
+                            PointerEventType.Exit -> under = -1
                         }
                     }
                 }
@@ -620,7 +649,11 @@ private fun ShapesTool(picked: Boolean, kind: ShapeKind, fill: Color, onPick: (S
                         tryAwaitRelease()
                         pressed = -1
                     },
-                    onTap = { position -> currentOnPick(TrayShapes.getOrNull(shapeAt(position, size))) },
+                    onTap = { position ->
+                        val shape = shapeAt(position, size)
+                        putDown = under >= 0 && currentPicked && (shape < 0 || shape == currentInUse)
+                        currentOnPick(TrayShapes.getOrNull(shape))
+                    },
                 )
             }
             .semantics {
@@ -676,6 +709,8 @@ internal fun Tool.label(): String = stringResource(
         Tool.SHAPE -> R.string.tool_shape
         Tool.TEXT -> R.string.tool_text
         Tool.ARROW -> R.string.tool_arrow
+        // Never on show: nothing in hand has no key in the tray and no card.
+        Tool.HAND -> R.string.tools_label
     },
 )
 
@@ -862,6 +897,7 @@ private fun ToolMenu(tool: Tool, tools: ToolState, setTools: ((ToolState) -> Too
                 onPick = { index -> setTools { it.copy(eraserSizeIndex = index) } },
             )
         }
+        Tool.HAND -> Unit
         Tool.LASSO -> Text(
             stringResource(R.string.lasso_hint),
             style = MenuText,

@@ -33,12 +33,11 @@ Realtime collaboration comes after plain sync is solid.
 
 - **iPad and iPhone**, one native app in `ios` on the same document format,
   with the library, the editor and sync as on Android, checked against the
-  shared vectors in `docs/spec/fixtures`. Next are trying it on real devices,
-  a file people can install, writing to type, and taking a picture's
-  background out. Ink is drawn
-  with PencilKit, by the owner's choice: notes are shared with Android through
-  the same saved samples, and a line may look a little different from how
-  Android draws it.
+  shared vectors in `docs/spec/fixtures`. A first test file is among the
+  releases. Next are trying it on real devices, writing to type, and taking a
+  picture's background out. Ink is drawn with PencilKit, by the owner's
+  choice: notes are shared with Android through the same saved samples, and a
+  line may look a little different from how Android draws it.
 - **Web**, in `web` as a static site: the Android app in the browser, with
   the library and notebooks of pages, the same tray, bars, selection and
   pages overview, strokes read and written exactly as on Android (checked

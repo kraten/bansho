@@ -43,6 +43,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.bansho.cutout.Cutouts
@@ -86,6 +87,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -225,9 +227,12 @@ class EditorScreenTest {
     }
 
     @Test
-    fun penIsInHandByDefault() {
+    fun aNotebookOpensWithNothingInHand() {
         show()
-        compose.onNodeWithContentDescription("Pen").assertIsSelected()
+        for (name in listOf("Pen", "Ballpoint", "Highlighter", "Eraser", "Text")) {
+            compose.onNodeWithContentDescription(name).assertIsNotSelected()
+        }
+        compose.onNodeWithContentDescription("Tool settings").assertDoesNotExist()
         compose.onNodeWithText("2 of 5").assertIsDisplayed()
         capture("editor-pen")
     }
@@ -251,12 +256,20 @@ class EditorScreenTest {
         }
     }
 
+    /** Nothing is in hand when a notebook opens: one tap picks the pen up with its menu showing. */
+    private fun pickUpThePen() {
+        compose.onNodeWithContentDescription("Pen").performClick()
+        assertThat(state.tools.tool).isEqualTo(Tool.PEN)
+    }
+
     @Test
     fun coloursAndWidthsArePickedAndEdited() {
         show()
-        // The tool in hand keeps its menu shut until it is tapped.
+        // The page opens with nothing in hand and nothing over it; picking a tool up brings its menu.
+        assertThat(state.tools.tool).isEqualTo(Tool.HAND)
+        compose.onNodeWithContentDescription("Pen").assertIsNotSelected()
         compose.onNodeWithContentDescription("Colour 2").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Pen").performClick()
+        pickUpThePen()
         compose.onNodeWithContentDescription("Colour 2").performClick()
         assertThat(state.tools.pen.colorIndex).isEqualTo(1)
         compose.onNodeWithContentDescription("Width 5").performClick()
@@ -273,8 +286,9 @@ class EditorScreenTest {
         assertThat(state.tools.pen.colorIndex).isEqualTo(1)
         compose.onNodeWithText("Choose a colour").assertDoesNotExist()
 
-        // Tapping the tool in hand again puts its menu away.
+        // Tapping the tool in hand puts it down, and its menu goes with it.
         compose.onNodeWithContentDescription("Pen").performClick()
+        assertThat(state.tools.tool).isEqualTo(Tool.HAND)
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Colour 2").assertDoesNotExist()
     }
@@ -282,7 +296,7 @@ class EditorScreenTest {
     @Test
     fun everySettingOfAToolIsOnItsCard() {
         show()
-        compose.onNodeWithContentDescription("Pen").performClick()
+        pickUpThePen()
         compose.onNodeWithContentDescription("Tool settings").performClick()
         captureScreen("editor-panel-pen")
         compose.onNodeWithText("Thickness").assertIsDisplayed()
@@ -332,7 +346,7 @@ class EditorScreenTest {
     @Test
     fun anyColourCanBeMixedAndGoesIntoTheSlotInUse() {
         show()
-        compose.onNodeWithContentDescription("Pen").performClick()
+        pickUpThePen()
         compose.onNodeWithContentDescription("Tool settings").performClick()
         compose.onNodeWithContentDescription("Any colour").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Shade").performScrollTo().assertIsDisplayed()
@@ -457,9 +471,9 @@ class EditorScreenTest {
             "paper:1:${PaperTemplate.GRID}:${PaperTone.WHITE}",
             "paper:1:${PaperTemplate.RULED}:${PaperTone.NIGHT}",
         ).inOrder()
-        // Choosing a paper leaves the card open and the pen in hand; its own button shuts it.
+        // Choosing a paper leaves the card open and picks nothing up; its own button shuts it.
         compose.onNodeWithContentDescription("Cornell").assertIsDisplayed()
-        assertThat(state.tools.tool).isEqualTo(Tool.PEN)
+        assertThat(state.tools.tool).isEqualTo(Tool.HAND)
         compose.onNodeWithContentDescription("Close").performClick()
         compose.onNodeWithContentDescription("Cornell").assertDoesNotExist()
     }
@@ -484,7 +498,7 @@ class EditorScreenTest {
         compose.onNodeWithContentDescription("Thumbs Up").performClick()
         assertThat(log).containsExactly("sticker:cheeky-piggies/thumbs-up")
         compose.onNodeWithText("Cheeky Piggies").assertDoesNotExist()
-        assertThat(state.tools.tool).isEqualTo(Tool.PEN)
+        assertThat(state.tools.tool).isEqualTo(Tool.HAND)
     }
 
     @Test
@@ -613,6 +627,34 @@ class EditorScreenTest {
     }
 
     @Test
+    fun theToolInHandIsPutDownWithAnotherTouch() {
+        show()
+        for ((name, tool) in listOf("Ballpoint" to Tool.BALLPOINT, "Eraser" to Tool.ERASER, "Text" to Tool.TEXT)) {
+            compose.onNodeWithContentDescription(name).performClick()
+            assertThat(state.tools.tool).isEqualTo(tool)
+            compose.onNodeWithContentDescription("Tool settings").assertIsDisplayed()
+            compose.onNodeWithContentDescription(name).performClick()
+            assertThat(state.tools.tool).isEqualTo(Tool.HAND)
+            compose.onNodeWithContentDescription(name).assertIsNotSelected()
+            compose.onNodeWithContentDescription("Tool settings").assertDoesNotExist()
+        }
+        captureScreen("editor-nothing-in-hand")
+        // The shape in use, or the slot between the shapes.
+        compose.onNodeWithContentDescription("Triangle shape").performClick()
+        compose.onNodeWithContentDescription("Triangle shape").performClick()
+        assertThat(state.tools.tool).isEqualTo(Tool.HAND)
+        // The arrow opens its card; raised as a tool in hand, it is put down.
+        state = state.copy(tools = state.tools.copy(tool = Tool.ARROW))
+        compose.onNodeWithContentDescription("Arrows").performClick()
+        assertThat(state.tools.tool).isEqualTo(Tool.HAND)
+        // The lasso gives back what was held before it: nothing.
+        compose.onNodeWithContentDescription("Lasso select").performClick()
+        assertThat(state.tools.tool).isEqualTo(Tool.LASSO)
+        compose.onNodeWithContentDescription("Lasso select").performClick()
+        assertThat(state.tools.tool).isEqualTo(Tool.HAND)
+    }
+
+    @Test
     fun aPenHeldOverTheTrayStirsWhatItPointsAt() {
         show()
         // A hovering pen arrives as a pointer that is over a thing without pressing it.
@@ -621,8 +663,8 @@ class EditorScreenTest {
         compose.onNodeWithContentDescription("Stickers").performMouseInput { moveTo(center) }
         compose.mainClock.advanceTimeBy(400)
         capture("editor-tray-hover")
-        // Pointing changes nothing but the look: the pen is still in hand.
-        assertThat(state.tools.tool).isEqualTo(Tool.PEN)
+        // Pointing changes nothing but the look: there is still nothing in hand.
+        assertThat(state.tools.tool).isEqualTo(Tool.HAND)
         assertThat(log).isEmpty()
     }
 
@@ -647,6 +689,7 @@ class EditorScreenTest {
         val tray = compose.onNodeWithContentDescription("Tools").fetchSemanticsNode().boundsInRoot
         val lasso = compose.onNodeWithContentDescription("Lasso select").fetchSemanticsNode().boundsInRoot
         assertThat(lasso.bottom).isLessThan(tray.top)
+        pickUpThePen()
         // Touched, the lasso is in hand; touched again, the tool held before comes back.
         compose.onNodeWithContentDescription("Lasso select").performClick()
         assertThat(state.tools.tool).isEqualTo(Tool.LASSO)
@@ -677,6 +720,26 @@ class EditorScreenTest {
         compose.onNodeWithContentDescription("Redo").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Back to library").performClick()
         assertThat(log).containsExactly("undo", "back").inOrder()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun thePaperDialogFitsAPhone() {
+        show()
+        compose.onNodeWithContentDescription("Pages").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Options for page 2").performClick()
+        compose.onNodeWithText("Change paper").performClick()
+        // Every ruling lies between the title's margin and the end of the buttons.
+        val left = compose.onNodeWithText("Paper for this page").fetchSemanticsNode().boundsInRoot.left
+        val right = compose.onNodeWithText("Use this paper").fetchSemanticsNode().boundsInRoot.right
+        for (name in listOf("Blank", "Ruled", "Grid", "Dots", "Cornell")) {
+            val sheet = compose.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot
+            assertThat(sheet.width).isGreaterThan(0f)
+            assertThat(sheet.left).isAtLeast(left)
+            assertThat(sheet.right).isAtMost(right + 1f)
+        }
+        captureScreen("editor-phone-paper-dialog")
     }
 
     @Test
@@ -818,7 +881,7 @@ class EditorScreenTest {
     fun theEditorByNight() {
         show(dark = true)
         capture("editor-dark")
-        compose.onNodeWithContentDescription("Pen").performClick()
+        pickUpThePen()
         compose.onNodeWithContentDescription("Tool settings").performClick()
         captureScreen("editor-dark-panel-pen")
     }
@@ -828,8 +891,8 @@ class EditorScreenTest {
         show()
         compose.onNodeWithContentDescription("Add picture").performClick()
         assertThat(log).containsExactly("picture")
-        // A picture is brought in, not held: the pen stays in hand.
-        assertThat(state.tools.tool).isEqualTo(Tool.PEN)
+        // A picture is brought in, not held: there is still nothing in hand.
+        assertThat(state.tools.tool).isEqualTo(Tool.HAND)
     }
 
     @Test
@@ -1129,6 +1192,30 @@ class EditorScreenTest {
         show()
         compose.onNodeWithContentDescription("Pen").assertIsDisplayed()
         capture("editor-phone")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theTrayScrollsFromEveryToolInIt() {
+        show()
+        fun left() = compose.onNodeWithContentDescription("Pen").fetchSemanticsNode().positionInRoot.x
+        val names = listOf(
+            "Pen", "Ballpoint", "Highlighter", "Eraser", "Shapes", "Text",
+            "Add picture", "Links and videos", "Table", "Stickers", "Arrows",
+        )
+        val rest = left()
+        for (name in names) {
+            val tool = compose.onNodeWithContentDescription(name)
+            tool.performScrollTo()
+            val before = left()
+            // Towards whichever end is the further away.
+            val by = if (before < rest) 160f else -160f
+            tool.performTouchInput { swipe(center, center + Offset(by, 0f), durationMillis = 200) }
+            compose.waitForIdle()
+            assertWithMessage("a swipe from $name").that(kotlin.math.abs(left() - before)).isGreaterThan(40f)
+            assertWithMessage("what a swipe from $name picks up").that(state.tools.tool).isEqualTo(Tool.HAND)
+        }
+        assertThat(log).isEmpty()
     }
 
     @Test

@@ -269,8 +269,10 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
             val compact = maxWidth < 640.dp
             val gutter = if (compact) 16.dp else 24.dp
             val searchWidth = min(maxWidth - gutter * 2, 380.dp)
+            val offer = state.syncOffer
             // On a phone the offer spans the width between the margins; on a tablet it keeps to its corner.
             val offerWidth = if (compact) maxWidth - gutter * 2 else 360.dp
+            var offerHeight by remember { mutableStateOf(0.dp) }
             Shelf(
                 state = state,
                 covers = covers,
@@ -305,13 +307,13 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
                     },
                 )
             }
-            if (state.canCreate) {
+            // The offer to sync takes the create button's place at the foot until it is put away.
+            if (state.canCreate && offer == null) {
                 CreateButton(on, Modifier.align(Alignment.BottomEnd).padding(end = gutter, bottom = 20.dp)) {
                     dialog = it
                 }
             }
-            // The offer to sync rises at the foot, standing clear above the create button.
-            state.syncOffer?.let { offer ->
+            if (offer != null) {
                 SyncOfferCard(
                     kind = offer,
                     connecting = state.connecting,
@@ -320,17 +322,25 @@ fun LibraryScreen(state: LibraryUiState, covers: CoverSource, on: LibraryCallbac
                     onDismiss = { on.dismissSyncOffer(offer) },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = gutter, bottom = 20.dp + 56.dp + 16.dp)
+                        .padding(end = gutter, bottom = gutter)
+                        .onSizeChanged { offerHeight = with(density) { it.height.toDp() } }
                         .width(offerWidth),
                 )
             }
             notice?.let { shown ->
+                // It stands beside the create button or the offer, and above the offer where there is no room beside it.
+                val beside = if (offer == null) 72.dp else offerWidth + 12.dp
+                val fits = offer == null || maxWidth - gutter * 2 - beside >= 280.dp
                 MoveNoticePill(
                     notice = shown,
                     onDone = { if (notice === shown) notice = null },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(start = gutter, end = gutter + 72.dp, bottom = 24.dp),
+                        .padding(
+                            start = gutter,
+                            end = if (fits) gutter + beside else gutter,
+                            bottom = if (fits) 24.dp else gutter + offerHeight + 12.dp,
+                        ),
                 )
             }
         }

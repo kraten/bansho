@@ -93,14 +93,14 @@ export function mountTray(host: HTMLElement, tools: ToolState, callbacks: TrayCa
   };
   const context: PanelContext = { tools, edit, clearPage: () => callbacks.clearPage() };
 
-  /** A tool picked up from the tray: another is taken up with its menu open; the one in hand opens or shuts its menu. */
+  /** A tool touched in the tray: another is taken up with its menu open; the one in hand is put down. */
   const pick = (tool: Tool) => {
     if (tools.tool !== tool) {
       open = "tool";
       edit((now) => (now.tool = tool));
     } else {
-      open = open === "tool" ? "none" : "tool";
-      refresh();
+      open = "none";
+      edit((now) => (now.tool = "hand"));
     }
   };
   /** A card's slot pressed: its card opens, or shuts if it was open. */
@@ -143,7 +143,11 @@ export function mountTray(host: HTMLElement, tools: ToolState, callbacks: TrayCa
   const link = cardSlot(scope, "Links and videos", SLOT_WIDTH.web, "bt-link-card", linkCardArt(), () => open === "insert", () => toggle("insert"));
   const table = cardSlot(scope, "Table", SLOT_WIDTH.table, "bt-table-card-art", tableCardArt(), () => open === "table", () => toggle("table"));
   const stickers = standSlot(scope, "face", "Stickers", () => open === "stickers", () => false, () => 0, () => toggle("stickers"));
-  const arrows = standSlot(scope, "arrow", "Arrows", () => open === "arrows", () => tools.tool === "arrow", () => panelState.arrowTint, () => toggle("arrows"));
+  const arrows = standSlot(scope, "arrow", "Arrows", () => open === "arrows", () => tools.tool === "arrow", () => panelState.arrowTint, () => {
+    // Raised as a tool in hand, the arrow is put down like one.
+    if (tools.tool === "arrow") pick("arrow");
+    else toggle("arrows");
+  });
   slots.append(picture, link, table, stickers, arrows);
 
   const body = el("div", "bt-tray-body", slots);
@@ -156,7 +160,7 @@ export function mountTray(host: HTMLElement, tools: ToolState, callbacks: TrayCa
   const menuWindow = el("div", "bt-menu-window");
   let menu: { tool: Tool | null; plate: HTMLElement | null; scope: Scope | null } = { tool: null, plate: null, scope: null };
   const syncMenu = () => {
-    const target = open === "tool" ? tools.tool : null;
+    const target = open === "tool" && tools.tool !== "hand" ? tools.tool : null;
     if (target === menu.tool) return;
     const leaving = menu;
     if (leaving.plate) {
@@ -317,11 +321,22 @@ function standingSlot(scope: Scope, tool: "pen" | "ballpoint" | "highlighter" | 
   attrs(slot, { role: "radio" });
   slot.style.width = `${SLOT_WIDTH[tool]}px`;
   slot.addEventListener("click", onClick);
+  sinksWhenPutDown(slot, picked);
   scope.watch(() => {
     setMarkup(holder, art());
     attrs(slot, { "aria-checked": String(picked()) });
   });
   return slot;
+}
+
+/**
+ * A tool put down by a pointer that is still over it sinks at once, and stirs
+ * again the next time the pointer comes over it.
+ */
+function sinksWhenPutDown(slot: HTMLElement, held: () => boolean): void {
+  // Before the click does its work, so what was held still is.
+  slot.addEventListener("click", () => slot.classList.toggle("bt-put-down", held()), { capture: true });
+  slot.addEventListener("pointerleave", () => slot.classList.remove("bt-put-down"));
 }
 
 /** A slot holding a drawing that rises while its card is open: the print, the link card and the table card. */
@@ -347,6 +362,7 @@ function standSlot(scope: Scope, which: "face" | "arrow", label: string, open: (
   const slot = button("bt-slot bt-stand", label, stickerStandArt(which, tint, scope));
   slot.style.width = `${which === "face" ? SLOT_WIDTH.stickers : SLOT_WIDTH.arrows}px`;
   slot.addEventListener("click", onClick);
+  sinksWhenPutDown(slot, holding);
   scope.watch(() => {
     attrs(slot, { "aria-expanded": String(open()) });
     slot.classList.toggle("bt-holding", holding());
@@ -400,6 +416,8 @@ function shapesSlot(scope: Scope, tools: ToolState, onPick: (shape: ShapeKind | 
   let hovered = -1;
   let pressed = -1;
   let downOn = -1;
+  /** True once the shape in hand is put down by the pointer over it: it sinks at once, and stirs again at the next visit. */
+  let putDown = false;
   const shapeOf = (target: EventTarget | null): number => {
     const kind = (target as Element | null)?.closest?.("[data-shape]")?.getAttribute("data-shape") as TrayShape | null | undefined;
     return kind ? SHAPE_INDEX[kind] : -1;
@@ -422,7 +440,7 @@ function shapesSlot(scope: Scope, tools: ToolState, onPick: (shape: ShapeKind | 
 
   // A pen held over the slot: the shape under its point rises to meet it.
   slot.addEventListener("pointermove", (event) => {
-    if (event.buttons !== 0 || event.pointerType === "touch") return;
+    if (event.buttons !== 0 || event.pointerType === "touch" || putDown) return;
     const now = shapeOf(event.target);
     if (now !== hovered) {
       hovered = now;
@@ -430,6 +448,7 @@ function shapesSlot(scope: Scope, tools: ToolState, onPick: (shape: ShapeKind | 
     }
   });
   slot.addEventListener("pointerleave", () => {
+    putDown = false;
     if (hovered === -1 && pressed === -1) return;
     hovered = pressed = -1;
     show();
@@ -450,6 +469,8 @@ function shapesSlot(scope: Scope, tools: ToolState, onPick: (shape: ShapeKind | 
     // A tap picks the shape it went down on; a key, or a tap between the shapes, the slot.
     const shape = event.detail > 0 ? downOn : -1;
     downOn = -1;
+    putDown = hovered >= 0 && tools.tool === "shape" && (shape < 0 || TRAY_SHAPES[shape] === tools.shapeKind);
+    if (putDown) hovered = -1;
     onPick(shape >= 0 ? TRAY_SHAPES[shape]! : null);
   });
   slot.addEventListener("keydown", (event) => {

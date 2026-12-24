@@ -12,14 +12,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,21 +32,18 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bansho.R
 import app.bansho.data.sync.CloudSync
 import app.bansho.ui.components.floatShadow
-import app.bansho.ui.theme.BanshoType
-import app.bansho.ui.theme.Corners
 import app.bansho.ui.theme.Tone
 
 /** How sync stands, boiled down to what the mark at the head of the library shows. */
@@ -95,21 +89,15 @@ internal fun syncLine(status: CloudSync.Status, now: Long = System.currentTimeMi
 
 /**
  * The mark that floats at the head of the library beside search once an
- * account is connected. A cloud with a tick when everything is up, arrows
- * that keep passing each other while a sync runs, and a short word beside it
- * only when something needs the person. Tapping it opens the Sync dialog.
+ * account is connected: the orbit, closed with a tick when everything is up,
+ * turning while a sync runs, and red with a mark in it when something needs
+ * the person. It is the same round button in every state, so nothing at the
+ * head moves when sync's standing changes; the words are in the Sync dialog,
+ * which a tap opens, and are read out by a screen reader.
  */
 @Composable
 internal fun SyncPill(status: CloudSync.Status, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val look = syncLook(status)
-    val word = when (status.problem) {
-        null -> null
-        CloudSync.Problem.OFFLINE -> R.string.sync_mark_offline
-        CloudSync.Problem.SIGN_IN -> R.string.sync_mark_sign_in
-        CloudSync.Problem.FULL -> R.string.sync_mark_full
-        CloudSync.Problem.UPDATE -> R.string.sync_mark_update
-        CloudSync.Problem.FAILED -> R.string.sync_mark_failed
-    }
     val (line, _) = syncLine(status)
     val label = stringResource(R.string.sync_mark_label, line)
     val colour = when (look) {
@@ -119,35 +107,23 @@ internal fun SyncPill(status: CloudSync.Status, onClick: () -> Unit, modifier: M
     }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    Row(
+    Box(
         modifier
-            .floatShadow(PillHeight / 2)
-            .height(PillHeight)
-            .widthIn(min = PillHeight)
-            .background(if (pressed) Tone.Field else Tone.Surface, Corners.Pill)
-            .border(1.dp, Tone.Line, Corners.Pill)
-            .clip(Corners.Pill)
+            .floatShadow(PillSize / 2)
+            .size(PillSize)
+            .background(if (pressed) Tone.Field else Tone.Surface, CircleShape)
+            .border(1.dp, Tone.Line, CircleShape)
+            .clip(CircleShape)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }
-            .padding(start = 12.dp, end = if (word == null) 12.dp else 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
         SyncGlyph(look, colour, size = 24.dp)
-        if (word != null) {
-            Spacer(Modifier.width(8.dp))
-            Text(
-                stringResource(word),
-                style = BanshoType.Action,
-                color = colour,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 
-/** The pill's height, the same as the search pill it sits beside. */
-private val PillHeight = 48.dp
+/** The mark is as large as the search pill it sits beside. */
+private val PillSize = 48.dp
 
 /**
  * The orbit: a ring on the same 24-unit grid and 2-unit round stroke as the

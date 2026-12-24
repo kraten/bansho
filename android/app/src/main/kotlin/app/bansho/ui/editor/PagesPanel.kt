@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,19 +46,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.bansho.R
 import app.bansho.model.Paper
-import app.bansho.model.PaperTemplate
 import app.bansho.model.PaperTone
+import app.bansho.ui.components.BanshoButton
 import app.bansho.ui.components.BanshoDialog
 import app.bansho.ui.components.BanshoMenu
 import app.bansho.ui.components.BanshoMenuItem
 import app.bansho.ui.components.ButtonWeight
 import app.bansho.ui.components.IconAction
-import app.bansho.ui.components.BanshoButton
 import app.bansho.ui.components.SectionLabel
 import app.bansho.ui.components.Swatch
 import app.bansho.ui.components.TextAction
+import app.bansho.ui.components.dialogScroll
 import app.bansho.ui.icons.BanshoIcons
-import app.bansho.ui.library.PaperChoice
+import app.bansho.ui.library.PaperChoices
 import app.bansho.ui.library.label
 import app.bansho.ui.theme.BanshoType
 import app.bansho.ui.theme.Corners
@@ -273,12 +274,8 @@ internal fun PagePaperDialog(current: Paper, onApply: (Paper) -> Unit, onDismiss
             )
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (option in PaperTemplate.entries) {
-                    PaperChoice(option, tone, selected = option == template) { template = option }
-                }
-            }
+        Column(Modifier.dialogScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            PaperChoices(template, tone) { template = it }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SectionLabel(stringResource(R.string.dialog_paper_tone))
                 Row {

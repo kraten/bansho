@@ -35,6 +35,8 @@ enum PanelScenes {
         for (name, tool) in tools where scene.hasPrefix(name) && !scene.hasPrefix("editor-panel-arrows") {
             model.tools.tool = tool
         }
+        // Every other strip and card of a tool is the pen's.
+        if trayMenu == .tool, model.tools.tool == .hand, !scene.hasSuffix("-clicks") { model.tools.tool = .pen }
         if scene == "editor-panel-text" { model.tools.text.sizeIndex = 3 }
         if scene == "editor-panel-arrow" {
             // As Android's test leaves it: a curved line picked from the arrows card, in the colour arrows are drawn in.

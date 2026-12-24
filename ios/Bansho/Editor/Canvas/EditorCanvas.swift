@@ -164,6 +164,9 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
     // MARK: Pages turned across (see CanvasPaging.swift)
 
     var turnedPage = 0
+    /// Where the pen or pointer moving the page has been, for how fast it was going when it lifted.
+    var panTrail: [(at: CGPoint, time: TimeInterval)] = []
+    var glide: Glide?
 
     /// A short note at the foot of the canvas, as Android's toast.
     let note = UILabel()
@@ -188,12 +191,14 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
         session.onPagesChanged = { [weak self] in self?.pagesChanged() }
         session.onInkChanged = { [weak self] page in self?.inkChanged(page) }
         session.onBackgroundChanged = { [weak self] page in self?.backgroundChanged(page) }
+        session.onUndoChanged = { [weak self] in self?.syncUndo() }
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(memoryWarned), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         thumbnails.totalCostLimit = 40 * 1024 * 1024
         editor.pagePicture = { [weak self] page in self?.thumbnail(page) }
         pagesChanged()
+        syncUndo()
         toolsChanged()
     }
 
@@ -264,7 +269,6 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
         editor.pages = session.pages.enumerated().map { index, page in
             PageInfo(id: page.id, number: index + 1, paper: page.paper, size: page.size, version: page.version)
         }
-        syncUndo()
     }
 
     func syncUndo() {
@@ -452,7 +456,6 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
         applying = true
         surface.drawing = PKDrawing(strokes: strokes)
         applying = false
-        syncUndo()
     }
 
     /// What is on one page changed: its ink, what lies over it, and the selection if someone else changed it.
@@ -467,7 +470,6 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
         if let index = session.indexOf(pageId), index < editor.pages.count {
             editor.pages[index].version = session.pages[index].version
         }
-        syncUndo()
     }
 
     func backgroundChanged(_ pageId: String) {
@@ -568,8 +570,10 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
     func toolsChanged() {
         let tools = editor.tools
         // While the controls are away a finger only moves the page, so its tap can always bring them back.
-        let fingers = !editor.focused && tools.fingerDraws
+        // So it does with nothing in hand, or in a locked notebook.
+        let fingers = !editor.focused && !editor.locked && tools.tool != .hand && tools.fingerDraws
         surface.drawingPolicy = fingers ? .anyInput : .pencilOnly
+        surface.fingersToScroll = fingers ? 2 : 1
         if let brush = tools.brush(), !editor.locked {
             let width = PencilStrokes.pointWidth(kind: brush.kind, size: brush.size, pressure: nil)
             let ink = PKInkingTool(ink: PencilStrokes.ink(for: brush), width: width)

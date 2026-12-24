@@ -97,8 +97,8 @@ data class LibraryPrefs(
  *
  * Most of them sync between the person's devices (see
  * `docs/spec/sync-format.md`): every change to one is told to [synced], and
- * [applySynced] takes in what changed on another device. Appearance, the tool
- * in hand and whether a pen has been seen stay on this device.
+ * [applySynced] takes in what changed on another device. Appearance and whether
+ * a pen has been seen stay on this device; the tool in hand is not kept at all.
  */
 class SettingsStore(private val context: Context, private val synced: SyncedSettings? = null) {
 
@@ -221,7 +221,6 @@ class SettingsStore(private val context: Context, private val synced: SyncedSett
     private fun readTools(prefs: Preferences): ToolState {
         val defaults = ToolState()
         return ToolState(
-            tool = Tool.fromId(prefs[TOOL]),
             pen = decode(prefs[PEN], Defaults.PEN),
             ballpoint = decode(prefs[BALLPOINT], Defaults.BALLPOINT),
             highlighter = decode(prefs[HIGHLIGHTER], Defaults.HIGHLIGHTER),
@@ -245,7 +244,6 @@ class SettingsStore(private val context: Context, private val synced: SyncedSett
     }
 
     internal companion object {
-        private val TOOL = stringPreferencesKey("tool")
         private val PEN = stringPreferencesKey("pen")
         private val BALLPOINT = stringPreferencesKey("ballpoint")
         private val HIGHLIGHTER = stringPreferencesKey("highlighter")
@@ -348,7 +346,6 @@ class SettingsStore(private val context: Context, private val synced: SyncedSett
                 if (previous == null || now != before()) prefs[key] = now
             }
             val was = previous ?: state
-            put(TOOL, state.tool.id) { was.tool.id }
             put(PEN, encode(state.pen)) { encode(was.pen) }
             put(BALLPOINT, encode(state.ballpoint)) { encode(was.ballpoint) }
             put(HIGHLIGHTER, encode(state.highlighter)) { encode(was.highlighter) }

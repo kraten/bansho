@@ -17,7 +17,6 @@ enum SettingsStore {
     }
 
     private enum Key {
-        static let tool = "tool"
         static let pen = "pen"
         static let ballpoint = "ballpoint"
         static let highlighter = "highlighter"
@@ -42,7 +41,6 @@ enum SettingsStore {
     static func loadTools() -> ToolState {
         let d = defaults
         var state = ToolState()
-        state.tool = Tool.from(id: d.string(forKey: Key.tool))
         state.pen = decode(d.string(forKey: Key.pen), fallback: Defaults.pen)
         state.ballpoint = decode(d.string(forKey: Key.ballpoint), fallback: Defaults.ballpoint)
         state.highlighter = decode(d.string(forKey: Key.highlighter), fallback: Defaults.highlighter)
@@ -88,7 +86,6 @@ enum SettingsStore {
             if let previous, before(previous) == now { return }
             d.set(now, forKey: key)
         }
-        put(Key.tool, state.tool.id) { $0.tool.id }
         put(Key.pen, encode(state.pen)) { encode($0.pen) }
         put(Key.ballpoint, encode(state.ballpoint)) { encode($0.ballpoint) }
         put(Key.highlighter, encode(state.highlighter)) { encode($0.highlighter) }

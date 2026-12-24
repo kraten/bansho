@@ -70,11 +70,6 @@
     <string name="sync_problem_update">Update Bansho to keep syncing</string>
     <string name="sync_problem_failed">Last sync did not finish. Trying again soon</string>
     <string name="sync_mark_label">Sync: %1$s</string>
-    <string name="sync_mark_offline">Offline</string>
-    <string name="sync_mark_sign_in">Sign in</string>
-    <string name="sync_mark_full">Storage full</string>
-    <string name="sync_mark_update">Update Bansho</string>
-    <string name="sync_mark_failed">Not synced</string>
     <string name="sync_failure_no_play">Connecting Google Drive needs Google Play services, which this device does not have.</string>
     <string name="sync_failure_not_registered">Google does not know this copy of Bansho yet, so it cannot connect.</string>
     <string name="sync_failure_offline">Bansho could not reach Google. Check your connection and try again.</string>

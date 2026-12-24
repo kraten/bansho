@@ -235,6 +235,12 @@ enum CanvasScenes {
             canvas.redrawPages()
         case "editor-focused":
             canvas.editor.focused = true
+        case "editor-nothing-in-hand":
+            canvas.editor.tools.tool = .hand
+        case "editor-tool-clicks":
+            Task { await ToolClicks.run(canvas) }
+        case "editor-tray-swipes":
+            Task { await TraySwipes.run(canvas) }
         case "notebook-far-in":
             // As far in as it goes, on the small print of the second page.
             canvas.surface.setZoomScale(canvas.surface.maximumZoomScale, animated: false)

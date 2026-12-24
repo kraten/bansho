@@ -12,7 +12,7 @@ import UIKit
 enum SyncClicks {
     private static var failed = 0
 
-    private static func check(_ what: String, _ holds: Bool) {
+    static func check(_ what: String, _ holds: Bool) {
         if !holds { failed += 1 }
         print("\(holds ? "ok  " : "FAIL") \(what)")
     }
@@ -32,7 +32,11 @@ enum SyncClicks {
         } else {
             await offer()
         }
-        print(failed == 0 ? "sync clicks: all passed" : "sync clicks: \(failed) failed")
+        finish("sync clicks")
+    }
+
+    static func finish(_ name: String) -> Never {
+        print(failed == 0 ? "\(name): all passed" : "\(name): \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }
 
@@ -58,8 +62,10 @@ enum SyncClicks {
 
     private static func offer() async {
         check("a few notebooks bring the offer", shows(S.syncOfferKeepTitle) && shows(S.syncContinueWithGoogle))
+        check("in the create button's place", !shows(S.libraryCreate))
         await press(S.actionNotNow)
         check("Not now puts it away", !shows(S.syncOfferKeepTitle))
+        check("and the create button is back", shows(S.libraryCreate))
         check("on this device, under Android's name", offerDefaults.bool(forKey: "sync_suggestion_dismissed"))
         let later = SyncOfferChoices(defaults: offerDefaults)
         let shelf = LibraryShelf(loading: false, liveNotebooks: 12)
@@ -70,7 +76,7 @@ enum SyncClicks {
 
     // MARK: The screen, as a screen reader sees it
 
-    private static func press(_ label: String) async {
+    static func press(_ label: String) async {
         guard let element = find(label) else {
             check("found \"\(label)\" to press", false)
             return
@@ -79,7 +85,10 @@ enum SyncClicks {
         try? await Task.sleep(for: .milliseconds(700))
     }
 
-    private static func shows(_ label: String) -> Bool { find(label) != nil }
+    static func shows(_ label: String) -> Bool { find(label) != nil }
+
+    /// Where the thing with this name is, on the screen.
+    static func place(_ label: String) -> CGRect? { find(label)?.accessibilityFrame }
 
     private static func find(_ label: String) -> NSObject? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)

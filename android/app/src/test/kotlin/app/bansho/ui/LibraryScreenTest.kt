@@ -1,6 +1,9 @@
 package app.bansho.ui
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,18 +18,19 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import app.bansho.data.linked.LinkedFolder
 import app.bansho.data.sync.CloudSync
 import app.bansho.data.sync.Progress
 import app.bansho.data.sync.drive.DriveSpace
-import app.bansho.sync.GoogleDrive
 import app.bansho.model.Folder
 import app.bansho.model.Paper
 import app.bansho.model.PaperTemplate
 import app.bansho.model.PaperTone
 import app.bansho.settings.LibrarySort
+import app.bansho.sync.GoogleDrive
 import app.bansho.ui.library.FolderItem
 import app.bansho.ui.library.LibraryCallbacks
 import app.bansho.ui.library.LibraryScreen
@@ -93,8 +97,11 @@ class LibraryScreenTest {
         dismissImportFailure = { log += "dismissImport" },
     )
 
-    private fun show(state: LibraryUiState, dark: Boolean = false) {
-        compose.setContent { BanshoTheme(dark = dark) { LibraryScreen(state, Fixtures.covers, callbacks()) } }
+    private fun show(state: LibraryUiState, dark: Boolean = false) = show(dark) { state }
+
+    /** Shows a library whose state a test goes on to change. */
+    private fun show(dark: Boolean = false, state: () -> LibraryUiState) {
+        compose.setContent { BanshoTheme(dark = dark) { LibraryScreen(state(), Fixtures.covers, callbacks()) } }
     }
 
     private fun capture(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
@@ -168,7 +175,7 @@ class LibraryScreenTest {
     fun onAPhoneTheGreetingKeepsClearOfTheButtonsBesideIt() {
         val status = CloudSync.Status(account = "student@gmail.com", problem = CloudSync.Problem.OFFLINE)
         show(Fixtures.populated.copy(cloud = status))
-        compose.onNodeWithText("Offline").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Sync: Offline. Syncs when you are back online").assertIsDisplayed()
         capture("library-phone-sync")
     }
 
@@ -497,6 +504,9 @@ class LibraryScreenTest {
     fun anEmptyLibraryOffersToBringNotebooksOverFromGoogleDrive() {
         show(Fixtures.firstRun)
         compose.onNodeWithText("Already use Bansho?").assertIsDisplayed()
+        // It stands in the create button's place; the shelf itself has ways to start.
+        compose.onNodeWithContentDescription("Create").assertDoesNotExist()
+        compose.onNodeWithText("New notebook").assertIsDisplayed()
         capture("library-first-run")
         compose.onNodeWithText("Continue with Google").performClick()
         compose.onNodeWithText("Not now").performClick()
@@ -517,6 +527,26 @@ class LibraryScreenTest {
         capture("library-sync-offer")
         compose.onNodeWithText("Not now").performClick()
         assertThat(log).containsExactly("dismissSyncOffer:KEEP_EVERYWHERE")
+    }
+
+    @Test
+    fun theCreateButtonIsBackOnceTheOfferIsPutAway() {
+        var state by mutableStateOf(Fixtures.populated.copy(liveNotebooks = 8))
+        compose.setContent { BanshoTheme(dark = false) { LibraryScreen(state, Fixtures.covers, callbacks()) } }
+        compose.onNodeWithContentDescription("Create").assertDoesNotExist()
+        state = state.copy(syncSuggestionDismissed = true)
+        compose.onNodeWithText("Your notebooks, everywhere").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Create").assertIsDisplayed()
+    }
+
+    @Test
+    fun whereACardWentIsSaidBesideTheOffer() {
+        show(Fixtures.populated.copy(liveNotebooks = 8))
+        compose.carry("Lab journal", "Exam prep")
+        captureScreen("library-moved-notice-beside-offer")
+        val undo = compose.onNodeWithText("Undo").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val offer = compose.onNodeWithText("Continue with Google").fetchSemanticsNode().boundsInRoot
+        assertThat(undo.right).isLessThan(offer.left)
     }
 
     @Test
@@ -612,9 +642,9 @@ class LibraryScreenTest {
             problem = CloudSync.Problem.OFFLINE,
         )
         show(Fixtures.populated.copy(cloud = status))
-        compose.onNodeWithText("Offline").assertIsDisplayed()
+        compose.onNodeWithText("Offline").assertDoesNotExist()
         captureScreen("library-sync-mark-offline")
-        compose.onNodeWithText("Offline").performClick()
+        compose.onNodeWithContentDescription("Sync: Offline. Syncs when you are back online").performClick()
         compose.onNodeWithText("Offline. Syncs when you are back online").assertIsDisplayed()
         compose.onNodeWithText("Try again").performClick()
         assertThat(log).containsExactly("syncNow")
@@ -630,11 +660,56 @@ class LibraryScreenTest {
     }
 
     @Test
+    @Config(qualifiers = PHONE)
+    fun theGreetingStaysWhereItIsHoweverSyncStands() {
+        val synced = CloudSync.Status(account = "student@gmail.com", lastSync = System.currentTimeMillis())
+        var state by mutableStateOf(Fixtures.populated.copy(cloud = synced))
+        show { state }
+        fun greeting() = compose.onNode(hasText("Good", substring = true)).fetchSemanticsNode().boundsInRoot
+        val before = greeting()
+        for (problem in CloudSync.Problem.entries) {
+            state = state.copy(cloud = synced.copy(problem = problem))
+            compose.waitForIdle()
+            assertThat(greeting()).isEqualTo(before)
+        }
+        captureScreen("library-phone-sync-trouble")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theNewNotebookDialogFitsAPhone() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Create").performClick()
+        compose.onNodeWithText("New notebook").performClick()
+        for (name in listOf("Blank", "Ruled", "Grid", "Dots", "Cornell")) compose.onNodeWithContentDescription(name).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cover colour 6").assertIsDisplayed()
+        for (name in listOf("A4", "Letter", "Portrait", "Landscape", "Cancel", "Create")) compose.onNodeWithText(name).assertIsDisplayed()
+        // No sheet is squeezed: the five are the same width.
+        val widths = listOf("Blank", "Cornell").map { compose.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.width }
+        assertThat(widths[0]).isWithin(1f).of(widths[1])
+        captureScreen("library-phone-new-notebook")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h560dp-xhdpi")
+    fun onAShortScreenTheNewNotebookDialogKeepsItsButtons() {
+        show(Fixtures.populated)
+        compose.onNodeWithContentDescription("Create").performClick()
+        compose.onNodeWithText("New notebook").performClick()
+        compose.onNodeWithText("Create").assertIsDisplayed()
+        // The last colour is all there, however narrow the phone.
+        val screen = compose.onNodeWithText("Create").fetchSemanticsNode().boundsInRoot.right
+        assertThat(compose.onNodeWithContentDescription("Cover colour 6").fetchSemanticsNode().boundsInRoot.right).isAtMost(screen)
+        captureScreen("library-short-new-notebook")
+        compose.onNodeWithText("Landscape").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun aSyncThatNeedsSigningInAgainOffersIt() {
         val status = CloudSync.Status(account = "student@gmail.com", problem = CloudSync.Problem.SIGN_IN)
         show(Fixtures.populated.copy(cloud = status), dark = true)
         captureScreen("library-sync-mark-sign-in-dark")
-        compose.onNodeWithText("Sign in").performClick()
+        compose.onNodeWithContentDescription("Sync: Sign in again to keep syncing").performClick()
         compose.onNodeWithText("Sign in again to keep syncing").assertIsDisplayed()
         captureScreen("library-sync-sign-in-dark")
         compose.onNodeWithText("Sign in again").performClick()

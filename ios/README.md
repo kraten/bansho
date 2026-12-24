@@ -57,6 +57,28 @@ choose your team under Signing & Capabilities, plug the device in and press
 Run. With a free Apple ID the app stops opening after seven days; TestFlight
 and the App Store need the paid Apple Developer Program.
 
+## Making the file people install
+
+Each release has an `.ipa`: the app for real devices, not signed, because
+whoever installs it signs it with their own Apple Account. Build it from a clean
+`main`, with the client id for sync in place (see "Google Drive sync"). The two
+stripping settings take this computer's folder names out of the app:
+
+```bash
+xcodebuild -project ios/Bansho.xcodeproj -scheme Bansho -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/bansho-ipa CODE_SIGNING_ALLOWED=NO DEPLOYMENT_POSTPROCESSING=YES STRIP_INSTALLED_PRODUCT=YES build
+```
+
+```bash
+mkdir -p /tmp/bansho-ipa/pack/Payload && ditto --norsrc --noextattr /tmp/bansho-ipa/Build/Products/Release-iphoneos/Bansho.app /tmp/bansho-ipa/pack/Payload/Bansho.app
+```
+
+```bash
+cd /tmp/bansho-ipa/pack && zip -qryX ../bansho-0.1.1.ipa Payload
+```
+
+Its release is tagged `ios-v` and the version. The homepage links to the file by
+name and gives its size, both in `web/index.html`.
+
 ## Seeing a screen without a device
 
 Debug builds also run on the Mac through Mac Catalyst, which needs no

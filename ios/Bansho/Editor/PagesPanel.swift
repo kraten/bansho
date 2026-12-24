@@ -228,110 +228,23 @@ struct PagePaperDialog: View {
         let template = template ?? current.template
         let tone = tone ?? current.tone
         BanshoDialog(title: S.pagePaperTitle) {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
-                    ForEach(PaperTemplate.allCases, id: \.self) { option in
-                        PaperChoice(template: option, tone: tone, selected: option == template) { self.template = option }
-                    }
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    SectionLabel(S.dialogPaperTone)
-                    HStack(spacing: 0) {
-                        ForEach(PaperTone.allCases, id: \.self) { option in
-                            Swatch(color: Color(argb: option.argb), selected: option == tone, label: option.label) { self.tone = option }
+            DialogScroll {
+                VStack(alignment: .leading, spacing: 16) {
+                    PaperChoices(template: Binding(get: { template }, set: { self.template = $0 }), tone: tone)
+                    VStack(alignment: .leading, spacing: 4) {
+                        SectionLabel(S.dialogPaperTone)
+                        HStack(spacing: 0) {
+                            ForEach(PaperTone.allCases, id: \.self) { option in
+                                Swatch(color: Color(argb: option.argb), selected: option == tone, label: option.label) { self.tone = option }
+                            }
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         } actions: {
             TextAction(S.actionCancel, action: onDismiss)
             BanshoButton(S.paperApply, weight: .primary) { onApply(Paper(template: template, tone: tone)) }
         }
-    }
-}
-
-/// A small sheet showing a paper pattern, with its name under it: Android's
-/// `PaperChoice`, which the new-notebook dialog shows too.
-struct PaperChoice: View {
-    let template: PaperTemplate
-    let tone: PaperTone
-    let selected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Canvas { context, size in drawPaperChoice(&context, size, template: template, tone: tone) }
-                .padding(selected ? 4 : 0)
-                .frame(width: 54, height: 72)
-                .overlay { if selected { Rectangle().strokeBorder(Tone.accent, lineWidth: 2) } }
-            Text(template.label)
-                .font(BanshoType.note)
-                .foregroundStyle(selected ? Tone.ink : Tone.quiet)
-                .lineLimit(1)
-        }
-        .padding(4)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: action)
-        .accessibilityElement()
-        .accessibilityLabel(template.label)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-/// The marks of a paper on a small sheet, every 8 points, as Android's paper choice draws them.
-private func drawPaperChoice(_ context: inout GraphicsContext, _ size: CGSize, template: PaperTemplate, tone: PaperTone) {
-    context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(argb: tone.argb)))
-    let rule = Color(argb: tone.rulingArgb)
-    let accent = Color(argb: tone.accentRulingArgb)
-    let step: CGFloat = 8
-    let hair: CGFloat = 1
-    func line(_ a: CGPoint, _ b: CGPoint, _ color: Color, _ width: CGFloat = hair) {
-        var path = Path()
-        path.move(to: a)
-        path.addLine(to: b)
-        context.stroke(path, with: .color(color), lineWidth: width)
-    }
-    /// Evenly spaced positions across `extent`, centred, with at least half a step of margin at both ends.
-    func steps(_ extent: CGFloat) -> [CGFloat] {
-        let count = Int((extent - step) / step) + 1
-        let first = (extent - CGFloat(count - 1) * step) / 2
-        return (0..<count).map { first + CGFloat($0) * step }
-    }
-    switch template {
-    case .blank: break
-    case .ruled:
-        var y = step * 1.6
-        while y < size.height - step * 0.6 {
-            line(CGPoint(x: 0, y: y), CGPoint(x: size.width, y: y), rule)
-            y += step
-        }
-    case .grid:
-        for y in steps(size.height) { line(CGPoint(x: 0, y: y), CGPoint(x: size.width, y: y), rule) }
-        for x in steps(size.width) { line(CGPoint(x: x, y: 0), CGPoint(x: x, y: size.height), rule) }
-    case .dots:
-        for y in steps(size.height) {
-            for x in steps(size.width) {
-                let r = hair * 0.9
-                context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(accent))
-            }
-        }
-    case .cornell:
-        // As the page itself has it: a title band, the cue column beside the notes, the summary.
-        let head = step * 1.4
-        let cue = size.width * 0.3
-        let summary = size.height * 0.78
-        var y = head + step
-        while y < summary - step * 0.5 {
-            line(CGPoint(x: 0, y: y), CGPoint(x: size.width, y: y), rule)
-            y += step
-        }
-        y = summary + step
-        while y < size.height - step * 0.4 {
-            line(CGPoint(x: 0, y: y), CGPoint(x: size.width, y: y), rule)
-            y += step
-        }
-        line(CGPoint(x: 0, y: head), CGPoint(x: size.width, y: head), accent, hair * 1.5)
-        line(CGPoint(x: cue, y: head), CGPoint(x: cue, y: summary), accent, hair * 1.5)
-        line(CGPoint(x: 0, y: summary), CGPoint(x: size.width, y: summary), accent, hair * 1.5)
     }
 }

@@ -57,6 +57,8 @@ function paperChoice(template: PaperTemplate, tone: PaperTone, selected: boolean
   // Chosen, the sheet stands inside a blue edge, four pixels in.
   const inset = selected ? 4 : 0;
   const { canvas, ctx } = sharpCanvas(54 - inset * 2, 72 - inset * 2);
+  // The sheet decides how large it is shown, as it is smaller on a phone.
+  canvas.style.width = canvas.style.height = "";
   drawSheet(ctx, template, 54 - inset * 2, 72 - inset * 2, tone);
   const choice = h(
     "button",

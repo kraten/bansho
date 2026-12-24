@@ -41,15 +41,36 @@ function memory(): Storage {
   };
 }
 
+describe("nothing in hand", () => {
+  test("is how every notebook opens, whatever was held in the last one", () => {
+    const storage = memory();
+    const tools = defaultTools();
+    expect(tools.tool).toBe("hand");
+    tools.tool = "highlighter";
+    tools.highlighter.colorIndex = 4;
+    storeTools(tools, storage);
+    expect(loadStoredTools(storage).tool).toBe("hand");
+    expect(loadStoredTools(storage).highlighter.colorIndex).toBe(4);
+    // Kept by the app before this was so.
+    storage.setItem(TOOLS_KEY, JSON.stringify({ ...tools, tool: "pen" }));
+    expect(loadStoredTools(storage).tool).toBe("hand");
+  });
+
+  test("has no ink, no width and nothing to draw with", () => {
+    expect(presetOf(defaultTools(), "hand")).toBeNull();
+    expect(hasInk("hand")).toBe(false);
+    expect(drawsVectors("hand")).toBe(false);
+  });
+});
+
 describe("the tools start as Android's do", () => {
   test("in the same order, with the same ids", () => {
-    expect(TOOLS).toEqual(["pen", "ballpoint", "highlighter", "eraser", "lasso", "shape", "text", "arrow"]);
+    expect(TOOLS).toEqual(["pen", "ballpoint", "highlighter", "eraser", "lasso", "shape", "text", "arrow", "hand"]);
     expect(SHAPE_KINDS).toEqual(["line", "arrow", "rectangle", "ellipse", "triangle", "diamond"]);
   });
 
   test("with Android's inks, widths and picks", () => {
     const tools = defaultTools();
-    expect(tools.tool).toBe("pen");
     expect(hexColor(colorOf(tools.pen))).toBe("#1c2120");
     expect(sizeOf(tools.pen)).toBe(1.4);
     expect(hexColor(colorOf(tools.ballpoint))).toBe("#27479b");
@@ -171,7 +192,7 @@ describe("the tools are kept between visits", () => {
     const storage = memory();
     storeTools(tools, storage);
     expect(storage.getItem(TOOLS_KEY)).not.toBeNull();
-    expect(loadStoredTools(storage)).toEqual(tools);
+    expect(loadStoredTools(storage)).toEqual({ ...tools, tool: "hand" });
   });
 
   test("nothing kept, or a record that cannot be read, gives the defaults", () => {
@@ -194,7 +215,6 @@ describe("the tools are kept between visits", () => {
       eraserIndex: 3,
       textFont: "comic-sans",
     });
-    expect(tools.tool).toBe("pen");
     expect(tools.pen.colors).toEqual(DEFAULTS.PEN.colors);
     expect(tools.pen.sizes).toEqual(DEFAULTS.PEN.sizes);
     expect(tools.pen.sizeIndex).toBe(1);
@@ -227,7 +247,6 @@ describe("the tools are kept between visits", () => {
       shapeLook: { fillColor: 0, fillStyle: "solid", strokeStyle: "dashed", roughness: 0, roundEdges: false },
       eraserIndex: 0,
     });
-    expect(tools.tool).toBe("shape");
     expect(tools.pen.colorIndex).toBe(0);
     expect(sizeOf(tools.pen)).toBe(2);
     expect(tools.shapeKind).toBe("diamond");

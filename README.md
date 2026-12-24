@@ -16,7 +16,7 @@ what a student copies down.
 | --- | --- |
 | **Android** | Download the `.apk` from [Releases](https://github.com/kraten/bansho/releases) and open it. Android 10 or later. |
 | **Web** | Open [bansho.kraten.dev/app](https://bansho.kraten.dev/app/). Your notebooks are kept in the browser. |
-| **iPad and iPhone** | No download yet. [Build it with Xcode](ios/README.md#building). iOS 18 or later. |
+| **iPad and iPhone** | A test version. Download the `.ipa` from [Releases](https://github.com/kraten/bansho/releases) and install it from a computer: the steps are beside it. iOS 18 or later. |
 
 This is an early version. Expect rough edges, and keep a copy of anything
 important.
