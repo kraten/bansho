@@ -113,6 +113,16 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # CodeQL reads Kotlin below 2.4.30 so far and stops at anything newer; the
+      # app is on 2.5. So this job alone builds its copy with an older Kotlin,
+      # and the app itself keeps its own. CodeQL's source reads 2.5 since
+      # December 2026: take this step out once a release of it does.
+      - name: Use a Kotlin that CodeQL reads
+        working-directory: android
+        run: |
+          sed -i 's/^kotlin = .*/kotlin = "2.4.21"/' gradle/libs.versions.toml
+          grep '^kotlin = "2.4.21"$' gradle/libs.versions.toml
+
       - name: Initialise CodeQL
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
