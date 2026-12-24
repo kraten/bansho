@@ -25,6 +25,8 @@ work = "2.12.0"
 playServicesAuth = "22.0.0"
 mlkitDigitalInk = "19.0.0"
 mlkitSubjectSegmentation = "16.0.0-beta1"
+# Not used by Bansho itself: raises the copy ML Kit brings in (see app/build.gradle.kts)
+okhttp = "4.12.1"
 
 # Kotlin libraries
 coroutines = "1.11.0"
@@ -67,6 +69,7 @@ androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 mlkit-digital-ink = { module = "com.google.mlkit:digital-ink-recognition", version.ref = "mlkitDigitalInk" }
 mlkit-subject-segmentation = { module = "com.google.android.gms:play-services-mlkit-subject-segmentation", version.ref = "mlkitSubjectSegmentation" }
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
