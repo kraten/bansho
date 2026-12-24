@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { DONATE_AT, withDonations } from "./src/site/donate";
 
 /** Where the Android app keeps the fonts typed words are set in. The web serves the same files. */
 const FONT_FOLDER = new URL("../android/app/src/main/res/font/", import.meta.url);
@@ -132,6 +133,18 @@ function stickerShelf(): Plugin {
   };
 }
 
+/** The parts of the site that ask for a donation: left out of a build until there is an address, shown in development all the same. */
+function donations(): Plugin {
+  let at = DONATE_AT;
+  return {
+    name: "bansho-donations",
+    configResolved({ command }) {
+      if (at === "" && command === "serve") at = "https://ko-fi.com/";
+    },
+    transformIndexHtml: { order: "pre", handler: (html) => withDonations(html, at) },
+  };
+}
+
 /**
  * The headers `public/_headers` gives every page on Cloudflare Pages, so that
  * `npm run preview` serves the build under the same content security policy.
@@ -152,16 +165,27 @@ function siteHeaders(): Record<string, string> {
 }
 
 // A static site: `npm run build` writes plain files to dist/, which any static
-// host can serve. Nothing here talks to a server at run time.
+// host can serve. Nothing here talks to a server at run time. Three pages:
+// the homepage at `/`, the app at `/app/` and the privacy page at
+// `/privacy/`. Every address is from the site's root, so the fonts and
+// stickers the app and the homepage share are served once, at `/fonts/` and
+// `/stickers/`.
 export default defineConfig({
-  base: "./",
-  plugins: [textFonts(), stickerShelf()],
+  base: "/",
+  plugins: [textFonts(), stickerShelf(), donations()],
   build: {
     outDir: "dist",
     target: "es2022",
     sourcemap: true,
-    // One script, and every browser it targets preloads modules itself: no polyfill is shipped.
+    // Every browser it targets preloads modules itself: no polyfill is shipped.
     modulePreload: { polyfill: false },
+    rolldownOptions: {
+      input: {
+        home: fileURLToPath(new URL("./index.html", import.meta.url)),
+        app: fileURLToPath(new URL("./app/index.html", import.meta.url)),
+        privacy: fileURLToPath(new URL("./privacy/index.html", import.meta.url)),
+      },
+    },
   },
   preview: {
     headers: siteHeaders(),

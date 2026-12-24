@@ -15,6 +15,7 @@ import {
   type StrokeStyle,
   type VectorStyle,
 } from "../model/vector";
+import { browserStorage } from "./storage";
 
 /*
  * Everything about the tools that can be changed, as Android's `ToolState`
@@ -325,14 +326,6 @@ export function storeTools(tools: ToolState, storage: Pick<Storage, "setItem"> |
     storage?.setItem(TOOLS_KEY, JSON.stringify(tools));
   } catch {
     // The tools are a convenience.
-  }
-}
-
-function browserStorage(): Storage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
   }
 }
 

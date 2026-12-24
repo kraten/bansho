@@ -14,7 +14,8 @@ just started, in [`ios`](ios/README.md). The web app, in
 [`web`](web/README.md), is the Android app in the browser: the library, and
 notebooks of pages with the same tray, bars, selection and pages overview,
 kept in the browser, and synced through your Google Drive with the other apps
-if you turn sync on.
+if you turn sync on. Its homepage is [bansho.kraten.dev](https://bansho.kraten.dev),
+with the app at [bansho.kraten.dev/app](https://bansho.kraten.dev/app/).
 
 The Android app builds, and its document logic, storage and every screen are
 covered by automated tests. The writing surface itself still needs its pass on

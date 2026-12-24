@@ -6,13 +6,14 @@
  * everything written, when it is left.
  */
 
+import "./stage.css";
 import { EditorChrome, editorBarReach, hideTip, trayShown, type EditorChromeState, type ExportState, type PageFlow, type PageInfo, type PictureFailure } from "../editor";
 import { drawElement } from "../ink/draw";
 import { drawPaper, isDarkTone } from "../ink/paper";
 import { newImage, newSticker, newTable, newWebCard, youTubeId } from "../ink/place";
 import { fetchVideoPreview } from "../ink/previews";
 import { closeAllPopups, mountTray, TOOL_KEYS, type Tray } from "../tray";
-import type { LibraryStore } from "../store/types";
+import type { NotebookStore } from "../store/types";
 import { h } from "../ui/dom";
 import { NotebookSession, type PageEntry } from "./notebook";
 import { exportPdf } from "./pdf";
@@ -30,6 +31,8 @@ export interface EditorScreenActions {
   back(): void;
   /** The page in view changed, counted from one, so the address can keep it. */
   pageShown(page: number): void;
+  /** Whether keys are meant for the notebook just now. Always, unless it shares its window with a page of other things. */
+  listening?(): boolean;
 }
 
 /** Whether the app is drawn dark just now: by its own choice, or the system's. */
@@ -67,7 +70,7 @@ export class EditorScreen {
 
   constructor(
     root: HTMLElement,
-    store: LibraryStore,
+    store: NotebookStore,
     notebookId: string,
     private readonly actions: EditorScreenActions,
     private readonly startPage = 0,
@@ -87,6 +90,7 @@ export class EditorScreen {
       locked: () => this.locked,
       focused: () => this.focused,
       horizontal: () => this.flow === "horizontal",
+      listening: () => this.actions.listening?.() ?? true,
       topReserve: () => editorBarReach(this.element.clientWidth),
       bottomReserve: () => this.tray.reach,
       dark: appIsDark,
@@ -277,6 +281,17 @@ export class EditorScreen {
     for (const popup of document.querySelectorAll(".ed-popup")) popup.remove();
     hideTip();
     await this.session.close();
+  }
+
+  /** Turns to a page, counted from nought. */
+  showPage(index: number, animated = true): void {
+    this.surface.finishTyping();
+    this.surface.scrollToPage(index, animated);
+  }
+
+  /** Where a point of a page lies on the screen's own ground just now, and how large a page point is there. */
+  placeOf(pageId: string, x: number, y: number): { x: number; y: number; scale: number } | null {
+    return this.surface.placeOf(pageId, x, y);
   }
 
   /** Writes what is waiting, now. */
@@ -570,7 +585,7 @@ export class EditorScreen {
   private listenKeys(): void {
     const keyTools = new Map<string, Tool>(TOOLS.map((tool) => [TOOL_KEYS[tool].toLowerCase(), tool] as const));
     const handler = (e: KeyboardEvent): void => {
-      if (e.defaultPrevented || this.destroyed) return;
+      if (e.defaultPrevented || this.destroyed || this.actions.listening?.() === false) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
       if (document.querySelector(".ed-popup-dialog")) return;

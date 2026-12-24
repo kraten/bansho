@@ -51,7 +51,8 @@ Realtime collaboration comes after plain sync is solid.
   other web pages and cannot take a picture's background out. Next are trying
   sync against a real Google account, a quieter way to renew Google's access
   than a tap after each hour (the browser has no Play services to do it), and
-  snapping while sizing. It is live at https://bansho.kratenhq.workers.dev.
+  snapping while sizing. Its homepage is https://bansho.kraten.dev, and the app is
+  at https://bansho.kraten.dev/app/.
 
 ## Later
 
