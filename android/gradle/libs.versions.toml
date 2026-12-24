@@ -26,7 +26,7 @@ playServicesAuth = "22.0.0"
 mlkitDigitalInk = "19.0.0"
 mlkitSubjectSegmentation = "16.0.0-beta1"
 # Not used by Bansho itself: raises the copy ML Kit brings in (see app/build.gradle.kts)
-okhttp = "4.12.1"
+okhttp = "5.5.1"
 
 # Kotlin libraries
 coroutines = "1.11.0"
