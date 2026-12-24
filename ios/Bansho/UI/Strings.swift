@@ -276,24 +276,31 @@ enum S {
     static func fillColour(_ a1: Int) -> String { String(format: String(localized: "fill_colour", defaultValue: "Fill %1$ld"), a1) }
     static func textSizePoints(_ a1: Int) -> String { String(format: String(localized: "text_size_points", defaultValue: "%1$ld pt"), a1) }
     static var writeToType: String { String(localized: "write_to_type", defaultValue: "Write to type") }
-    static var writeToTypeOff: String { String(localized: "write_to_type_off", defaultValue: "Write beside a box of words with the pen, and your writing is typed into it.") }
-    static var writeToTypePreparing: String { String(localized: "write_to_type_preparing", defaultValue: "Getting the handwriting reader…") }
-    static var writeToTypeReady: String { String(localized: "write_to_type_ready", defaultValue: "Write beside the box with the pen; your words are typed in.") }
-    static var writeToTypeFailed: String { String(localized: "write_to_type_failed", defaultValue: "The handwriting reader could not be fetched. Turn this on again to retry.") }
-    static func writeToTypeNotice(_ a1: String) -> String { String(format: String(localized: "write_to_type_notice", defaultValue: "Bansho reads your writing on this tablet with Google's ML Kit. Turning this on fetches Google's handwriting reader for %1$@ once, about 20 MB.\n\nWhile it is on, ML Kit sends Google usage diagnostics: the device model, the app's version, an identifier for this install, the language and timings. Your writing is not sent. You can turn it off here at any time."), a1) }
+    static var writeToTypeOff: String { String(localized: "write_to_type_off", defaultValue: "Write next to a text box with the pen, and it turns into typed text.") }
+    static var writeToTypePreparing: String { String(localized: "write_to_type_preparing", defaultValue: "This takes a few seconds") }
+    static var writeToTypeDownloading: String { String(localized: "write_to_type_downloading", defaultValue: "Setting up Write to type") }
+    static func writeToTypeAmount(_ a1: Int, _ a2: Int) -> String { String(format: String(localized: "write_to_type_amount", defaultValue: "Downloading, %1$ld of about %2$ld MB"), a1, a2) }
+    static var writeToTypeNearly: String { String(localized: "write_to_type_nearly", defaultValue: "Almost done") }
+    static var writeToTypeStalled: String { String(localized: "write_to_type_stalled", defaultValue: "Download paused. Check your internet.") }
+    static var writeToTypeReady: String { String(localized: "write_to_type_ready", defaultValue: "On. Write next to a text box with the pen, and it turns into typed text.") }
+    static var writeToTypeFailed: String { String(localized: "write_to_type_failed", defaultValue: "Setup didn't finish. Check your internet.") }
+    static var writeToTypeNowReady: String { String(localized: "write_to_type_now_ready", defaultValue: "Ready. Write next to a text box and your words are typed in.") }
+    static var writeToTypeNotice: String { String(localized: "write_to_type_notice", defaultValue: "This needs a one-time download, about 15 MB. It sends Google usage data, never your handwriting.") }
+    static var sentQuestion: String { String(localized: "sent_question", defaultValue: "What is sent?") }
+    static var writeToTypeSent: String { String(localized: "write_to_type_sent", defaultValue: "Your device model, the app version, an ID for this install, the language and timings.") }
     static var writeToTypeAccept: String { String(localized: "write_to_type_accept", defaultValue: "Turn on") }
     static var writeToTypeDecline: String { String(localized: "write_to_type_decline", defaultValue: "Not now") }
     static var selectionRemoveBackground: String { String(localized: "selection_remove_background", defaultValue: "Remove background") }
     static var cutoutNoticeTitle: String { String(localized: "cutout_notice_title", defaultValue: "Remove the background?") }
-    static var cutoutNotice: String { String(localized: "cutout_notice", defaultValue: "Bansho finds what a picture is of with Google's subject finder, part of ML Kit, run on this tablet through Google Play services. The first time, Play services fetches the finder. While it runs, ML Kit sends Google usage diagnostics: the device model, the app's version, an identifier for this install and timings. Your picture is not sent. The original picture is kept, so Undo brings it back.") }
+    static var cutoutNotice: String { String(localized: "cutout_notice", defaultValue: "The first time, this downloads a tool from Google. It sends Google usage data, never your picture. Undo brings the background back.") }
+    static var cutoutSent: String { String(localized: "cutout_sent", defaultValue: "Your device model, the app version, an ID for this install and timings.") }
     static var cutoutAgree: String { String(localized: "cutout_agree", defaultValue: "Remove") }
     static var cutoutWorking: String { String(localized: "cutout_working", defaultValue: "Removing the background") }
     static var cutoutFailedTitle: String { String(localized: "cutout_failed_title", defaultValue: "The background stayed") }
     static var cutoutMissing: String { String(localized: "cutout_missing", defaultValue: "This picture's file is not on this tablet yet. Try again once it has synced.") }
     static var cutoutNothing: String { String(localized: "cutout_nothing", defaultValue: "Nothing in this picture stood out from its background.") }
     static var cutoutUnavailable: String { String(localized: "cutout_unavailable", defaultValue: "Google's subject finder could not be reached. It needs Google Play services, and a connection the first time.") }
-    static var writeToTypeOfferTitle: String { String(localized: "write_to_type_offer_title", defaultValue: "Type what you write?") }
-    static func writeToTypeOffer(_ a1: String) -> String { String(format: String(localized: "write_to_type_offer", defaultValue: "Writing beside a box of words can be typed into it. Bansho reads your writing on this tablet with Google's ML Kit: turning this on fetches Google's handwriting reader for %1$@ once, about 20 MB, and while it is on ML Kit sends Google usage diagnostics (the device model, the app's version, an identifier for this install, the language and timings). Your writing is not sent. You can turn it off on the text tool's card at any time."), a1) }
+    static var writeToTypeOfferTitle: String { String(localized: "write_to_type_offer_title", defaultValue: "Turn handwriting into text?") }
     static var colourAnyClose: String { String(localized: "colour_any_close", defaultValue: "Close the colour picker") }
     static var colourField: String { String(localized: "colour_field", defaultValue: "Shade") }
     static var colourHue: String { String(localized: "colour_hue", defaultValue: "Hue") }

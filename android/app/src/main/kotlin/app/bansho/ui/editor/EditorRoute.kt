@@ -65,11 +65,16 @@ internal fun EditorRoute(
     val writingAsked by writeToType.asked.collectAsState(initial = true)
     // The first time the pen writes beside a box of words, while writing to type is off: ask once.
     var offeringWriting by remember { mutableStateOf(false) }
-    val writeControl = WriteToTypeControl(
-        state = writing,
-        language = writeToType.language.getDisplayLanguage(writeToType.language),
-        turn = { on -> if (on) writeToType.turnOn() else writeToType.turnOff() },
-    )
+    val writingAwaited by writeToType.awaited.collectAsState()
+    val writeControl = remember(writeToType, writing, writingAwaited) {
+        WriteToTypeControl(
+            state = writing,
+            download = writeToType.download,
+            awaited = writingAwaited,
+            told = writeToType::told,
+            turn = { on -> if (on) writeToType.turnOn() else writeToType.turnOff() },
+        )
+    }
     FastestRefreshRate()
     val session = viewModel.session
     val context = LocalContext.current
@@ -272,7 +277,6 @@ internal fun EditorRoute(
     }
     if (offeringWriting) {
         WriteToTypeOffer(
-            language = writeControl.language,
             onTurnOn = {
                 offeringWriting = false
                 writeToType.turnOn()

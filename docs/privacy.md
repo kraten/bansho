@@ -47,7 +47,7 @@ Android only, and off until you turn it on. You write beside a box of words and
 your writing is typed into it.
 
 Google's ML Kit reads the writing on your tablet, after you accept a notice.
-Turning it on downloads the reader for your language once, about 20 MB. Your
+Turning it on downloads the reader for your language once, about 15 MB. Your
 writing is not sent. While it is on, ML Kit sends Google usage diagnostics: the
 device model, the app's version, an identifier for this install, the language
 and timings. Turning it off stops ML Kit.

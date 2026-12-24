@@ -187,10 +187,16 @@ thumbnails over the editor.
   read and typed into the box at the cursor, a space put between words; a
   quick tap beside the box still ends the typing. It is read on the tablet by
   Google's ML Kit, the owner's choice over the keyboard's own handwriting. It
-  is off until turned on on the text card, which first shows, in the card,
-  what it fetches (the reader for the device's language, about 20 MB) and
-  what ML Kit sends Google (usage diagnostics, not the writing); only an
-  agreement turns it on. By the owner's wish it is also offered once, the
+  is off until turned on on the text card, which first says, in the card and
+  in two sentences, that it is one download of about 15 MB and that ML Kit
+  sends Google usage data; "What is sent?" opens the exact list. The owner
+  found the full text too much to read. Only an agreement turns it on. While
+  the reader downloads, a bar with the megabytes so far stands on the card and
+  over the top of the page. It is there from the tap: the first time, ML Kit
+  spends some seconds on its own list of languages before it asks for
+  anything. It says when nothing is arriving, and ends in "ready"
+  or in "Try again", which does not ask again. ML Kit tells no progress, so
+  the bar measures the folder its downloader writes to. By the owner's wish it is also offered once, the
   first time the pen writes beside an open box: the same notice, as a dialog,
   and asked only that once per device, whatever the answer. It is set per device and never syncs, and until it
   is on ML Kit does not start: its own start at launch is taken out of the

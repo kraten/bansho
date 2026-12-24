@@ -105,10 +105,12 @@ import app.bansho.ui.components.Swatch
 import app.bansho.ui.components.TextAction
 import app.bansho.ui.components.floatShadow
 import app.bansho.ui.editor.tray.FontChoices
+import app.bansho.ui.editor.tray.LocalWriteToType
 import app.bansho.ui.editor.tray.PaperPanel
 import app.bansho.ui.editor.tray.SelectionStyle
 import app.bansho.ui.editor.tray.ToolTray
 import app.bansho.ui.editor.tray.TrayReachWithMenu
+import app.bansho.ui.editor.tray.WriteToTypeNote
 import app.bansho.ui.editor.tray.label
 import app.bansho.ui.icons.BanshoIcons
 import app.bansho.ui.library.NameDialog
@@ -240,6 +242,8 @@ internal fun EditorScreen(
                     FetchingNote(Modifier.align(Alignment.TopCenter).padding(top = barReach))
                 } else if (state.cuttingOut) {
                     FetchingNote(Modifier.align(Alignment.TopCenter).padding(top = barReach), R.string.cutout_working)
+                } else {
+                    LocalWriteToType.current?.let { WriteToTypeNote(it, Modifier.align(Alignment.TopCenter).padding(top = barReach)) }
                 }
                 if (state.zoomPercent != 100 && !state.focused) {
                     // Beside the tray where the screen is wide enough for both, otherwise above it.

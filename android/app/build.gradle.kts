@@ -34,8 +34,8 @@ android {
         applicationId = "app.bansho"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
     }
 
     signingConfigs {
@@ -143,6 +143,21 @@ abstract class CopyNotices : DefaultTask() {
         folder.deleteRecursively()
         folder.mkdirs()
         notices.files.forEach { it.copyTo(folder.resolve(it.name), overwrite = true) }
+    }
+}
+
+// ML Kit makes its parts by name, with their empty constructor. R8 cannot see
+// that and may drop it, and then only a release crashes, where no test runs.
+// So a release without those constructors is not built.
+tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach {
+    val kept = layout.buildDirectory.file("outputs/mapping/release/seeds.txt")
+    doLast {
+        val lines = kept.get().asFile.readLines().toSet()
+        val parts = lines.filter { it.startsWith("com.google.mlkit.") && it.endsWith("Registrar") }
+        val broken = parts.filter { "$it: ${it.substringAfterLast('.')}()" !in lines }
+        if (parts.isEmpty() || broken.isNotEmpty()) {
+            throw GradleException("R8 dropped what ML Kit starts with (see proguard-rules.pro): ${broken.ifEmpty { listOf("every part") }}")
+        }
     }
 }
 
