@@ -154,6 +154,12 @@ export interface LibraryStore {
   blob(hash: string): Promise<Blob | null>;
 }
 
+/** What an open notebook asks of the library: its own row, its pages and their files. */
+export type NotebookStore = Pick<
+  LibraryStore,
+  "notebook" | "touchNotebook" | "updateNotebook" | "pages" | "addPage" | "putPage" | "updatePage" | "deletePage" | "loadPage" | "savePage" | "putBlob"
+>;
+
 /** What arrived from other devices: which notebooks, pages and settings changed. */
 export interface Incoming {
   /** Notebooks whose own row, pages or ink changed. */

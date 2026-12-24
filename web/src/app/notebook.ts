@@ -17,7 +17,7 @@ import { Editor } from "./editor";
 import { nextId } from "../model/ids";
 import { keyAfter, keyBefore, keyBetween, FIRST_KEY } from "../model/orderKey";
 import type { PageElement, PageFile } from "../model/pageFile";
-import type { LibraryStore, NotebookRecord, PageRecord, Paper } from "../store/types";
+import type { NotebookStore, NotebookRecord, PageRecord, Paper } from "../store/types";
 
 export type NotebookStatus = "loading" | "ready" | "missing";
 
@@ -117,7 +117,7 @@ export class NotebookSession {
 
   constructor(
     readonly notebookId: string,
-    readonly store: LibraryStore,
+    readonly store: NotebookStore,
   ) {}
 
   get canUndo(): boolean {

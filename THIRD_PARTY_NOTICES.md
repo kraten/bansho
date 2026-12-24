@@ -135,6 +135,25 @@ following work by others.
 > FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 > OTHER DEALINGS IN THE FONT SOFTWARE.
 
+### Cooper*, the homepage's headline face
+
+- Files: `web/src/site/fonts/Cooper-Medium.woff2` and `Cooper-SemiBold.woff2`,
+  from https://github.com/indestructibletype/Cooper, with the licence beside
+  them as `web/src/site/fonts/OFL.txt`. Used by the web site's homepage and
+  privacy page only, not by any app.
+- Copyright 2024 The Cooper* Project Authors
+  (https://github.com/indestructibletype/Cooper)
+- Licence: SIL Open Font License, Version 1.1, the same terms as above
+
+### Kalam, as the homepage's handwriting
+
+- File: `web/src/site/hand.json`, the letters of Kalam
+  (`kalam.ttf`, listed above) traced into pen strokes by
+  `web/dev/handwriting.html`, with a lambda drawn for Bansho. Used by the web
+  site's homepage only, not by any app.
+- Copyright (c) 2014, Indian Type Foundry (info@indiantypefoundry.com).
+- Licence: SIL Open Font License, Version 1.1, the same terms as above
+
 ### Gradle wrapper
 
 - Files: `android/gradlew`, `android/gradlew.bat`,

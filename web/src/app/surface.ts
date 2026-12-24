@@ -98,6 +98,8 @@ export interface SurfaceHost {
   locked(): boolean;
   focused(): boolean;
   horizontal(): boolean;
+  /** Keys are meant for the pages just now. */
+  listening(): boolean;
   /** How far down the bars at the top reach, and up the tray at the foot. */
   topReserve(): number;
   bottomReserve(): number;
@@ -606,6 +608,12 @@ export class Surface {
     return { x: this.camera.toViewX(this.layout.left(index) + x), y: this.camera.toViewY(this.layout.top(index) + y) };
   }
 
+  /** Where a point of a page lies on the stage just now, and how large a page point is there. Null for a page that is not here. */
+  placeOf(pageId: string, x: number, y: number): { x: number; y: number; scale: number } | null {
+    const index = this.pageIndex(pageId);
+    return index < 0 ? null : { ...this.toView(index, x, y), scale: this.camera.scale };
+  }
+
   private viewPoint(event: { clientX: number; clientY: number }): Point {
     const rect = this.stage.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -828,7 +836,7 @@ export class Surface {
       gestureScale = gesture.scale;
     });
     on(window, "keydown", (e) => {
-      if (e.code === "Space" && !isTyping(e)) {
+      if (e.code === "Space" && !isTyping(e) && this.host.listening()) {
         this.spaceHeld = true;
         if (e.target === document.body) e.preventDefault();
       }

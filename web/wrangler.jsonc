@@ -8,5 +8,10 @@
   "compatibility_date": "2026-12-08",
   "assets": {
     "directory": "./dist"
-  }
+  },
+  // Served at bansho.kraten.dev, a custom domain on the kraten.dev zone in
+  // the same Cloudflare account: deploying makes its DNS record and its
+  // certificate. The workers.dev address keeps working beside it.
+  "routes": [{ "pattern": "bansho.kraten.dev", "custom_domain": true }],
+  "workers_dev": true
 }

@@ -1,0 +1,97 @@
+/* The editor's surface, and the box words are typed in. The app and the homepage's notebook both use it. */
+
+.editor-screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--tone-canvas);
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+
+.stage[data-tool="lasso"],
+.stage[data-tool="lasso"][data-over=""] {
+  cursor: default;
+}
+
+.stage[data-tool="text"] {
+  cursor: text;
+}
+
+.stage[data-over="move"] {
+  cursor: move;
+}
+
+.stage[data-over="scale"] {
+  cursor: nwse-resize;
+}
+
+.stage[data-over="turn"],
+.stage.holding {
+  cursor: grabbing;
+}
+
+.stage.panning {
+  cursor: grabbing;
+}
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* While a highlighter is being drawn, it multiplies into the page as it will once it is down. */
+.page-wet.multiply {
+  mix-blend-mode: multiply;
+}
+
+/*
+ * The box being typed into lies exactly over where its words stand on the
+ * page, turned and zoomed with it: its size is in page points, and the
+ * transform the surface gives it carries the view.
+ */
+.text-edit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  transform-origin: 0 0;
+  outline: 1px dashed var(--tone-accent);
+  outline-offset: 3px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Locked, or words typed on a screen keyboard, or everything put away: the tray goes down out of sight. */
+.bt-tray {
+  transition: transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bt-tray.tray-away {
+  transform: translateY(140%);
+  transition-duration: 220ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-tray {
+    transition: none;
+  }
+}
