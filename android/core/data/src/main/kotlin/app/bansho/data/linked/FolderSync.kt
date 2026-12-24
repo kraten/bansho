@@ -27,17 +27,30 @@ import kotlinx.coroutines.withContext
  *
  * @property pageLists notebooks whose list of pages changed.
  * @property settings the names of settings that changed, from another device.
+ * @property files the pictures and PDFs that arrived from another device, by the notebooks that use them. A file
+ *   often comes long after the page it is on, since files wait for an unmetered connection: its notebook is then
+ *   here and not in [notebooks].
  */
 data class Incoming(
     val notebooks: Set<String> = emptySet(),
     val pages: Set<String> = emptySet(),
     val pageLists: Set<String> = emptySet(),
     val settings: Set<String> = emptySet(),
+    val files: Map<String, Set<String>> = emptyMap(),
 ) {
-    val isEmpty: Boolean get() = notebooks.isEmpty() && pages.isEmpty() && pageLists.isEmpty() && settings.isEmpty()
+    val isEmpty: Boolean
+        get() = notebooks.isEmpty() && pages.isEmpty() && pageLists.isEmpty() && settings.isEmpty() && files.isEmpty()
 
-    operator fun plus(other: Incoming) =
-        Incoming(notebooks + other.notebooks, pages + other.pages, pageLists + other.pageLists, settings + other.settings)
+    /** Every file that arrived, whichever notebook it is for. */
+    val allFiles: Set<String> get() = files.values.flatten().toSet()
+
+    operator fun plus(other: Incoming) = Incoming(
+        notebooks + other.notebooks,
+        pages + other.pages,
+        pageLists + other.pageLists,
+        settings + other.settings,
+        files + other.files.mapValues { (notebook, hashes) -> files[notebook].orEmpty() + hashes },
+    )
 }
 
 /**
@@ -74,8 +87,8 @@ class FolderSync(
 
     /**
      * Writes to the folder whatever changed since [state] was saved, plus the
-     * notebooks and pages in [also], and returns the state to save next. With a
-     * fresh state the whole library is written.
+     * notebooks, pages and files in [also], and returns the state to save next.
+     * With a fresh state the whole library is written.
      */
     suspend fun push(tree: FolderTree, state: SyncState, also: Incoming = Incoming()): SyncState =
         withContext(Dispatchers.IO) {
@@ -99,6 +112,7 @@ class FolderSync(
             notebooks += inkByNotebook.keys
             notebooks += also.notebooks
             notebooks += also.pageLists
+            notebooks += also.files.keys
 
             val dirs = HashMap(state.dirs)
             val names = tree.list(emptyList()).mapTo(HashSet()) { it.name }
@@ -131,6 +145,7 @@ class FolderSync(
                 val write = if (everything || fresh) pages.map { it.id } else inkByNotebook[id].orEmpty()
                 // Files of deleted pages stay out: nothing on show uses them.
                 val files = pages.filter { !it.deleted }.mapNotNullTo(HashSet()) { it.pdfBlob }
+                files += also.files[id].orEmpty()
                 for (pageId in write) {
                     val records = dao.allElements(pageId).mapNotNull { it.toRecord() }
                     tree.write(FolderLayout.pagePath(dir, pageId), FolderFormat.encodePage(FolderFormat.PageFile(pageId, records)))

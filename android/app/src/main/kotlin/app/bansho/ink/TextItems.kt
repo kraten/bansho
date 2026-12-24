@@ -41,16 +41,23 @@ internal class TextItem(override val model: TextElement) : PageItem() {
 }
 
 /** A picture on a page, with its pixels, or null when the picture file is missing. */
-internal class ImageItem(override val model: ImageElement, val bitmap: Bitmap?) : PageItem() {
+internal class ImageItem(override val model: ImageElement, private val pixels: Pixels) : PageItem() {
+    constructor(model: ImageElement, bitmap: Bitmap?) : this(model, Pixels(bitmap))
+
+    val bitmap: Bitmap? get() = pixels.bitmap
+
     override val matrix: Matrix? = model.transform.toMatrixOrNull()
 
-    override fun withTransform(transform: Affine): ImageItem = ImageItem(model.copy(transform = transform), bitmap)
+    override fun withTransform(transform: Affine): ImageItem = ImageItem(model.copy(transform = transform), pixels)
 
     override fun duplicated(id: String, pageId: String, z: Long, transform: Affine): ImageItem =
-        ImageItem(model.copy(id = id, pageId = pageId, z = z, transform = transform), bitmap)
+        ImageItem(model.copy(id = id, pageId = pageId, z = z, transform = transform), pixels)
 
     /** The same picture with more of it erased. Its pixels are shared. */
-    fun erased(model: ImageElement): ImageItem = ImageItem(model, bitmap)
+    fun erased(model: ImageElement): ImageItem = ImageItem(model, pixels)
+
+    /** The same picture leading somewhere else. Its pixels are shared. */
+    fun relinked(link: String?): ImageItem = ImageItem(model.copy(link = link), pixels)
 
     /** Where the eraser has been, as paths in the picture's own box, worked out once. */
     val erasures: List<Pair<Path, Float>> by lazy(LazyThreadSafetyMode.PUBLICATION) {

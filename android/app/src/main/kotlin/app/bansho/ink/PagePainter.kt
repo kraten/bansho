@@ -20,7 +20,8 @@ import app.bansho.model.Ruling
  * three. One instance must only be used from one thread.
  */
 internal class PagePainter {
-    private val strokes: CanvasStrokeRenderer = CanvasStrokeRenderer.create()
+    /** The ink engine's own renderer, made for the first stroke: a page without ink is drawn without the engine. */
+    private val strokes: CanvasStrokeRenderer by lazy(LazyThreadSafetyMode.NONE) { CanvasStrokeRenderer.create() }
     private val vectors = VectorPainter()
 
     private val paper = Paint()

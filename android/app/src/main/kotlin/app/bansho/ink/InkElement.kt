@@ -1,5 +1,6 @@
 package app.bansho.ink
 
+import android.graphics.Bitmap
 import android.graphics.Matrix
 import androidx.ink.strokes.Stroke
 import app.bansho.model.Affine
@@ -18,6 +19,7 @@ import app.bansho.model.WebElement
 import app.bansho.pictures.PictureSource
 import app.bansho.stickers.StickerArt
 import app.bansho.stickers.StickerShelf
+import java.lang.ref.WeakReference
 
 /**
  * Something on a page, paired with what it takes to draw it: a stroke with its
@@ -41,11 +43,29 @@ internal sealed class PageItem {
     abstract fun duplicated(id: String, pageId: String, z: Long, transform: Affine): PageItem
 }
 
+/** The stored file whose picture this shows: a picture's own, or that of a web card's preview. Null for anything else. */
+internal val Element.pictureFile: String?
+    get() = when (this) {
+        is ImageElement -> blob
+        is WebElement -> image
+        else -> null
+    }
+
+/**
+ * The pixels of a stored picture, or null while its file is not on this
+ * device. Everything showing one missing file shares one of these, items in
+ * the undo history too, so once the file arrives they all have it.
+ */
+internal class Pixels(@Volatile var bitmap: Bitmap?)
+
 /** Builds what a page shows from what is stored. Safe to use off the main thread. */
 internal class PageItems(
     private val stickers: StickerShelf,
     private val pictures: PictureSource = PictureSource.NONE,
 ) {
+    /** The pictures something was built without, by file, for as long as anything still shows them. */
+    private val missing = HashMap<String, WeakReference<Pixels>>()
+
     /**
      * The drawable form of a stored element, or null when it cannot be
      * drawn: a stroke with no samples, or a sticker this version of the app
@@ -57,10 +77,35 @@ internal class PageItems(
         is StrokeElement -> InkElement.create(model)
         is StickerElement -> stickers.art(model.sticker, model.tint)?.let { StickerItem(model, it) }
         is TextElement -> TextItem(model)
-        is ImageElement -> ImageItem(model, pictures.bitmap(model.blob))
+        is ImageElement -> ImageItem(model, pixels(model.blob))
         is VectorElement -> VectorItem(model)
-        is WebElement -> WebItem(model, model.image?.let(pictures::bitmap))
+        is WebElement -> WebItem(model, model.image?.let(::pixels) ?: Pixels(null))
         is TableElement -> TableItem(model)
+    }
+
+    private fun pixels(hash: String): Pixels {
+        pictures.bitmap(hash)?.let { return Pixels(it) }
+        val shared = synchronized(missing) {
+            missing.values.removeAll { it.get() == null }
+            missing[hash]?.get() ?: Pixels(null).also { missing[hash] = WeakReference(it) }
+        }
+        // Looked for once more now that it is noted as missing, in case it came just before.
+        if (shared.bitmap == null) shared.bitmap = pictures.bitmap(hash)
+        return shared
+    }
+
+    /**
+     * Gives the pictures in [hashes], whose files have just arrived, to
+     * everything built without them. What shows them must then be drawn again.
+     * Reads storage: call it off the main thread.
+     */
+    fun filesArrived(hashes: Set<String>) {
+        for (hash in hashes) {
+            val shared = synchronized(missing) { missing[hash]?.get() } ?: continue
+            val bitmap = pictures.bitmap(hash) ?: continue
+            shared.bitmap = bitmap
+            synchronized(missing) { missing -= hash }
+        }
     }
 }
 

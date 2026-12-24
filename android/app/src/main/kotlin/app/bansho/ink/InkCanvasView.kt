@@ -533,6 +533,11 @@ internal class InkCanvasView(
         surface.invalidate()
     }
 
+    override fun onFilesArrived(entry: PageEntry) {
+        // Nothing the person did changed, so a selection stays, and so does a stroke being written.
+        surface.invalidate()
+    }
+
     override fun onUnloaded(entry: PageEntry) {
         layers.remove(entry.id)?.release()
     }

@@ -105,7 +105,10 @@ class CloudSync(
 
     private val _incoming = MutableSharedFlow<Incoming>(extraBufferCapacity = 16)
 
-    /** What arrived from other devices, as it is brought in, for an open notebook, the linked folder and the settings. */
+    /**
+     * What arrived from other devices, as it is brought in, for an open notebook, the library's covers, the linked
+     * folder and the settings: more than once in a sync that fetches files, and from a sync that then fails too.
+     */
     val incoming: SharedFlow<Incoming> = _incoming.asSharedFlow()
 
     private val mutex = Mutex()
@@ -232,6 +235,7 @@ class CloudSync(
                     files = manual || !metered(),
                     progress = { progress -> _status.update { it.copy(progress = progress) } },
                     save = { cloud -> update(saved.copy(cloud = cloud)) },
+                    arrived = _incoming::emit,
                 )
                 val now = wallClock()
                 update(saved.copy(cloud = outcome.state, lastSync = now))
@@ -243,7 +247,6 @@ class CloudSync(
                     }
                 } ?: _status.value.space
                 _status.value = Status(account = account, lastSync = now, waitingFiles = outcome.waitingFiles, space = space)
-                if (!outcome.incoming.isEmpty) _incoming.emit(outcome.incoming)
             } catch (failure: UnsupportedStoreException) {
                 fail(Problem.UPDATE, failure)
             } catch (failure: RemoteAuthException) {

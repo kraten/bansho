@@ -1,8 +1,15 @@
 package app.bansho.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
+
+/** A PDF some page has as its background, and the notebook that page is in. */
+data class PlacedPdf(
+    @ColumnInfo(name = "pdf_blob") val hash: String,
+    @ColumnInfo(name = "notebook_id") val notebookId: String,
+)
 
 /**
  * What sync needs from the database: the rows changed here and not yet sent,
@@ -122,7 +129,7 @@ interface SyncDao {
 
     // ---- Stored files --------------------------------------------------------------------
 
-    /** Every file a live page uses as its background. */
-    @Query("SELECT DISTINCT pdf_blob FROM pages WHERE pdf_blob IS NOT NULL AND deleted = 0")
-    suspend fun livePdfBlobs(): List<String>
+    /** Every file a live page uses as its background, with each notebook that has such a page. */
+    @Query("SELECT DISTINCT pdf_blob, notebook_id FROM pages WHERE pdf_blob IS NOT NULL AND deleted = 0")
+    suspend fun livePdfs(): List<PlacedPdf>
 }

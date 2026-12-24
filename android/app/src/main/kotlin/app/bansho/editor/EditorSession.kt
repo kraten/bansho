@@ -9,6 +9,7 @@ import app.bansho.data.DocumentRepository
 import app.bansho.ink.PageEntry
 import app.bansho.ink.PageItem
 import app.bansho.ink.PageItems
+import app.bansho.ink.pictureFile
 import app.bansho.model.Ids
 import app.bansho.model.Notebook
 import app.bansho.model.OrderKey
@@ -51,6 +52,9 @@ internal class EditorSession(
 
         /** The paper or background of one page changed. */
         fun onBackgroundChanged(entry: PageEntry)
+
+        /** A picture or PDF that a page was drawn without is here now. Nothing on the page has changed. */
+        fun onFilesArrived(entry: PageEntry)
 
         /** A page's ink was dropped from memory. */
         fun onUnloaded(entry: PageEntry)
@@ -347,6 +351,32 @@ internal class EditorSession(
                 if (!busy() && reloadInk(pageIds)) return@launch
                 delay(BRING_IN_WAIT_MILLIS)
             }
+        }
+    }
+
+    /**
+     * Shows the pictures and PDFs in [hashes], whose files have just come from
+     * another device, where pages were drawn without them. Only the drawing
+     * changes: nothing is edited, saved or put on the undo history, so it need
+     * not wait for the person to finish what they are doing.
+     */
+    fun filesArrived(hashes: Set<String>) {
+        loader.launch {
+            // A photograph takes a while to decode, and the pen may be down.
+            withContext(Dispatchers.IO) { items.filesArrived(hashes) }
+            // Pages not in memory have thumbnails too, so storage is asked about those.
+            val stored = documents.picturesIn(notebookId).filter { it.pictureFile in hashes }.mapTo(HashSet()) { it.pageId }
+            var shown = false
+            for (entry in pages) {
+                val onPaper = entry.page.pdf?.blobHash in hashes
+                val onPage = entry.id in stored || entry.elements.any { it.model.pictureFile in hashes }
+                if (!onPaper && !onPage) continue
+                if (onPaper) entry.backgroundChanged()
+                if (onPage) entry.mutated()
+                shown = true
+                listeners.forEach { it.onFilesArrived(entry) }
+            }
+            if (shown) inkVersion++
         }
     }
 

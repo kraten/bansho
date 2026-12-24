@@ -101,6 +101,13 @@ interface CoverSource {
     fun cached(notebookId: String, contentAt: Long): Bitmap?
 
     suspend fun load(notebookId: String, contentAt: Long): Bitmap?
+
+    /**
+     * Rises when a cover is to be loaded again although the notebook has not
+     * changed: a picture or PDF it was made without has arrived. Compose
+     * follows it.
+     */
+    fun version(notebookId: String): Int = 0
 }
 
 /**
@@ -405,6 +412,7 @@ private fun NotebookPicture(item: NotebookSummary, covers: CoverSource) {
         initialValue = covers.cached(notebook.id, item.contentAt),
         notebook.id,
         item.contentAt,
+        covers.version(notebook.id),
     ) {
         value = covers.load(notebook.id, item.contentAt) ?: value
     }

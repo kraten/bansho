@@ -6,19 +6,26 @@ import app.bansho.model.ImageCodec
 import app.bansho.model.MalformedElementException
 import app.bansho.model.WebCodec
 
-/** The stored files live pictures name, and the preview pictures live web cards show. */
-internal suspend fun BanshoDatabase.filesOnPages(): Set<String> {
-    val out = HashSet<String>()
-    for (payload in elements().picturePayloads()) {
+/**
+ * The stored files live pictures name, and the preview pictures live web cards
+ * show, each with the notebooks it is in: none when its page is not here.
+ */
+internal suspend fun BanshoDatabase.filesOnPages(): Map<String, Set<String>> {
+    val out = HashMap<String, MutableSet<String>>()
+    fun add(hash: String, notebookId: String?) {
+        val notebooks = out.getOrPut(hash, ::HashSet)
+        if (notebookId != null) notebooks += notebookId
+    }
+    for (placed in elements().picturePayloads()) {
         try {
-            out += ImageCodec.decode(payload).blob
+            add(ImageCodec.decode(placed.payload).blob, placed.notebookId)
         } catch (damaged: MalformedElementException) {
             // A damaged picture names no file.
         }
     }
-    for (payload in elements().webPayloads()) {
+    for (placed in elements().webPayloads()) {
         try {
-            WebCodec.decode(payload, "x", "x", 0L, Affine.IDENTITY, null).image?.let { out += it }
+            WebCodec.decode(placed.payload, "x", "x", 0L, Affine.IDENTITY, null).image?.let { add(it, placed.notebookId) }
         } catch (damaged: MalformedElementException) {
             // Nor does a damaged card.
         }
@@ -26,8 +33,12 @@ internal suspend fun BanshoDatabase.filesOnPages(): Set<String> {
     return out
 }
 
-/** Every stored file something live uses: a page's PDF, a picture, a card's preview. */
-internal suspend fun BanshoDatabase.liveFiles(): Set<String> = filesOnPages() + sync().livePdfBlobs()
+/** Every stored file something live uses, a page's PDF, a picture or a card's preview, with the notebooks it is in. */
+internal suspend fun BanshoDatabase.liveFiles(): Map<String, Set<String>> {
+    val out = HashMap(filesOnPages())
+    for (pdf in sync().livePdfs()) out[pdf.hash] = out[pdf.hash].orEmpty() + pdf.notebookId
+    return out
+}
 
 /** What a stored file is, read from its first bytes, for whoever opens it later. */
 internal fun sniffMime(head: ByteArray): String {

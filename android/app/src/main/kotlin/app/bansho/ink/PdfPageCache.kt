@@ -41,6 +41,11 @@ internal class PdfPageCache(
 
     private val main = Handler(Looper.getMainLooper())
     private val pending = HashSet<Key>()
+
+    /** Asked for again while being worked on. */
+    private val askedAgain = HashSet<Key>()
+
+    /** Pages whose file is here and cannot be drawn. One whose file has yet to arrive is never among them. */
     private val failed = HashSet<Key>()
 
     private val bitmaps = object : LruCache<Key, Bitmap>(memoryBudget()) {
@@ -61,23 +66,33 @@ internal class PdfPageCache(
      * Returns the sharpest bitmap available right now for [ref], or null when
      * none exists yet. If a sharper one is needed for [widthPx] it is rendered
      * in the background and [onReady] is called on the main thread when done.
+     * A page whose file is not here is looked for afresh each time it is asked
+     * for, so once the file has arrived, asking again is all it takes.
      * Main thread only.
      */
     fun get(ref: PdfRef, widthPx: Float, onReady: () -> Unit): Bitmap? {
         val wanted = stepFor(widthPx)
         val exact = Key(ref.blobHash, ref.pageIndex, wanted)
         bitmaps.get(exact)?.let { return it }
-        if (exact !in pending && exact !in failed) {
+        if (exact in pending) {
+            askedAgain += exact
+        } else if (exact !in failed) {
             pending += exact
             worker.execute {
+                // Looked for first: if the file lands meanwhile, the page is tried once more, not given up on.
+                val here = blobs.exists(ref.blobHash)
                 val bitmap = render(ref, wanted)
                 main.post {
                     pending -= exact
+                    val again = askedAgain.remove(exact)
                     if (bitmap != null) {
                         bitmaps.put(exact, bitmap)
                         onReady()
-                    } else {
+                    } else if (here) {
                         failed += exact
+                    } else if (again) {
+                        // Whoever asked meanwhile may have done so because the file came.
+                        onReady()
                     }
                 }
             }

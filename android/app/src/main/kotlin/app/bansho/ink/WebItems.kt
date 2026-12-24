@@ -25,13 +25,20 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** A web address on a page, with the picture of its preview when it has one. */
-internal class WebItem(override val model: WebElement, val bitmap: Bitmap?) : PageItem() {
+internal class WebItem(override val model: WebElement, private val pixels: Pixels) : PageItem() {
+    constructor(model: WebElement, bitmap: Bitmap?) : this(model, Pixels(bitmap))
+
+    val bitmap: Bitmap? get() = pixels.bitmap
+
     override val matrix: Matrix? = model.transform.toMatrixOrNull()
 
-    override fun withTransform(transform: Affine): WebItem = WebItem(WebCards.resized(model, transform), bitmap)
+    override fun withTransform(transform: Affine): WebItem = WebItem(WebCards.resized(model, transform), pixels)
 
     override fun duplicated(id: String, pageId: String, z: Long, transform: Affine): WebItem =
-        WebItem(WebCards.resized(model.copy(id = id, pageId = pageId, z = z), transform), bitmap)
+        WebItem(WebCards.resized(model.copy(id = id, pageId = pageId, z = z), transform), pixels)
+
+    /** The same card leading somewhere else. Its pixels are shared. */
+    fun relinked(link: String?): WebItem = WebItem(model.copy(link = link), pixels)
 
     /** Where a tap plays the video or opens the page, in page points: the whole card. */
     val target: Bounds get() = model.bounds
@@ -63,9 +70,9 @@ internal fun PageItem.withLink(link: String?): PageItem = when (this) {
     is InkElement -> relinked(link)
     is StickerItem -> StickerItem(model.copy(link = link), art)
     is TextItem -> TextItem(model.copy(link = link))
-    is ImageItem -> ImageItem(model.copy(link = link), bitmap)
+    is ImageItem -> relinked(link)
     is VectorItem -> VectorItem(model.copy(link = link))
-    is WebItem -> WebItem(model.copy(link = link), bitmap)
+    is WebItem -> relinked(link)
     is TableItem -> TableItem(model.copy(link = link))
 }
 

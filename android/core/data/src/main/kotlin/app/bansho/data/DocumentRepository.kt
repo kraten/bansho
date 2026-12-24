@@ -19,6 +19,10 @@ class DocumentRepository(
     suspend fun elements(pageId: String): List<Element> =
         db.elements().list(pageId).mapNotNull { it.toModel() }
 
+    /** The pictures and web cards on all of a notebook's pages. Rows that cannot be read are skipped. */
+    suspend fun picturesIn(notebookId: String): List<Element> =
+        db.elements().picturesIn(notebookId).mapNotNull { it.toModel() }
+
     /** Adds a page, or brings back one that had been deleted (undo). */
     suspend fun savePage(page: Page) {
         db.pages().upsert(page.toRow(stamps.next()))
