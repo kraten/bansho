@@ -11,9 +11,6 @@ import UIKit
 /// A highlighter is Android's: its colour at 38% and, on light paper,
 /// multiplied into what is beneath it, so words under it stay dark.
 enum InkPainter {
-    /// Android's `InkBrushes.HIGHLIGHT_ALPHA`.
-    static let highlightAlpha: CGFloat = 0.38
-
     /// Draws strokes in their stacking order, in page points.
     static func draw(_ strokes: [StrokeElement], in context: CGContext, darkPaper: Bool) {
         for stroke in strokes.sorted(by: { $0.z < $1.z }) { draw(stroke, in: context, darkPaper: darkPaper) }
@@ -32,7 +29,7 @@ enum InkPainter {
         if brush.kind == .highlighter {
             // One stroke is an even wash however it crosses itself: drawn whole in a layer, then laid down once.
             if !darkPaper { context.setBlendMode(.multiply) }
-            context.setAlpha(highlightAlpha)
+            context.setAlpha(PencilStrokes.highlightAlpha)
             context.beginTransparencyLayer(auxiliaryInfo: nil)
             context.setStrokeColor(colour.cgColor)
             context.setLineWidth(CGFloat(brush.size))

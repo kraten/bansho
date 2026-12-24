@@ -342,22 +342,12 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
     }
 
     private func drawUnder(_ pageId: String, context: CGContext, scale: CGFloat) {
-        #if DEBUG
-        // A snapshot does not see PencilKit's own drawing, so there the page draws its ink too, each stroke in its place.
-        if Snapshot.scene != nil {
-            painter.draw(session.elements(pageId).filter { !hiddenIds.contains($0.id) }, darkPaper: darkPaper(pageId), in: context, ink: true)
-            return
-        }
-        #endif
         let over = covers[pageId] ?? []
         let shown = session.elements(pageId).filter { !$0.isStroke && !hiddenIds.contains($0.id) && !over.contains($0.id) }
         painter.draw(shown, darkPaper: darkPaper(pageId), in: context)
     }
 
     private func drawOver(_ pageId: String, context: CGContext, scale: CGFloat) {
-        #if DEBUG
-        if Snapshot.scene != nil { return }
-        #endif
         guard let over = covers[pageId], !over.isEmpty else { return }
         let shown = session.elements(pageId).filter { over.contains($0.id) && !hiddenIds.contains($0.id) }
         painter.draw(shown, darkPaper: darkPaper(pageId), in: context)
@@ -517,7 +507,7 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
         surface.drawingPolicy = fingers ? .anyInput : .pencilOnly
         if let brush = tools.brush(), !editor.locked {
             let width = PencilStrokes.pointWidth(kind: brush.kind, size: brush.size, pressure: nil)
-            let ink = PKInkingTool(PencilStrokes.inkType(for: brush.kind), color: UIColor(argb: brush.colorArgb), width: width)
+            let ink = PKInkingTool(ink: PencilStrokes.ink(for: brush), width: width)
             if (surface.tool as? PKInkingTool) != ink { surface.tool = ink }
         }
         updateDrawing()

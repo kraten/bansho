@@ -162,9 +162,10 @@ enum CanvasScenes {
 
     /// Puts the canvas in the state the scene shows, once it has its size.
     static func run(_ canvas: EditorCanvasView, scene: String) {
-        // The page about as wide as on Android's renders of the editor, so the whole of it shows.
+        // The page about as wide as on Android's renders of the editor, so the whole of it shows;
+        // on a phone, as wide as the screen, as the app opens it.
         if scene != "editor-zoomed" {
-            canvas.surface.setZoomScale(max(560 / 595, canvas.surface.minimumZoomScale), animated: false)
+            canvas.surface.setZoomScale(max(min(560 / 595, canvas.surface.fitScale), canvas.surface.minimumZoomScale), animated: false)
             canvas.surface.fitContent()
         }
         canvas.showPage(1, animated: false)

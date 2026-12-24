@@ -94,6 +94,9 @@ zoomed as Android lays out and zooms its pages. Bansho still saves its own
 samples, not PencilKit's drawing: they are turned into PencilKit strokes to be
 drawn and back to be saved, so notes open on Android too. A line may look a
 little different there, since each platform's engine shapes it its own way.
+A PencilKit point's size is not the width of its line, and a thin one is not
+drawn at all, so widths go through `PencilStrokes.pointSize`; a highlighter's
+colour is see-through, so what it passes over stays readable.
 PencilKit draws only ink, all of it on one layer; shapes, words, pictures,
 stickers, web cards and tables are the app's own drawing (`Bansho/Editor/Canvas`),
 in their order on the page among themselves. Android stacks ink among them
