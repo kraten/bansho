@@ -22,8 +22,6 @@ struct LibraryScreen: View {
     let store: LibraryStore
     /// Opens a notebook in the editor.
     let onOpen: (String) -> Void
-    /// Brings in the PDF the person picked, as a notebook in the open folder.
-    var onImportPdf: ((URL) -> Void)? = nil
     /// The ink of a notebook's first page, laid out at the page's size in points, or nil to show the paper alone.
     var firstPage: ((String) -> AnyView?)? = nil
 
@@ -36,7 +34,7 @@ struct LibraryScreen: View {
     @State private var scrollRoom: CGFloat = 0
     @State private var position = ScrollPosition(edge: .top)
     @State private var buttonsWidth: CGFloat = pillHeight
-    @State private var importing = false
+    @State private var picking = false
     @State private var greeting = Greeting.now()
     @State private var offerChoices = SyncOfferChoices.forApp()
     @Environment(\.scenePhase) private var scenePhase
@@ -76,7 +74,7 @@ struct LibraryScreen: View {
                     CreateButton(
                         startsOpen: LibraryScenes.createMenuOpen,
                         onNewNotebook: { dialog = .newNotebook },
-                        onImport: { importing = true },
+                        onImport: { picking = true },
                         onNewFolder: { dialog = .newFolder }
                     )
                     .padding(.trailing, gutter)
@@ -135,8 +133,15 @@ struct LibraryScreen: View {
                 LibraryDialogHost(dialog: dialog, store: store, close: { self.dialog = nil }, onOpen: open)
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
-            if case .success(let url) = result { onImportPdf?(url) }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.pdf]) { result in
+            if case .success(let url) = result { bringIn(url) }
+        }
+        // It cannot be put away, so a second import cannot start and nothing changes under it.
+        .banshoDialog(isPresented: Binding(get: { store.importing }, set: { _ in }), maxWidth: 360, dismissOnOutside: false) {
+            WorkingDialog(title: S.libraryImporting)
+        }
+        .banshoDialog(isPresented: Binding(get: { store.importFailure != nil }, set: { if !$0 { store.importFailure = nil } })) {
+            NoticeDialog(title: S.importFailedTitle, text: store.importFailure?.text ?? "") { store.importFailure = nil }
         }
         .onChange(of: query) { _, text in store.search(text) }
         // Leaving search from elsewhere (a chip, the trail) clears the field and folds it away.
@@ -152,7 +157,15 @@ struct LibraryScreen: View {
             drag.onDrop = { what, folderId in drop(what, into: folderId) }
             if !query.isEmpty { store.search(query) }
         }
+        #if DEBUG
+        .task { if let path = Snapshot.environment["BANSHO_IMPORT"] { bringIn(URL(fileURLWithPath: path)) } }
+        #endif
         .task { await LibraryScenes.stage(drag: drag, store: store, show: { dialog = $0 }, drop: drop) }
+    }
+
+    /// Brings in a PDF, and opens the notebook made from it.
+    private func bringIn(_ url: URL) {
+        Task { if let id = await store.importPdf(url) { onOpen(id) } }
     }
 
     // MARK: The shelf
@@ -208,7 +221,7 @@ struct LibraryScreen: View {
                     if shelf.nothing && shelf.canCreate {
                         // An empty library, or an empty folder, shows where its first notebooks will stand.
                         StartCard(icon: .plus, label: S.libraryNewNotebook) { dialog = .newNotebook }
-                        StartCard(icon: .import, label: S.libraryImportPdf) { importing = true }
+                        StartCard(icon: .import, label: S.libraryImportPdf) { picking = true }
                     }
                 }
                 // The cards left on the shelf close up behind one carried away.

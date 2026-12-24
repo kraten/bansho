@@ -162,9 +162,10 @@ enum CanvasScenes {
 
     /// Puts the canvas in the state the scene shows, once it has its size.
     static func run(_ canvas: EditorCanvasView, scene: String) {
-        // The page about as wide as on Android's renders of the editor, so the whole of it shows.
+        // The page about as wide as on Android's renders of the editor, so the whole of it shows;
+        // on a phone, as wide as the screen, as the app opens it.
         if scene != "editor-zoomed" {
-            canvas.surface.setZoomScale(max(560 / 595, canvas.surface.minimumZoomScale), animated: false)
+            canvas.surface.setZoomScale(max(min(560 / 595, canvas.surface.fitScale), canvas.surface.minimumZoomScale), animated: false)
             canvas.surface.fitContent()
         }
         canvas.showPage(1, animated: false)
@@ -228,12 +229,19 @@ enum CanvasScenes {
             canvas.editor.tools.tool = .text
             canvas.openText(index, 200, 300)
             canvas.typing?.field.insertText(" and plants")
-        case "editor-zoomed":
+        case "editor-zoomed", "notebook-zoomed":
             canvas.surface.setZoomScale(canvas.surface.fitScale * 2, animated: false)
             canvas.surface.fitContent()
             canvas.redrawPages()
         case "editor-focused":
             canvas.editor.focused = true
+        case "notebook-far-in":
+            // As far in as it goes, on the small print of the second page.
+            canvas.surface.setZoomScale(canvas.surface.maximumZoomScale, animated: false)
+            canvas.surface.fitContent()
+            let page = canvas.surface.layout.frame(min(1, canvas.session.pages.count - 1))
+            canvas.surface.contentOffset = CGPoint(x: (page.minX + 60) * canvas.surface.zoomScale, y: (page.minY + 500) * canvas.surface.zoomScale)
+            canvas.redrawPages()
         case "editor-horizontal":
             canvas.editor.setPageFlow(.horizontal)
             canvas.showPage(1, animated: false)

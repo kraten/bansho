@@ -36,6 +36,19 @@ public enum PencilStrokes {
         }
     }
 
+    /// How strongly a highlighter covers what is beneath it: Android's `InkBrushes.HIGHLIGHT_ALPHA`.
+    public static let highlightAlpha: CGFloat = 0.38
+
+    /// The ink a brush is drawn with, by the pen in hand and for what is
+    /// saved. PencilKit's marker keeps ink beneath it dark, but it covers
+    /// everything else on the page (words, pictures) as strongly as its colour
+    /// is opaque, so a highlighter's colour is see-through here. The saved
+    /// colour stays opaque.
+    public static func ink(for brush: BrushSpec) -> PKInk {
+        let colour = color(brush.colorArgb)
+        return PKInk(inkType(for: brush.kind), color: brush.kind == .highlighter ? colour.withAlphaComponent(highlightAlpha) : colour)
+    }
+
     /// The Bansho brush a PencilKit ink is saved as. Inks Bansho has no brush for are saved as the pen.
     public static func brushKind(for type: PKInk.InkType) -> BrushKind {
         switch type {
@@ -59,6 +72,34 @@ public enum PencilStrokes {
         case .ballpoint, .highlighter: 1
         }
     }
+
+    /// The size to give a PencilKit point so that it is drawn `width` wide.
+    ///
+    /// A point's size is not the width of its line, and Apple does not say
+    /// so. Measured (PencilKit of macOS 27), the pen and the monoline are
+    /// drawn 2 x (size - 2) wide: a point of size 2 or less is not drawn at
+    /// all, which is every ordinary line of handwriting if its width is given
+    /// as its size. `PencilDrawingTests` measures this again on each run.
+    static func pointSize(kind: BrushKind, width: CGFloat) -> CGFloat {
+        switch kind {
+        case .pen, .ballpoint: width / 2 + 2
+        case .highlighter: width
+        }
+    }
+
+    /// How wide a PencilKit point of this size is drawn: `pointSize` the other way round.
+    static func drawnWidth(kind: BrushKind, pointSize: CGFloat) -> CGFloat {
+        switch kind {
+        case .pen, .ballpoint: max(pointSize - 2, 0) * 2
+        case .highlighter: pointSize
+        }
+    }
+
+    /// The angle the marker's flat tip is held at when the stroke does not
+    /// say (a finger, a mouse, a stroke from the web). Half way between flat
+    /// and upright, a line across the page and one down it are both as wide as
+    /// the brush; at 0 a line across was half as wide.
+    static let markerAzimuth: CGFloat = .pi / 4
 
     /// A PencilKit stroke as a Bansho stroke, its samples already passed through
     /// the stored format, so drawing it again gives exactly what is on disk.
@@ -116,26 +157,26 @@ public enum PencilStrokes {
     public static func stroke(from element: StrokeElement, randomSeed: UInt32 = .random(in: 0...UInt32.max)) -> PKStroke {
         let points = element.points
         let kind = element.brush.kind
+        let azimuth = kind == .highlighter ? markerAzimuth : 0
         var control: [PKStrokePoint] = []
         control.reserveCapacity(points.count)
         for i in 0..<points.count {
             let pressure = points.pressure?[i]
-            let width = pointWidth(kind: kind, size: element.brush.size, pressure: pressure)
+            let size = pointSize(kind: kind, width: pointWidth(kind: kind, size: element.brush.size, pressure: pressure))
             control.append(
                 PKStrokePoint(
                     location: CGPoint(x: CGFloat(points.x[i]), y: CGFloat(points.y[i])),
                     timeOffset: TimeInterval(points.t[i]) / 1000,
-                    size: CGSize(width: width, height: width),
+                    size: CGSize(width: size, height: size),
                     opacity: 1,
                     force: pressure.map { CGFloat($0) * fullForce } ?? 1,
-                    azimuth: points.orientation.map { CGFloat($0[i]) - .pi } ?? 0,
+                    azimuth: points.orientation.map { CGFloat($0[i]) - .pi } ?? azimuth,
                     altitude: points.tilt.map { .pi / 2 - CGFloat($0[i]) } ?? .pi / 2
                 )
             )
         }
         let path = PKStrokePath(controlPoints: control, creationDate: Date(timeIntervalSince1970: 0))
-        let ink = PKInk(inkType(for: kind), color: color(element.brush.colorArgb))
-        return PKStroke(ink: ink, path: path, transform: CGAffineTransform(element.transform), mask: nil, randomSeed: randomSeed)
+        return PKStroke(ink: ink(for: element.brush), path: path, transform: CGAffineTransform(element.transform), mask: nil, randomSeed: randomSeed)
     }
 
     /// The width at full pressure that the stroke's drawn widths come from: the
@@ -144,7 +185,7 @@ public enum PencilStrokes {
         var sizes: [Float] = []
         for (i, point) in stroke.path.enumerated() {
             let factor = widthFactor(kind: kind, pressure: points.pressure?[i])
-            sizes.append(Float(point.size.width) / factor)
+            sizes.append(Float(drawnWidth(kind: kind, pointSize: point.size.width)) / factor)
         }
         sizes.sort()
         return sizes.isEmpty ? 2 : sizes[sizes.count / 2]

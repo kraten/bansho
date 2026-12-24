@@ -7,6 +7,8 @@ struct SessionPage: Identifiable, Equatable {
     var orderKey: String
     var size: PageSize
     var paper: Paper
+    /// The page of an imported PDF that stands on the paper, under everything else.
+    var pdf: PdfRef? = nil
     /// Rises whenever the page would look different, so thumbnails know to refresh.
     var version: Int = 0
 }
@@ -38,6 +40,9 @@ protocol NotebookStorage: AnyObject {
     func storeFile(_ data: Data, mime: String?) -> String?
     /// The bytes kept under `hash`, or nil when there is no such file.
     func file(_ hash: String) -> Data?
+    /// Where the file kept under `hash` is, for a PDF, which can be too large
+    /// to read whole; nil when there is no such file.
+    func fileURL(_ hash: String) -> URL?
 }
 
 /// The open notebook: its pages, what is on them, undo history and saving.
@@ -182,18 +187,19 @@ final class EditorSession {
         let page = SessionPage(
             id: Ids.next(),
             orderKey: keyBetween(afterIndex, afterIndex + 1),
+            // A page added inside a PDF keeps the size of its neighbour, on the notebook's own paper.
             size: reference?.size ?? notebookSize,
-            paper: paper ?? reference?.paper ?? notebookPaper
+            paper: paper ?? (reference?.pdf == nil ? reference?.paper : nil) ?? notebookPaper
         )
         commit(.insertPage(index: afterIndex + 1, page: page, elements: []))
         return afterIndex + 1
     }
 
-    /// A copy of the page and everything on it, placed right after it.
+    /// A copy of the page, its PDF and everything on it, placed right after it.
     @discardableResult
     func duplicatePage(_ index: Int) -> Int {
         guard let source = pages[safe: index] else { return -1 }
-        let page = SessionPage(id: Ids.next(), orderKey: keyBetween(index, index + 1), size: source.size, paper: source.paper)
+        let page = SessionPage(id: Ids.next(), orderKey: keyBetween(index, index + 1), size: source.size, paper: source.paper, pdf: source.pdf)
         let copies = (contents[source.id] ?? []).map { element in
             element.duplicated(id: Ids.next(), pageId: page.id, z: nextZ(), transform: element.transform)
         }

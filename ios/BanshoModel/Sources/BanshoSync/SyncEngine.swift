@@ -103,12 +103,16 @@ public final class SyncEngine {
     ///
     /// - files: whether to move pictures and PDFs this time; records go either way.
     /// - save: called with the state as it moves, so a sync cut short keeps what it did.
+    /// - arrived: called with what came from other devices once it is written: the rows before any file is
+    ///   fetched, then each file as it comes, so nothing waits behind a large PDF. A sync that fails has
+    ///   still said all it brought in, which the next one will not bring in again.
     public func sync(
         store: RemoteStore,
         start: CloudState,
         files: Bool = true,
         progress: (SyncProgress) -> Void = { _ in },
-        save: (CloudState) -> Void = { _ in }
+        save: (CloudState) -> Void = { _ in },
+        arrived: (Incoming) -> Void = { _ in }
     ) async throws -> SyncOutcome {
         let me = start.device
         progress(SyncProgress(.looking))
@@ -126,6 +130,19 @@ public final class SyncEngine {
         var state = start
         var read = start.read
         var incoming = Incoming()
+        /// What came and has not been told.
+        var news = Incoming()
+        func take(_ more: Incoming) {
+            incoming = incoming + more
+            news = news + more
+        }
+        func tell() {
+            if news.isEmpty { return }
+            let told = news
+            news = Incoming()
+            arrived(told)
+        }
+        defer { tell() }
         var received = 0
         let newest = view.newestSnapshot
         var manifest: SyncFormat.Manifest?
@@ -150,7 +167,7 @@ public final class SyncEngine {
                     break
                 }
                 guard let changes = try decode(bytes) else { continue }
-                incoming = incoming + library.apply(changes, device: me, fallback: manifest.device)
+                take(library.apply(changes, device: me, fallback: manifest.device))
                 received += changes.size
             }
             if whole {
@@ -179,7 +196,7 @@ public final class SyncEngine {
                     break
                 }
                 if let changes = try decode(bytes) {
-                    incoming = incoming + library.apply(changes, device: me, fallback: device)
+                    take(library.apply(changes, device: me, fallback: device))
                     received += changes.size
                 }
                 at += 1
@@ -191,7 +208,8 @@ public final class SyncEngine {
         }
 
         // ---- Pictures and PDFs -----------------------------------------------------------
-        library.spreadFiles()
+        take(library.spreadFiles())
+        tell()
         let live = library.liveFiles().sorted()
         let lacking = live.filter { !library.hasFile($0) && view.blobs.contains($0) }
         let unsentFiles = live.filter { !view.blobs.contains($0) && library.hasFile($0) }
@@ -199,7 +217,8 @@ public final class SyncEngine {
         if files {
             for (index, hash) in lacking.enumerated() {
                 progress(SyncProgress(.fetchingFiles, done: index, total: lacking.count))
-                try await fetch(store, hash)
+                take(try await fetch(store, hash))
+                tell()
             }
             for (index, hash) in unsentFiles.enumerated() {
                 progress(SyncProgress(.sendingFiles, done: index, total: unsentFiles.count))
@@ -351,7 +370,7 @@ public final class SyncEngine {
     // MARK: - Files
 
     /// Fetches one stored file, keeping it only if its bytes have the hash it is named by.
-    private func fetch(_ store: RemoteStore, _ hash: String) async throws {
+    private func fetch(_ store: RemoteStore, _ hash: String) async throws -> Incoming {
         let dir = scratch()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let temp = dir.appendingPathComponent("fetch-\(UUID().uuidString).part")
@@ -359,10 +378,10 @@ public final class SyncEngine {
         do {
             try await store.download(SyncLayout.blobPath(hash), to: temp)
         } catch RemoteError.missing {
-            return
+            return Incoming()
         }
-        guard try Self.sha256(temp) == hash else { return }
-        library.keepFile(hash, from: temp)
+        guard try Self.sha256(temp) == hash else { return Incoming() }
+        return library.keepFile(hash, from: temp)
     }
 
     static func sha256(_ url: URL) throws -> String {

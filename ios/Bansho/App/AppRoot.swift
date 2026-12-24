@@ -20,7 +20,6 @@ struct AppRoot: View {
                 EditorHost(notebookId: opened, library: DeviceLibrary.shared, onBack: {
                     self.opened = nil
                     // What was written, and any new name, show on the shelf.
-                    FirstPageInk.forget()
                     library.load()
                 }, onRemoteChange: { reopened += 1 })
                 .id("\(opened)#\(reopened)")
@@ -42,7 +41,7 @@ struct AppRoot: View {
                 #endif
             } else {
                 ArtGalleryGate {
-                    LibraryScreen(store: library, onOpen: { opened = $0 }, firstPage: LibraryScenes.firstPage(library) ?? FirstPageInk.view(DeviceLibrary.shared))
+                    LibraryScreen(store: library, onOpen: { opened = $0 }, firstPage: LibraryScenes.firstPage(library) ?? { AnyView(FirstPageView(notebookId: $0)) })
                 }
                 .iconGalleryIfAsked()
             }
@@ -51,8 +50,10 @@ struct AppRoot: View {
         .onAppear {
             // What another device sent shows on the shelf: new notebooks, names, first pages and choices.
             guard listening == nil else { return }
-            listening = CloudSync.shared.listen { _ in
-                FirstPageInk.forget()
+            listening = CloudSync.shared.listen { incoming in
+                FirstPages.shared.refresh(incoming.notebooks)
+                FirstPages.shared.filesArrived(incoming.files)
+                guard incoming.hasRows else { return }
                 library.load()
                 library.reloadPrefs()
             }

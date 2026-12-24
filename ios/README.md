@@ -13,7 +13,7 @@ are what the iOS screens are set beside.
 | `Bansho.xcodeproj` | The app project. Its `Bansho` folder is synchronised: any file added there is part of the app. It also bundles Android's fonts (`android/app/src/main/res/font`) and sticker packs (`android/app/src/main/assets/stickers`) straight from their folders, so both apps carry the same files. |
 | `Bansho/App` | The app's entry, its root (the library, then a notebook's editor) and the snapshot runner. |
 | `Bansho/UI` | Android's tokens (`Theme`), controls (`Controls`), popups and dialogs (`Overlays`), icons (`Icons`), the tray's art and the strings, generated from Android's `strings.xml` by `tools/make_ios_strings.py`. |
-| `Bansho/Library` | The home page: the library of notebooks and folders. |
+| `Bansho/Library` | The home page: the library of notebooks and folders. `FirstPages` draws the top of each notebook's first page for its card. |
 | `Bansho/Editor` | The editor: its bars, the tool tray (`Tray`), the cards that open from them (`Panels`), the selection bar, the session (pages, undo, saving) and the canvas (`Canvas`). |
 | `Bansho/Stickers` | The sticker shelf: AFFiNE's four packs, read from their SVG files. |
 | `Bansho/Sync` | Google Drive sync in the app: `CloudSync` (when to sync, and how it stands), `GoogleDrive` (signing in), the settings that sync, and the background refresh. |
@@ -82,7 +82,8 @@ The canvas's scenes are listed in `Bansho/Editor/Canvas/CanvasScenes.swift`;
 and the like) draws one of the canvas's pieces alone, at the size of Android's
 render of it, and `BANSHO_GALLERY=<png>` writes it at Android's pixel size.
 `BANSHO_DARK=1` puts the dark palette in force. Android's renders are 1280 by
-800 dp at twice the scale, the same as this window. See `Bansho/App/Snapshot.swift`
+800 dp at twice the scale, the same as this window. `BANSHO_IMPORT=<pdf>` brings
+a PDF into the library as if it had been picked. See `Bansho/App/Snapshot.swift`
 for the rest. The Mac window keeps a strip at its top for the title bar,
 which a tablet does not have.
 
@@ -94,12 +95,26 @@ zoomed as Android lays out and zooms its pages. Bansho still saves its own
 samples, not PencilKit's drawing: they are turned into PencilKit strokes to be
 drawn and back to be saved, so notes open on Android too. A line may look a
 little different there, since each platform's engine shapes it its own way.
+A PencilKit point's size is not the width of its line, and a thin one is not
+drawn at all, so widths go through `PencilStrokes.pointSize`; a highlighter's
+colour is see-through, so what it passes over stays readable.
 PencilKit draws only ink, all of it on one layer; shapes, words, pictures,
 stickers, web cards and tables are the app's own drawing (`Bansho/Editor/Canvas`),
 in their order on the page among themselves. Android stacks ink among them
 too; here a thing lies beneath the ink unless it was put over ink already
 written, with none written over it since, and goes beneath the ink as soon as
 the pen writes on it.
+
+## PDFs
+
+A PDF is brought in as Android brings it in, with the same limits (512 MB,
+3000 pages) and a reason for each it refuses (`Bansho/Library/PdfImporter.swift`):
+a notebook with a page of plain white paper for each page of the PDF, and one
+copy of the PDF kept with it. In the editor the PDF lies in a view of its own
+under each page (`PdfPageView`), so writing never draws it again: a small
+picture of the whole page, and over it a part as sharp as the screen, never
+more than about 50 MB (`PdfPieces`). A notebook written out as a PDF keeps those
+pages as they were, words and all, where Android writes pictures of them.
 
 ## Matching Android
 
@@ -121,7 +136,9 @@ same files in Drive's hidden app data folder, the same engine step for step
 seconds after each change, every minute while the app is on screen, when the
 person asks, as the app is left, and from a background refresh that iOS runs
 when it chooses. Pictures and PDFs wait for a connection that is not metered
-unless the person asks.
+unless the person asks, so they often come after the page they are on. Each is
+told of as it comes, and shows at once in the notebook that is open, its sheet
+of pages and its card, without opening anything afresh.
 
 ### What the owner sets up
 
@@ -179,7 +196,10 @@ Mac.
   same store after an iPad joined and wrote into it, which Android's
   `SharedStoreTest` reads into exactly what the iPad holds.
 - `BANSHO_SCENE=sync-checks` runs the app's own part: the settings that sync,
-  and the editor's saving, which never takes away what another device added.
+  the editor's saving, which never takes away what another device added, and
+  pictures and a PDF that come while their notebook is open. To see the last,
+  `notebook-arriving` and `shelf-arriving` with an empty `BANSHO_HOME`: the
+  files, and a folder, come after three seconds.
 
 Not tried here: a real sign-in and a round trip through a real Drive, and the
 background refresh on a device.

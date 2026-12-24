@@ -35,6 +35,7 @@ extension DeviceLibrary: SyncLibrary {
             var kept = record
             kept.origin = by(record.origin)
             folders[record.id] = kept
+            incoming.folders.insert(record.id)
             libraryChanged = true
             latest = max(latest, record.stamp)
         }
@@ -339,26 +340,33 @@ extension DeviceLibrary: SyncLibrary {
         return nil
     }
 
-    public func keepFile(_ hash: String, from url: URL) {
+    @discardableResult
+    public func keepFile(_ hash: String, from url: URL) -> Incoming {
         let mime = Self.sniffMime(url)
+        var incoming = Incoming()
         for (notebook, dir) in dirs where fileURL(hash, in: notebook) == nil && notebookUses(notebook, hash) {
             let target = [dir, FolderLayout.files, FolderLayout.fileName(hash, mime: mime)]
             do {
                 try tree.copyFrom(target, source: url)
+                incoming.files[notebook] = [hash]
             } catch {
                 writeFailed = true
             }
         }
         fileIndex = nil
+        return incoming
     }
 
     /// Copies a stored file into every live notebook that uses it but lacks
     /// it, from another notebook that has it: files are kept per notebook.
-    public func spreadFiles() {
+    @discardableResult
+    public func spreadFiles() -> Incoming {
+        var incoming = Incoming()
         for hash in liveFiles() {
             guard let source = fileURL(hash) else { continue }
-            keepFile(hash, from: source)
+            incoming = incoming + keepFile(hash, from: source)
         }
+        return incoming
     }
 
     public func nextStamp() -> Int64 {

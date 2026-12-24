@@ -1,6 +1,6 @@
 #if DEBUG
 import BanshoModel
-import Foundation
+import UIKit
 
 /// The library's rules, tried one by one without a screen: run the app with
 /// `BANSHO_SCENE=library-checks` and it prints a line for each, then quits.
@@ -15,12 +15,16 @@ enum LibraryChecks {
         print("\(holds ? "ok  " : "FAIL") \(what)")
     }
 
-    static func run() -> Never {
+    static func run() async -> Never {
         memory()
         files()
         carrying()
         syncOffers()
         syncWords()
+        // Last, as it waits: the checks before it look at animations before they have begun.
+        await firstPages()
+        await importing()
+        await pdfPages()
         print(failed == 0 ? "library checks: all passed" : "library checks: \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }
@@ -183,6 +187,284 @@ enum LibraryChecks {
         check("a deleted folder stays deleted", last.folders.isEmpty)
         check("its notebooks moved up", last.notebook(copy)?.notebook.folderId == nil)
         check("a notebook deleted for good stays deleted", last.notebook(id) == nil)
+        foldersFromElsewhere()
+    }
+
+    /// Folders another device changed a moment ago, which the shelf has not
+    /// read yet: what the person does to one folder must leave the others be.
+    private static func foldersFromElsewhere() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("library-checks-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = DeviceLibrary(root: root)
+        let store = LibraryStore(persistence: FolderLibraryPersistence(library), defaults: nil)
+        store.load()
+        let mine = store.createFolder(name: "Physics")
+        let renamed = store.createFolder(name: "Chemistry")
+        let gone = store.createFolder(name: "Old")
+        let later = HlcClock.millisOf(library.nextStamp()) + 1
+        func record(_ id: String, _ name: String, deleted: Bool = false) -> FolderRecord {
+            FolderRecord(id: id, name: name, parentId: nil, colour: Folder.autoColour, createdAt: later, stamp: HlcClock.pack(later, 0), deleted: deleted, origin: "tablet")
+        }
+        let arrived = Ids.next()
+        _ = library.apply(.init(author: "Tablet", folders: [record(arrived, "Semester 2"), record(renamed, "Biochemistry"), record(gone, "Old", deleted: true)]), device: "ipad", fallback: "tablet")
+
+        store.renameFolder(mine, to: "Optics")
+        let names = Set(library.liveFolders.map(\.name))
+        check("renaming a folder keeps one that just arrived", names.contains("Semester 2") && names.contains("Optics"))
+        check("and leaves another's new name", names.contains("Biochemistry") && !names.contains("Chemistry"))
+        check("and does not bring back a deleted one", !names.contains("Old"))
+        store.load()
+        check("read again, the shelf has them all", Set(store.folders.map(\.name)) == ["Optics", "Biochemistry", "Semester 2"])
+        store.deleteFolder(arrived)
+        check("a folder that came can be deleted here", Set(library.liveFolders.map(\.name)) == ["Optics", "Biochemistry"])
+    }
+
+    /// What a notebook's card shows of its first page, and when that is drawn again.
+    private static func firstPages() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("first-pages-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = DeviceLibrary(root: root)
+        let pages = FirstPages(library: library)
+        let size = CGSize(width: 200, height: 200 / CardMetrics.pictureAspect)
+        let red = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        }
+
+        func notebook(_ tone: PaperTone, first: PageSize = .a4) -> (id: String, page: String) {
+            let id = Ids.next()
+            let paper = Paper(template: .blank, tone: tone)
+            library.saveNotebook(Notebook(id: id, title: "Page", folderId: nil, cover: 0, paper: paper, pageSize: .a4, favorite: false, createdAt: 1, updatedAt: 1, openedAt: 1, trashedAt: nil))
+            let page = Page(id: Ids.next(), notebookId: id, orderKey: OrderKey.first, size: first, paper: paper, pdf: nil)
+            library.savePage(page)
+            return (id, page.id)
+        }
+        func words(_ page: String, _ colour: UInt32) -> PageElement {
+            .text(TextElement(id: Ids.next(), pageId: page, z: 1, text: "MMMMMMMM", width: 480, height: 80, fontSize: 60, color: colour, transform: .translation(60, 60), autoWidth: false))
+        }
+        func highlight(_ page: String) -> PageElement {
+            var points = StrokePoints.Builder(hasPressure: false, hasTilt: false, hasOrientation: false)
+            points.add(40, 100, 0)
+            points.add(560, 100, 16)
+            return .stroke(StrokeElement(id: Ids.next(), pageId: page, z: 2, brush: BrushSpec(kind: .highlighter, colorArgb: 0xFFFF_DF3D, size: 90), points: points.build()))
+        }
+        func picture(_ hash: String, on page: String, x: Float) -> PageElement {
+            .image(ImageElement(id: Ids.next(), pageId: page, z: 1, blob: hash, width: 80, height: 80, transform: .translation(x, 200)))
+        }
+        func shown(_ id: String) async -> CGImage? {
+            guard let wanted = pages.wanted(id, size: size, scale: 2) else { return nil }
+            return await pages.load(wanted)
+        }
+        func now(_ id: String) -> CGImage? { pages.wanted(id, size: size, scale: 2).flatMap(pages.cached) }
+
+        let light = notebook(.white)
+        library.saveElements([words(light.page, 0xFF00_0000), highlight(light.page)], on: light.page, in: light.id)
+        let lit = await shown(light.id)
+        check("a card's picture is as large as the card needs", lit?.width == 400 && lit?.height == 247)
+        check("typed words show through a highlight", share(lit) { $0.r < 60 && $0.g < 60 && $0.b < 60 } > 0.03)
+        check("and the highlight shows round them", share(lit) { $0.r > 240 && $0.b < 210 } > 0.05)
+        let dark = notebook(.night)
+        library.saveElements([words(dark.page, 0xFFFF_FFFF), highlight(dark.page)], on: dark.page, in: dark.id)
+        check("on dark paper too", share(await shown(dark.id)) { $0.r > 200 } > 0.03)
+
+        // Drawn once, and again when the notebook is written in or something arrives for it.
+        check("a picture is made once", lit != nil && now(light.id) === lit)
+        try? await Task.sleep(for: .milliseconds(5))
+        library.saveElements([], on: light.page, in: light.id)
+        check("writing in a notebook makes its picture out of date", now(light.id) == nil)
+        check("and the new one shows what is there now", share(await shown(light.id)) { $0.r < 60 } == 0)
+        check("the others keep theirs", now(dark.id) != nil)
+        pages.refresh([light.id])
+        check("so does what another device sent", now(light.id) == nil && now(dark.id) != nil)
+
+        // A picture whose file has not come leaves a frame, and is looked for again.
+        let hash = CanvasPictures.hash(red)
+        let waiting = notebook(.white)
+        library.saveElements([picture(hash, on: waiting.page, x: 60)], on: waiting.page, in: waiting.id)
+        let isRed: ((r: Int, g: Int, b: Int)) -> Bool = { $0.r > 200 && $0.g < 60 && $0.b < 60 }
+        check("a missing picture is not drawn", share(await shown(waiting.id), isRed) == 0 && now(waiting.id) == nil)
+        _ = library.storeFile(red, mime: "image/png", in: waiting.id)
+        check("and is once its file comes", share(await shown(waiting.id), isRed) > 0.02 && now(waiting.id) != nil)
+
+        // A first page lying on its side in an upright notebook is shown to its right edge.
+        let sideways = notebook(.white, first: PageSize.a4.rotated())
+        _ = library.storeFile(red, mime: "image/png", in: sideways.id)
+        library.saveElements([picture(hash, on: sideways.page, x: 750)], on: sideways.page, in: sideways.id)
+        check("a page on its side is shown across its whole width", share(await shown(sideways.id), isRed) > 0.01)
+    }
+
+    /// A PDF written by hand, so its boxes and its turn are exactly as asked:
+    /// pages with a red block in the lower left corner of what they show.
+    private static func pdf(pages: Int, media: String = "0 0 200 100", crop: String? = nil, rotate: Int = 0, block: String = "0 0 50 25") -> Data {
+        let kids = (0..<pages).map { "\(4 + $0) 0 R" }.joined(separator: " ")
+        let drawing = "1 0 0 rg \(block) re f"
+        var objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Count \(pages) /Kids [\(kids)] >>",
+            "<< /Length \(drawing.utf8.count) >>\nstream\n\(drawing)\nendstream",
+        ]
+        let page = "<< /Type /Page /Parent 2 0 R /MediaBox [\(media)]\(crop.map { " /CropBox [\($0)]" } ?? "") /Rotate \(rotate) /Contents 3 0 R /Resources << >> >>"
+        objects += Array(repeating: page, count: pages)
+        var text = "%PDF-1.4\n"
+        var offsets: [Int] = []
+        for (index, object) in objects.enumerated() {
+            offsets.append(text.utf8.count)
+            text += "\(index + 1) 0 obj\n\(object)\nendobj\n"
+        }
+        let table = text.utf8.count
+        text += "xref\n0 \(objects.count + 1)\n0000000000 65535 f \n"
+        text += offsets.map { String(format: "%010d 00000 n \n", $0) }.joined()
+        text += "trailer\n<< /Size \(objects.count + 1) /Root 1 0 R >>\nstartxref\n\(table)\n%%EOF\n"
+        return Data(text.utf8)
+    }
+
+    /// A PDF brought in, and every way one is refused: Android's PdfImporter.
+    private static func importing() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("import-checks-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let picked = root.appendingPathComponent("picked")
+        try? FileManager.default.createDirectory(at: picked, withIntermediateDirectories: true)
+        func file(_ name: String, _ data: Data) -> URL {
+            let url = picked.appendingPathComponent(name)
+            try? data.write(to: url)
+            return url
+        }
+        func left() -> [String] {
+            ((try? FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)) ?? []).filter { $0.hasPrefix("import-") && $0.hasSuffix(".pdf") }
+        }
+        let before = Set(left())
+        let now: Int64 = 1_780_000_000_000
+        let library = root.appendingPathComponent("library")
+        let store = LibraryStore(persistence: FolderLibraryPersistence(DeviceLibrary(root: library)), defaults: nil, clock: { now })
+        store.load()
+        let folder = store.createFolder(name: "Physics")
+        store.openFolder(folder)
+
+        let three = pdf(pages: 3)
+        let id = await store.importPdf(file("Optics. Notes.pdf", three)) ?? ""
+        let made = store.notebook(id)
+        check("a PDF becomes a notebook named after the file", made?.notebook.title == "Optics. Notes" && store.importFailure == nil)
+        check("in the open folder", made?.notebook.folderId == folder && made?.pageCount == 3)
+        check("on plain white paper the size of its first page", made?.notebook.paper == Paper(template: .blank, tone: .white) && made?.notebook.pageSize == PageSize(width: 200, height: 100))
+        let disk = DeviceLibrary(root: library)
+        let pages = disk.pages(id)
+        let hash = CanvasPictures.hash(three)
+        check("with a page for each of its pages", pages.map(\.pdf) == (0..<3).map { PdfRef(blobHash: hash, pageIndex: $0) } && pages.map(\.id).first == made?.firstPageId)
+        check("and the PDF kept with it, whole", disk.fileURL(hash, in: id).flatMap { try? Data(contentsOf: $0) } == three && disk.fileURL(hash, in: id)?.pathExtension == "pdf")
+        let again = LibraryStore(persistence: FolderLibraryPersistence(disk), defaults: nil, clock: { now })
+        again.load()
+        check("which is all there the next time", again.notebook(id)?.pageCount == 3 && again.notebook(id)?.notebook.title == "Optics. Notes")
+
+        let turned = await PdfImporter.take(file("turned.pdf", pdf(pages: 1, media: "0 0 300 200", crop: "100 50 300 150", rotate: 90)))
+        check("a page is the size it is shown at, cropped and turned", (try? turned.get())?.sizes == [PageSize(width: 100, height: 200)])
+        if let copy = try? turned.get().file { try? FileManager.default.removeItem(at: copy) }
+
+        let locked = NSMutableData()
+        let info = [kCGPDFContextUserPassword as String: "secret", kCGPDFContextOwnerPassword as String: "owner"] as CFDictionary
+        if let consumer = CGDataConsumer(data: locked), let context = CGContext(consumer: consumer, mediaBox: nil, info) {
+            context.beginPDFPage(nil)
+            context.endPDFPage()
+            context.closePDF()
+        }
+        let refusals: [(String, URL, PdfImporter.Failure)] = [
+            ("a PDF with a password", file("locked.pdf", locked as Data), .protected),
+            ("something that is not a PDF", file("picture.pdf", Data("not a pdf at all".utf8)), .notAPdf),
+            ("an empty file", file("nothing.pdf", Data()), .notAPdf),
+            ("a damaged PDF", file("damaged.pdf", Data("%PDF-1.4\nnothing that can be read".utf8)), .unreadable),
+            // Unlike Android's, the system's parser does not open a PDF with no pages at all.
+            ("a PDF with no pages", file("empty.pdf", pdf(pages: 0)), .unreadable),
+            ("a PDF of 3001 pages", file("long.pdf", pdf(pages: 3001)), .tooManyPages),
+            ("a file that is not there", picked.appendingPathComponent("gone.pdf"), .unreadable),
+        ]
+        let count = store.notebooks.count
+        for (what, url, why) in refusals {
+            let id = await store.importPdf(url)
+            check("\(what) is refused, and why is said", id == nil && store.importFailure == why)
+        }
+        check("and leaves no notebook", store.notebooks.count == count && DeviceLibrary(root: library).liveNotebooks.count == count)
+        let large = await PdfImporter.take(file("large.pdf", three), maxBytes: three.count - 1)
+        let fits = await PdfImporter.take(file("large.pdf", three), maxBytes: three.count)
+        check("a PDF past the limit is refused, one at it is not", { if case .failure(.tooLarge) = large { true } else { false } }() && (try? fits.get()) != nil)
+        if let copy = try? fits.get().file { try? FileManager.default.removeItem(at: copy) }
+        check("each refusal has words of its own", Set(PdfImporter.Failure.allCases.map(\.text)).count == PdfImporter.Failure.allCases.count)
+        check("no copy is left behind", Set(left()).subtracting(before).isEmpty)
+
+        let began = ContinuousClock.now
+        let long = await store.importPdf(file("just fits.pdf", pdf(pages: 3000))) ?? ""
+        let took = ContinuousClock.now - began
+        check("one of 3000 pages comes in", store.notebook(long)?.pageCount == 3000 && disk.pages(long).isEmpty && DeviceLibrary(root: library).pages(long).count == 3000)
+        print("     in \(took)")
+        check("the notice is gone once it is in", !store.importing && store.importFailure == nil)
+
+        async let one = store.importPdf(file("one.pdf", three))
+        async let other = store.importPdf(file("other.pdf", three))
+        let both = await [one, other]
+        check("one PDF comes in at a time", both.compactMap { $0 }.count == 1)
+    }
+
+    /// A page of a PDF, drawn as a picture, in part, and written out again.
+    private static func pdfPages() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pdf-checks-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let isRed: ((r: Int, g: Int, b: Int)) -> Bool = { $0.r > 200 && $0.g < 60 && $0.b < 60 }
+        /// Which corners of the picture are red: top left, top right, bottom left, bottom right.
+        func corners(_ image: CGImage?) -> [Bool] {
+            guard let image else { return [] }
+            let w = image.width / 8, h = image.height / 8
+            return [(0, 0), (image.width - w, 0), (0, image.height - h), (image.width - w, image.height - h)].map { x, y in
+                share(image.cropping(to: CGRect(x: x, y: y, width: w, height: h)), isRed) > 0.9
+            }
+        }
+        func drawn(_ name: String, _ data: Data) async -> CGImage? {
+            let url = root.appendingPathComponent(name)
+            try? data.write(to: url)
+            return await PdfRenderer.shared.picture(url, page: 0, width: 160)
+        }
+        let upright = await drawn("0.pdf", pdf(pages: 1))
+        check("a PDF page is drawn the right way up", corners(upright) == [false, false, true, false] && upright?.width == 160 && upright?.height == 80)
+        check("on white where it draws nothing", share(upright) { $0.r > 250 && $0.g > 250 && $0.b > 250 } > 0.85)
+        check("turned a quarter", corners(await drawn("90.pdf", pdf(pages: 1, rotate: 90))) == [true, false, false, false])
+        check("turned half round", corners(await drawn("180.pdf", pdf(pages: 1, rotate: 180))) == [false, true, false, false])
+        check("turned three quarters", corners(await drawn("270.pdf", pdf(pages: 1, rotate: 270))) == [false, false, false, true])
+        check("turned back a quarter", corners(await drawn("-90.pdf", pdf(pages: 1, rotate: -90))) == [false, false, false, true])
+        let cropped = await drawn("crop.pdf", pdf(pages: 1, media: "0 0 300 200", crop: "100 50 300 150", block: "100 50 50 25"))
+        check("cropped to what it shows", corners(cropped) == [false, false, true, false] && cropped?.height == 80)
+        let part = await PdfRenderer.shared.picture(
+            root.appendingPathComponent("0.pdf"), page: 0, size: CGSize(width: 200, height: 100), area: CGRect(x: 0, y: 75, width: 50, height: 25), width: 100, height: 50
+        )
+        check("a part is only that part", share(part, isRed) > 0.98 && part?.width == 100)
+        check("a page past the end draws nothing", await PdfRenderer.shared.picture(root.appendingPathComponent("0.pdf"), page: 5, width: 100) == nil)
+        await PdfRenderer.shared.close()
+
+        // Written out: the page itself, with what is written on it over it.
+        let library = DeviceLibrary(root: root.appendingPathComponent("library"))
+        let store = LibraryStore(persistence: FolderLibraryPersistence(library), defaults: nil, clock: { 1_780_000_000_000 })
+        store.load()
+        let id = await store.importPdf(root.appendingPathComponent("90.pdf")) ?? ""
+        let session = EditorSession(storage: FolderNotebookStorage(notebookId: id, library: library))
+        session.open()
+        session.addPage(after: 0)
+        var told: [Int] = []
+        let result = await EditorHost.export(session) { done, _ in told.append(done) }
+        guard case let .done(url, count) = result, let written = CGPDFDocument(url as CFURL) else { return check("a notebook on a PDF is written out", false) }
+        check("a notebook on a PDF is written out", count == 2 && written.numberOfPages == 2 && told == [1, 2])
+        check("each page the size it is", written.page(at: 1).map(PdfPages.size) == CGSize(width: 100, height: 200))
+        check("with the PDF's page on it", corners(await PdfRenderer.shared.picture(url, page: 0, width: 100)) == [true, false, false, false])
+        check("and none on a page added after it", share(await PdfRenderer.shared.picture(url, page: 1, width: 100), isRed) == 0)
+        await PdfRenderer.shared.close()
+    }
+
+    /// The share of a picture's pixels that are as asked.
+    static func share(_ image: CGImage?, _ asked: ((r: Int, g: Int, b: Int)) -> Bool) -> Double {
+        guard let image else { return -1 }
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        CGContext(
+            data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let found = stride(from: 0, to: bytes.count, by: 4).count { asked((Int(bytes[$0]), Int(bytes[$0 + 1]), Int(bytes[$0 + 2]))) }
+        return Double(found) / Double(image.width * image.height)
     }
 
     private static func carrying() {

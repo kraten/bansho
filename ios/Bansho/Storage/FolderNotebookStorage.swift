@@ -7,8 +7,6 @@ import Foundation
 final class FolderNotebookStorage: NotebookStorage {
     let notebookId: String
     private let library: DeviceLibrary
-    /// Each page's PDF background, which the editor does not change but must keep when it saves the page.
-    private var pdfs: [String: PdfRef] = [:]
     /// What the editor holds of each page: the ids it read or last saved there. Saving a page
     /// removes only what the editor took away, so what another device added since stays.
     private var known: [String: Set<String>] = [:]
@@ -22,12 +20,11 @@ final class FolderNotebookStorage: NotebookStorage {
         guard let notebook = library.notebook(notebookId), notebook.trashedAt == nil else { return nil }
         library.markOpened(notebookId, at: HlcClock.systemMillis())
         let pages = library.pages(notebookId)
-        for page in pages { pdfs[page.id] = page.pdf }
         return (
             notebook.title,
             notebook.paper,
             notebook.pageSize,
-            pages.map { SessionPage(id: $0.id, orderKey: $0.orderKey, size: $0.size, paper: $0.paper) }
+            pages.map { SessionPage(id: $0.id, orderKey: $0.orderKey, size: $0.size, paper: $0.paper, pdf: $0.pdf) }
         )
     }
 
@@ -38,7 +35,7 @@ final class FolderNotebookStorage: NotebookStorage {
     }
 
     func savePage(_ page: SessionPage) {
-        library.savePage(Page(id: page.id, notebookId: notebookId, orderKey: page.orderKey, size: page.size, paper: page.paper, pdf: pdfs[page.id]))
+        library.savePage(Page(id: page.id, notebookId: notebookId, orderKey: page.orderKey, size: page.size, paper: page.paper, pdf: page.pdf))
     }
 
     func deletePage(_ pageId: String) {
@@ -64,6 +61,10 @@ final class FolderNotebookStorage: NotebookStorage {
     }
 
     func file(_ hash: String) -> Data? {
-        library.fileURL(hash, in: notebookId).flatMap { try? Data(contentsOf: $0) }
+        fileURL(hash).flatMap { try? Data(contentsOf: $0) }
+    }
+
+    func fileURL(_ hash: String) -> URL? {
+        library.fileURL(hash, in: notebookId)
     }
 }

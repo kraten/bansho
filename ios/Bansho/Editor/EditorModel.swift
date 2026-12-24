@@ -117,6 +117,8 @@ final class EditorModel {
     var fetchingPreview = false
     /// Why the last picture asked for did not come in, until that has been read.
     var pictureFailure: String?
+    /// How far writing the notebook out as a PDF has got, or nil while it is not being written.
+    var exporting: ExportProgress?
     /// What came of the last export, until it has been read.
     var exportNotice: String?
 
@@ -134,6 +136,8 @@ final class EditorModel {
     var shareFile: URL?
     /// A small picture of a page as it looks, for the pages sheet; drawn by the canvas, nil until it is there.
     var pagePicture: (PageInfo) -> CGImage? = { _ in nil }
+    /// Rises when a picture that was not there when `pagePicture` was asked for it has been made.
+    var picturesMade = 0
     /// Asked by the chrome; carried out by the canvas, which knows the pages.
     weak var canvas: EditorCanvasActions?
 
@@ -192,6 +196,12 @@ final class EditorModel {
     }
 }
 
+/// Pages written of a notebook being written out.
+struct ExportProgress: Equatable {
+    var done: Int
+    var total: Int
+}
+
 /// What the canvas does for the chrome.
 @MainActor
 protocol EditorCanvasActions: AnyObject {
@@ -227,4 +237,6 @@ protocol EditorCanvasActions: AnyObject {
     func pageFlowChanged()
     /// The controls went away, or came back.
     func focusChanged()
+    /// Pictures and PDFs of this notebook came from another device.
+    func filesArrived(_ hashes: Set<String>)
 }

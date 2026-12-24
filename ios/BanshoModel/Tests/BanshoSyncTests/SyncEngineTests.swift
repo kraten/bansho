@@ -212,6 +212,147 @@ final class SyncEngineTests {
         #expect(url.lastPathComponent == "\(hash).png")
     }
 
+    @Test("a picture or PDF that comes after its page is told of by itself")
+    func aFileThatComesAfterItsPageIsToldOfByItself() async throws {
+        let tablet = device("Tablet")
+        let phone = device("Phone")
+        let notebook = tablet.createNotebook("Biology")
+        let page = try #require(tablet.pages(notebook.id).first)
+        let picture = try #require(tablet.library.storeFile(Data([0x89, 0x50, 0x4E, 0x47, 1]), mime: "image/png", in: notebook.id))
+        let preview = try #require(tablet.library.storeFile(Data([0x89, 0x50, 0x4E, 0x47, 2]), mime: "image/png", in: notebook.id))
+        let pdf = try #require(tablet.library.storeFile(Data([0x25, 0x50, 0x44, 0x46, 3]), mime: "application/pdf", in: notebook.id))
+        tablet.applyEdit(notebook.id, saved: [
+            .image(ImageElement(id: Ids.next(), pageId: page.id, z: 9, blob: picture, width: 40, height: 30)),
+            .web(WebElement(id: Ids.next(), pageId: page.id, z: 10, kind: .link, url: "https://example.org", title: "", description: "", site: "", image: preview, width: 40, height: 30)),
+        ])
+        tablet.savePage(Page(id: Ids.next(), notebookId: notebook.id, orderKey: try OrderKey.between(page.orderKey, nil), size: .a4, paper: .default, pdf: PdfRef(blobHash: pdf, pageIndex: 0)))
+
+        // The pages go over a metered connection, the files later over Wi-Fi.
+        try await tablet.sync(store, files: false)
+        var told: [Incoming] = []
+        try await phone.sync(store) { told.append($0) }
+        #expect(told.count == 1)
+        #expect(told.first?.notebooks == [notebook.id])
+        #expect(told.first?.files.isEmpty == true)
+
+        try await tablet.sync(store)
+        told = []
+        let outcome = try await phone.sync(store) { incoming in
+            // Each is there to be read by the time it is told of.
+            for hash in incoming.files[notebook.id] ?? [] { #expect(phone.library.fileURL(hash, in: notebook.id) != nil) }
+            told.append(incoming)
+        }
+        #expect(told.count == 3)
+        #expect(told.allSatisfy { !$0.hasRows })
+        #expect(told.reduce(Incoming(), +).files == [notebook.id: [picture, preview, pdf]])
+        #expect(outcome.incoming.files == [notebook.id: [picture, preview, pdf]])
+
+        // Once is enough, and the tablet had them all along.
+        told = []
+        try await phone.sync(store) { told.append($0) }
+        try await tablet.sync(store) { told.append($0) }
+        #expect(told.isEmpty)
+    }
+
+    @Test("a file two notebooks use is told of for both")
+    func aFileTwoNotebooksUseIsToldOfForBoth() async throws {
+        let tablet = device("Tablet")
+        let phone = device("Phone")
+        let bytes = Data([0x89, 0x50, 0x4E, 0x47, 1])
+        func notebook(_ title: String) throws -> (id: String, hash: String) {
+            let notebook = tablet.createNotebook(title)
+            let page = try #require(tablet.pages(notebook.id).first)
+            let hash = try #require(tablet.library.storeFile(bytes, mime: "image/png", in: notebook.id))
+            tablet.applyEdit(notebook.id, saved: [.image(ImageElement(id: Ids.next(), pageId: page.id, z: 9, blob: hash, width: 40, height: 30))])
+            return (notebook.id, hash)
+        }
+        let first = try notebook("Biology")
+        let second = try notebook("Botany")
+        try await tablet.sync(store)
+        #expect(try await phone.sync(store).incoming.files == [first.id: [first.hash], second.id: [first.hash]])
+
+        // One more takes its copy from those already here, and nothing is fetched.
+        let third = try notebook("Zoology")
+        try await tablet.sync(store, files: false)
+        #expect(try await phone.sync(store, files: false).incoming.files == [third.id: [first.hash]])
+    }
+
+    @Test("folders alone are told of")
+    func foldersAloneAreToldOf() async throws {
+        let tablet = device("Tablet")
+        let phone = device("Phone")
+        try await tablet.sync(store)
+        try await phone.sync(store)
+
+        var folder = tablet.createFolder("Semester 1")
+        try await tablet.sync(store)
+        var told: [Incoming] = []
+        try await phone.sync(store) { told.append($0) }
+        #expect(told == [Incoming(folders: [folder.id])])
+
+        tablet.now += 1_000
+        folder.name = "Semester 2"
+        tablet.library.saveFolder(folder)
+        try await tablet.sync(store)
+        told = []
+        try await phone.sync(store) { told.append($0) }
+        #expect(told == [Incoming(folders: [folder.id])])
+
+        tablet.now += 1_000
+        tablet.library.deleteFolder(folder.id)
+        try await tablet.sync(store)
+        told = []
+        try await phone.sync(store) { told.append($0) }
+        #expect(told == [Incoming(folders: [folder.id])])
+    }
+
+    @Test("a sync that fails has told what it brought in")
+    func aSyncThatFailsHasToldWhatItBroughtIn() async throws {
+        let tablet = device("Tablet")
+        let phone = device("Phone")
+        let notebook = tablet.createNotebook("Biology")
+        let page = try #require(tablet.pages(notebook.id).first)
+        var hashes: [String] = []
+        for byte in UInt8(1)...2 {
+            let hash = try #require(tablet.library.storeFile(Data([0x89, 0x50, 0x4E, 0x47, byte]), mime: "image/png", in: notebook.id))
+            tablet.applyEdit(notebook.id, saved: [.image(ImageElement(id: Ids.next(), pageId: page.id, z: Int64(byte), blob: hash, width: 40, height: 30))])
+            hashes.append(hash)
+        }
+        hashes.sort()
+        try await tablet.sync(store)
+
+        // The connection goes while the second picture is on its way.
+        var told: [Incoming] = []
+        await #expect(throws: URLError.self) {
+            try await phone.sync(BreakingStore(store, at: SyncLayout.blobPath(hashes[1]))) { told.append($0) }
+        }
+        #expect(told.count == 2)
+        #expect(told.first?.notebooks == [notebook.id])
+        #expect(told.last == Incoming(files: [notebook.id: [hashes[0]]]))
+
+        // The next sync brings what is left, and does not say the rest again.
+        told = []
+        try await phone.sync(store) { told.append($0) }
+        #expect(told == [Incoming(files: [notebook.id: [hashes[1]]])])
+    }
+
+    @Test("rows read before a sync fails are told of")
+    func rowsReadBeforeASyncFailsAreToldOf() async throws {
+        let tablet = device("Tablet")
+        let phone = device("Phone")
+        let notebook = tablet.createNotebook("Biology")
+        try await tablet.sync(store)
+        tablet.now += 1_000
+        tablet.renameNotebook(notebook.id, "Botany")
+        try await tablet.sync(store)
+
+        var told: [Incoming] = []
+        await #expect(throws: URLError.self) {
+            try await phone.sync(BreakingStore(store, at: SyncLayout.logPath(tablet.state.device, 2))) { told.append($0) }
+        }
+        #expect(told.map(\.notebooks) == [[notebook.id]])
+    }
+
     @Test("a file that is not what its name says is not kept")
     func aFileThatIsNotWhatItsNameSaysIsNotKept() async throws {
         let tablet = device("Tablet")

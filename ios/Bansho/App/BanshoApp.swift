@@ -13,6 +13,7 @@ struct BanshoApp: App {
         // nothing goes online until an account is connected.
         #if DEBUG
         if Snapshot.scene == "sync-checks" { Task { await SyncChecks.run() } }
+        if Snapshot.scene?.hasSuffix("-arriving") == true { SyncChecks.arriving() }
         #endif
         if Snapshot.scene == nil {
             BackgroundSync.register()

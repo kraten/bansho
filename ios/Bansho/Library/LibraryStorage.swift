@@ -7,6 +7,9 @@ import Foundation
 @MainActor
 final class FolderLibraryPersistence: LibraryPersistence {
     private let library: DeviceLibrary
+    /// The folders as the shelf last read or saved them. Saving writes only what the shelf changed since, so
+    /// a folder another device made, changed or deleted in the meantime stays as that device left it.
+    private var known: [String: Folder] = [:]
 
     init(_ library: DeviceLibrary) {
         self.library = library
@@ -14,6 +17,7 @@ final class FolderLibraryPersistence: LibraryPersistence {
 
     func load() throws -> LibraryContents {
         library.load()
+        known = Self.byId(library.liveFolders)
         let notebooks = library.liveNotebooks.map { notebook in
             let pages = library.pages(notebook.id)
             return NotebookSummary(
@@ -51,19 +55,31 @@ final class FolderLibraryPersistence: LibraryPersistence {
         if known?.openedAt != notebook.openedAt { library.markOpened(notebook.id, at: notebook.openedAt) }
     }
 
+    func importNotebook(_ summary: NotebookSummary, pages: [Page], pdf: PdfImporter.Taken) throws {
+        var notebook = summary.notebook
+        notebook.updatedAt = summary.contentAt
+        guard library.addNotebook(notebook, pages: pages, file: pdf.file, hash: pdf.hash, mime: PdfImporter.mime) else {
+            throw PdfImporter.Failure.unreadable
+        }
+    }
+
     func saveFolders(_ folders: [Folder]) throws {
-        let stored = Dictionary(library.liveFolders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let kept = Set(folders.map(\.id))
+        let kept = Self.byId(folders)
         for folder in folders {
             // Only what changed is written again, so the rest keep their stamps.
-            if let was = stored[folder.id], was.name == folder.name, was.parentId == folder.parentId, was.colour == folder.colour {
+            if let was = known[folder.id], was.name == folder.name, was.parentId == folder.parentId, was.colour == folder.colour {
                 continue
             }
             library.saveFolder(folder)
         }
-        for id in stored.keys where !kept.contains(id) {
+        for id in known.keys where kept[id] == nil {
             library.deleteFolder(id)
         }
+        known = kept
+    }
+
+    private static func byId(_ folders: [Folder]) -> [String: Folder] {
+        Dictionary(folders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     func deleteNotebook(id: String) throws {

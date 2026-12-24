@@ -32,6 +32,8 @@ final class Overlays {
     struct Dialog {
         let id: UUID
         var maxWidth: CGFloat
+        /// A touch outside closes it. One that says what is being done stays until that is done.
+        var dismissOnOutside: Bool
         var content: () -> AnyView
         var onDismiss: () -> Void
     }
@@ -104,7 +106,7 @@ struct OverlayHost: View {
                     // An Android dialog dims the window with black at 60%, by day and by night.
                     Color.black.opacity(0.6)
                         .ignoresSafeArea()
-                        .onTapGesture { overlays.dismissDialog() }
+                        .onTapGesture { if dialog.dismissOnOutside { overlays.dismissDialog() } }
                     dialog.content()
                         .frame(maxWidth: dialog.maxWidth)
                         .padding(24)
@@ -168,9 +170,10 @@ extension View {
     func banshoDialog<Content: View>(
         isPresented: Binding<Bool>,
         maxWidth: CGFloat = 440,
+        dismissOnOutside: Bool = true,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
-        modifier(DialogAnchor(isPresented: isPresented, maxWidth: maxWidth, content: { AnyView(content()) }))
+        modifier(DialogAnchor(isPresented: isPresented, maxWidth: maxWidth, dismissOnOutside: dismissOnOutside, content: { AnyView(content()) }))
     }
 }
 
@@ -241,6 +244,7 @@ private struct PopupAnchor: ViewModifier {
 private struct DialogAnchor: ViewModifier {
     @Binding var isPresented: Bool
     let maxWidth: CGFloat
+    let dismissOnOutside: Bool
     let content: () -> AnyView
     @Environment(Overlays.self) private var overlays
     @State private var id = UUID()
@@ -248,10 +252,12 @@ private struct DialogAnchor: ViewModifier {
     func body(content view: Content) -> some View {
         view.onChange(of: isPresented, initial: true) { _, shown in
             if shown {
-                overlays.dialog = .init(id: id, maxWidth: maxWidth, content: content, onDismiss: { isPresented = false })
+                overlays.dialog = .init(id: id, maxWidth: maxWidth, dismissOnOutside: dismissOnOutside, content: content, onDismiss: { isPresented = false })
             } else if overlays.dialog?.id == id {
                 overlays.dialog = nil
             }
         }
+        // A screen that goes takes its dialog with it: one left up would cover the next screen for good.
+        .onDisappear { if overlays.dialog?.id == id { overlays.dialog = nil } }
     }
 }

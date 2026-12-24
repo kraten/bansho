@@ -158,14 +158,17 @@ enum LibrarySeed {
     }
 }
 
-/// Wavy lines standing in for handwriting, in page points.
+/// Wavy lines standing in for handwriting, drawn in page points on a page filling the space across.
 private struct StandInInk: View {
     let size: PageSize
     let dark: Bool
     let seed: Int32
 
     var body: some View {
-        Canvas { context, _ in
+        Canvas { context, box in
+            let scale = max(box.width / CGFloat(size.width), box.height / CGFloat(size.height))
+            context.translateBy(x: (box.width - CGFloat(size.width) * scale) / 2, y: 0)
+            context.scaleBy(x: scale, y: scale)
             var state = seed
             func next() -> CGFloat {
                 state = state &* 1_103_515_245 &+ 12_345
@@ -299,7 +302,7 @@ enum LibraryScenes {
     static func stage(drag: LibraryDrag, store: LibraryStore, show: (LibraryDialog) -> Void, drop: (Carried, String?) -> Void) async {
         #if DEBUG
         guard let scene else { return }
-        if scene == "library-checks" { LibraryChecks.run() }
+        if scene == "library-checks" { await LibraryChecks.run() }
         func notebook(_ title: String) -> NotebookSummary? { store.notebooks.first { $0.notebook.title == title } }
         switch scene {
         case "library-new-notebook-dialog":
@@ -322,6 +325,10 @@ enum LibraryScenes {
             await SyncClicks.run(scene)
         case "library-moved-notice":
             if let item = notebook("Lab journal") { drop(.notebook(item), "f2") }
+        case "library-importing":
+            store.stage(importing: true)
+        case "library-import-failed":
+            store.stage(failure: .protected)
         case "library-carrying":
             // As Android's picture was taken: Linear Algebra held and carried over Semester 2.
             try? await Task.sleep(for: .milliseconds(600))

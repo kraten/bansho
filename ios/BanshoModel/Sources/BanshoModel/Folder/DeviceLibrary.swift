@@ -252,6 +252,40 @@ public final class DeviceLibrary {
         changed()
     }
 
+    /// Adds a notebook together with all its pages and the file they use,
+    /// copied from `file`, so one of thousands of pages is written once and is
+    /// never there half made. False, with nothing left behind, when it could
+    /// not be kept.
+    public func addNotebook(_ notebook: Notebook, pages added: [Page], file: URL, hash: String, mime: String) -> Bool {
+        guard notebooks[notebook.id] == nil else { return false }
+        let id = notebook.id
+        notebooks[id] = NotebookRecord(
+            id: id, title: notebook.title, folderId: notebook.folderId, cover: notebook.cover,
+            paper: notebook.paper, pageSize: notebook.pageSize, favorite: notebook.favorite,
+            createdAt: notebook.createdAt, contentAt: notebook.updatedAt, trashedAt: notebook.trashedAt,
+            stamp: clock.tick()
+        )
+        let records = added.map { PageRecord(page: $0, stamp: clock.tick()) }
+        placeDirectory(id, title: notebook.title)
+        guard let record = notebooks[id], let dir = dirs[id] else { return false }
+        do {
+            try tree.copyFrom([dir, FolderLayout.files, FolderLayout.fileName(hash, mime: mime)], source: file)
+            try tree.write(FolderLayout.notebookPath(dir), FolderFormat.encodeNotebook(FolderFormat.NotebookFile(notebook: record, pages: records)))
+        } catch {
+            _ = try? tree.delete([dir])
+            dirs[id] = nil
+            notebooks[id] = nil
+            return false
+        }
+        pages[id] = records
+        for page in added { pageOwner[page.id] = id }
+        fileIndex = nil
+        markOpened(id, at: notebook.openedAt)
+        writeSyncState()
+        changed()
+        return true
+    }
+
     /// Notes when a notebook was opened on this device.
     public func markOpened(_ id: String, at millis: Int64) {
         opened[id] = millis
