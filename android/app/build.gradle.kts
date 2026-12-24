@@ -172,6 +172,11 @@ dependencies {
     implementation(libs.mlkit.digital.ink)
     // Takes the background out of a picture, only once the person agrees; its model comes through Play services.
     implementation(libs.mlkit.subject.segmentation)
+    constraints {
+        implementation(libs.okhttp) {
+            because("ML Kit's handwriting reader asks for 3.12.1, which can accept the wrong certificate (CVE-2021-0341)")
+        }
+    }
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.foundation)
