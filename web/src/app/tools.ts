@@ -24,9 +24,13 @@ import { browserStorage } from "./storage";
  * keeps it: on the web, in this browser's storage under `bansho.tools`.
  */
 
-/** What can be in hand. The lasso picks things up; the rest put something on the page or take it away. */
-export type Tool = BrushKind | "eraser" | "lasso" | "shape" | "text" | "arrow";
-export const TOOLS: readonly Tool[] = ["pen", "ballpoint", "highlighter", "eraser", "lasso", "shape", "text", "arrow"];
+/**
+ * What can be in hand. The lasso picks things up; `hand` is nothing held, when
+ * a finger, a pen and a mouse all move the page, as every notebook opens; the
+ * rest put something on the page or take it away.
+ */
+export type Tool = BrushKind | "eraser" | "lasso" | "shape" | "text" | "arrow" | "hand";
+export const TOOLS: readonly Tool[] = ["pen", "ballpoint", "highlighter", "eraser", "lasso", "shape", "text", "arrow", "hand"];
 
 /** True for the tools that put ink on the page and so have a colour and a width. */
 export function hasInk(tool: Tool): boolean {
@@ -165,7 +169,7 @@ export function sizeRange(tool: Tool): { min: number; max: number } {
   }
 }
 
-/** Everything about the tools that the user can change, as Android's `ToolState`. Saved between visits. */
+/** Everything about the tools that the user can change, as Android's `ToolState`. Saved between visits, all but the tool in hand. */
 export interface ToolState {
   tool: Tool;
   pen: InkPreset;
@@ -203,7 +207,8 @@ function copyPreset(preset: InkPreset): InkPreset {
 
 export function defaultTools(): ToolState {
   return {
-    tool: "pen",
+    // A notebook opens with nothing in hand, to be read and moved about in before anything is written.
+    tool: "hand",
     pen: copyPreset(DEFAULTS.PEN),
     ballpoint: copyPreset(DEFAULTS.BALLPOINT),
     highlighter: copyPreset(DEFAULTS.HIGHLIGHTER),
@@ -323,7 +328,8 @@ export function loadStoredTools(storage: Pick<Storage, "getItem"> | null = brows
 /** Keeps the tools in this browser. Losing them loses nothing written, so a full or refused storage is let be. */
 export function storeTools(tools: ToolState, storage: Pick<Storage, "setItem"> | null = browserStorage()): void {
   try {
-    storage?.setItem(TOOLS_KEY, JSON.stringify(tools));
+    const { tool: _held, ...kept } = tools;
+    storage?.setItem(TOOLS_KEY, JSON.stringify(kept));
   } catch {
     // The tools are a convenience.
   }
@@ -337,7 +343,6 @@ export function storeTools(tools: ToolState, storage: Pick<Storage, "setItem"> |
 export function restoreTools(saved: unknown): ToolState {
   const tools = defaultTools();
   if (!isRecord(saved)) return tools;
-  if (TOOLS.includes(saved.tool as Tool)) tools.tool = saved.tool as Tool;
   for (const tool of ["pen", "ballpoint", "highlighter", "shape", "arrow", "text"] as const) {
     tools[tool] = restorePreset(saved[tool], tools[tool], tool);
   }

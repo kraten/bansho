@@ -125,8 +125,8 @@ seeing another device's change always wins over it.
 ### Settings
 
 A setting syncs only if the person would want it the same everywhere.
-Appearance, the tool in hand and whether a pen has been seen stay on each
-device. Values use the text the Android app stores; a reader that cannot
+Appearance and whether a pen has been seen stay on each device; the tool in
+hand is not kept at all. Values use the text the Android app stores; a reader that cannot
 read a value keeps its default.
 
 | Key | Value |

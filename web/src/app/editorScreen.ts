@@ -33,6 +33,8 @@ export interface EditorScreenActions {
   pageShown(page: number): void;
   /** Whether keys are meant for the notebook just now. Always, unless it shares its window with a page of other things. */
   listening?(): boolean;
+  /** The tool the notebook opens with. Nothing, unless it is there to be written on at once. */
+  readonly holding?: Tool;
 }
 
 /** Whether the app is drawn dark just now: by its own choice, or the system's. */
@@ -64,7 +66,7 @@ export class EditorScreen {
   /** True while a video's title and picture are fetched. */
   private fetchingPreview = false;
   /** The tool held before the lasso was picked up from the bar, to go back to when it is put down. */
-  private beforeLasso: Tool = "pen";
+  private beforeLasso: Tool = "hand";
   private destroyed = false;
   private scheduled = 0;
 
@@ -78,6 +80,7 @@ export class EditorScreen {
     arrivals?: (listener: (incoming: Incoming) => void) => () => void,
   ) {
     this.tools = loadStoredTools();
+    if (actions.holding) this.tools.tool = actions.holding;
     this.locked = loadLocked().has(notebookId);
     this.session = new NotebookSession(notebookId, store);
     this.stage = h("main", { class: "stage", "aria-label": "Pages. Write with a pen, a mouse or a finger." });
@@ -385,7 +388,7 @@ export class EditorScreen {
   /** The lasso in the bar: picked up like a pen, and put down again for the tool held before. */
   private toggleLasso(): void {
     if (this.tools.tool === "lasso") {
-      this.tray.pick(this.beforeLasso === "lasso" ? "pen" : this.beforeLasso);
+      this.tray.pick(this.beforeLasso);
     } else {
       this.beforeLasso = this.tools.tool;
       this.tray.pick("lasso");

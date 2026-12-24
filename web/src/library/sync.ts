@@ -41,11 +41,6 @@ export const SYNC = {
   problemUpdate: "Update Bansho to keep syncing",
   problemFailed: "Last sync did not finish. Trying again soon",
   markLabel: (line: string) => `Sync: ${line}`,
-  markOffline: "Offline",
-  markSignIn: "Sign in",
-  markFull: "Storage full",
-  markUpdate: "Update Bansho",
-  markFailed: "Not synced",
   failureOffline: "Bansho could not reach Google. Check your connection and try again.",
   failureRefused: "Google did not allow the connection. Try again in a moment.",
   failureBlocked: "Your browser kept Google's sign-in window from opening. Allow pop-ups for this site and try again.",
@@ -154,8 +149,11 @@ export function syncGlyph(look: SyncLook, size: number): HTMLSpanElement {
 
 /**
  * The mark that floats at the head of the library beside search once an
- * account is connected: the orbit, and a short word beside it only when
- * something needs the person. Tapping it opens the Sync dialog.
+ * account is connected: the orbit, closed with a tick when everything is up,
+ * turning while a sync runs, and red with a mark in it when something needs
+ * the person. It is the same round button in every state, so nothing at the
+ * head moves when sync's standing changes; the words are in the Sync dialog,
+ * which a click opens, and are read out by a screen reader.
  */
 export function syncMark(onClick: () => void): { element: HTMLButtonElement; update(status: SyncStatus): void } {
   const element = h("button", { type: "button", class: "lib-sync-mark" });
@@ -165,27 +163,13 @@ export function syncMark(onClick: () => void): { element: HTMLButtonElement; upd
     element,
     update(status) {
       const look = syncLook(status);
-      const word =
-        status.problem === "offline"
-          ? SYNC.markOffline
-          : status.problem === "sign-in"
-            ? SYNC.markSignIn
-            : status.problem === "full"
-              ? SYNC.markFull
-              : status.problem === "update"
-                ? SYNC.markUpdate
-                : status.problem === "failed"
-                  ? SYNC.markFailed
-                  : null;
       const label = SYNC.markLabel(syncLine(status).text);
       element.setAttribute("aria-label", label);
       element.title = label;
-      const key = `${look}|${word ?? ""}`;
-      if (key === shown) return;
-      shown = key;
+      if (look === shown) return;
+      shown = look;
       element.dataset.look = look;
-      element.classList.toggle("lib-sync-mark--word", word !== null);
-      element.replaceChildren(syncGlyph(look, 24), ...(word ? [h("span", { class: "lib-sync-mark-word" }, word)] : []));
+      element.replaceChildren(syncGlyph(look, 24));
     },
   };
 }
@@ -323,11 +307,11 @@ export type SyncOfferKind =
 export const SUGGEST_SYNC_AFTER = 3;
 
 /**
- * The offer to sync: a card that rises at the foot of the library, above the
- * create button. Three notebooks stand fanned in the middle of an orbit, the
- * same ring that marks sync at the top of the library, with a light that keeps
- * travelling round them. Under them, what sync does, Google's own button to
- * start, and a quiet way to put it away.
+ * The offer to sync: a card that rises at the foot of the library, in the
+ * create button's place until it is put away. Three notebooks stand fanned in
+ * the middle of an orbit, the same ring that marks sync at the top of the
+ * library, with a light that keeps travelling round them. Under them, what
+ * sync does, Google's own button to start, and a quiet way to put it away.
  */
 export function syncOfferCard(
   kind: SyncOfferKind,

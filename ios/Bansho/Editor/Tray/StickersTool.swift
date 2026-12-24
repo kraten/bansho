@@ -71,7 +71,11 @@ struct StickersTool: View {
 
     var body: some View {
         let cut = DieCuts.cut(which: which, tint: which == .arrow ? arrowTint : 0, scale: displayScale * TrayMetrics.scale)
-        Button(action: action) { EmptyView() }
+        Button {
+            // Put down, the arrow sinks at once, though the pointer that did it is still over it.
+            if holding { hovered = false }
+            action()
+        } label: { EmptyView() }
             .buttonStyle(PressStyle { pressed in
                 let lift: CGFloat = open || holding || pressed || hovered ? 1 : 0
                 return AnyView(

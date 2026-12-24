@@ -462,12 +462,12 @@ private fun EditorBars(
 /**
  * The lasso, undo and redo. The lasso is picked up like a pen, and shows it is
  * in hand: a tap with it picks up the thing under it, a loop drawn with it
- * picks up what it goes round. Touched again, it is put down and the tool held
- * before comes back. The page is moved by fingers, whatever tool is in hand.
+ * picks up what it goes round. Touched again, it is put down and what was held
+ * before comes back: a tool, or nothing.
  */
 @Composable
 private fun EditActions(state: EditorUiState, on: EditorCallbacks) {
-    var before by rememberSaveable { mutableStateOf(Tool.PEN) }
+    var before by rememberSaveable { mutableStateOf(Tool.HAND) }
     val holding = state.tools.tool == Tool.LASSO
     IconAction(
         BanshoIcons.Lasso,

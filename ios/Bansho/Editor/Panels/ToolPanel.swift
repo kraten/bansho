@@ -158,7 +158,7 @@ struct ToolPanel: View {
                 onClearPage()
                 dismiss()
             }
-        case .lasso:
+        case .lasso, .hand:
             EmptyView()
         }
     }

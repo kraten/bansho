@@ -494,7 +494,6 @@ extension EditorCanvasView {
         ownEdit = true
         session.replace(on: pageId, removed: removed, added: added)
         ownEdit = false
-        syncUndo()
     }
 
     func deleteSelected() {

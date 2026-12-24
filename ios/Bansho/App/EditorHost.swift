@@ -8,7 +8,7 @@ struct EditorHost: View {
     let notebookId: String
     let onBack: () -> Void
     /// Another device changed this notebook: the host opens it afresh.
-    let onRemoteChange: () -> Void
+    let onRemoteChange: (Tool) -> Void
     @State private var editor: EditorModel
     @State private var session: EditorSession
     @State private var listening: UUID?
@@ -17,7 +17,8 @@ struct EditorHost: View {
     /// The page each notebook was last on in this run of the app, so opening it afresh returns there.
     private static var pageMemory: [String: Int] = [:]
 
-    init(notebookId: String, library: DeviceLibrary, onBack: @escaping () -> Void, onRemoteChange: @escaping () -> Void = {}) {
+    /// `holding` is the tool in hand: nothing, but for a notebook opened afresh under someone using it.
+    init(notebookId: String, library: DeviceLibrary, holding: Tool = .hand, onBack: @escaping () -> Void, onRemoteChange: @escaping (Tool) -> Void = { _ in }) {
         self.notebookId = notebookId
         self.onBack = onBack
         self.onRemoteChange = onRemoteChange
@@ -25,6 +26,7 @@ struct EditorHost: View {
         session.open()
         let editor = EditorModel()
         editor.tools = SettingsStore.loadTools()
+        editor.tools.tool = holding
         editor.pageFlow = SettingsStore.pageFlow
         editor.locked = SettingsStore.isLocked(notebookId)
         editor.title = session.title
@@ -140,7 +142,7 @@ extension EditorHost {
             while editor.typing || Date().timeIntervalSince(CloudSync.shared.lastLocalChange) < 3 {
                 try? await Task.sleep(for: .seconds(1))
             }
-            onRemoteChange()
+            onRemoteChange(editor.tools.tool)
         }
     }
 }

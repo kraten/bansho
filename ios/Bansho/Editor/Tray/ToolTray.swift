@@ -66,10 +66,10 @@ enum TrayMenu: Equatable { case none, tool, stickers, arrows, insert, table }
 /// tool, with the options of the one in hand sliding out from behind it.
 ///
 /// The tools stand in the tray with only their working ends showing, and the
-/// one in hand stands a little taller. Tapping the tool in hand opens or
-/// shuts its menu; tapping another picks it up and shows what it offers. The
-/// last ones are not tools to hold but things to add, each with a card of its
-/// own.
+/// one in hand stands a little taller. Tapping a tool picks it up and shows
+/// what it offers; tapping the one in hand puts it down, and with nothing in
+/// hand whatever touches the page moves it. The last ones are not tools to
+/// hold but things to add, each with a card of its own.
 struct ToolTray: View {
     @Binding var tools: ToolState
     var onSticker: (String, UInt32) -> Void = { _, _ in }
@@ -87,13 +87,14 @@ struct ToolTray: View {
             tools.tool = tool
             open = .tool
         } else {
-            open = open == .tool ? .none : .tool
+            tools.tool = .hand
+            open = .none
         }
     }
 
     var body: some View {
         // What slides out from behind the tray: the options of the tool in hand, or nothing at all.
-        let shown: Tool? = open == .tool ? tools.tool : nil
+        let shown: Tool? = open == .tool && tools.tool != .hand ? tools.tool : nil
         let tray = VStack(spacing: 0) {
             menuWindow(shown)
             TrayBody(tools: $tools, open: $open, panel: panel, pick: pick, pickShape: pickShape,
@@ -209,7 +210,10 @@ private struct TrayBody: View {
                     // While arrows are being drawn, the arrow stands raised, as a tool in hand does.
                     holding: which == .arrow && tools.tool == .arrow,
                     arrowTint: panel.arrowTint,
-                    action: { open = open == menu ? .none : menu }
+                    action: {
+                        // Raised as a tool in hand, the arrow is put down like one.
+                        if which == .arrow, tools.tool == .arrow { pick(.arrow) } else { open = open == menu ? .none : menu }
+                    }
                 )
                 .stickerCard(
                     isPresented: menuBinding(menu),
@@ -294,7 +298,11 @@ struct StandingTool<Art: View>: View {
     @State private var hovered = false
 
     var body: some View {
-        Button(action: action) { EmptyView() }
+        Button {
+            // Put down, it sinks at once, though the pointer that did it is still over it.
+            if picked { hovered = false }
+            action()
+        } label: { EmptyView() }
             .buttonStyle(PressStyle { pressed in
                 AnyView(
                     ZStack(alignment: .bottom) {
@@ -399,6 +407,8 @@ private struct ShapesTool: View {
     let onPick: (ShapeKind?) -> Void
     @State private var hovered = -1
     @State private var pressed = -1
+    /// True once the shape in hand is put down by the pointer over it: it sinks at once, and stirs again at the next visit.
+    @State private var putDown = false
 
     private static let trayShapes: [ShapeKind] = [.rectangle, .ellipse, .triangle]
 
@@ -415,21 +425,22 @@ private struct ShapesTool: View {
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 switch phase {
-                case .active(let point): hovered = shapeAt(point, box.size, lifts: lifts, front: front)
-                case .ended: hovered = -1
+                case .active(let point): if !putDown { hovered = shapeAt(point, box.size, lifts: lifts, front: front) }
+                case .ended:
+                    hovered = -1
+                    putDown = false
                 }
             }
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        if pressed < 0 { pressed = shapeAt(value.startLocation, box.size, lifts: lifts, front: front) }
-                    }
-                    .onEnded { value in
-                        let shape = shapeAt(value.location, box.size, lifts: lifts, front: front)
-                        pressed = -1
-                        onPick(Self.trayShapes.indices.contains(shape) ? Self.trayShapes[shape] : nil)
-                    }
-            )
+            .gesture(SpotTap(
+                onDown: { pressed = shapeAt($0, box.size, lifts: lifts, front: front) },
+                onTap: { point in
+                    let shape = shapeAt(point, box.size, lifts: lifts, front: front)
+                    putDown = hovered >= 0 && picked && (shape < 0 || shape == inUse)
+                    if putDown { hovered = -1 }
+                    onPick(Self.trayShapes.indices.contains(shape) ? Self.trayShapes[shape] : nil)
+                },
+                onOver: { pressed = -1 }
+            ))
         }
         .frame(width: TrayMetrics.seniorWidth, height: TrayMetrics.height)
         .accessibilityElement(children: .ignore)
@@ -446,6 +457,70 @@ private struct ShapesTool: View {
             lifts: lifts,
             front: front
         )
+    }
+}
+
+/// A tap that tells where it is, from the moment it comes down. A touch that
+/// moves on is let go of, so the tray scrolls under it as it does under any
+/// other tool; a SwiftUI drag from its first point would keep it from the tray.
+private struct SpotTap: UIGestureRecognizerRepresentable {
+    let onDown: (CGPoint) -> Void
+    let onTap: (CGPoint) -> Void
+    /// The touch is over, whatever came of it.
+    let onOver: () -> Void
+
+    final class Coordinator {
+        let converter: CoordinateSpaceConverter
+        init(_ converter: CoordinateSpaceConverter) { self.converter = converter }
+    }
+
+    final class Recognizer: UIGestureRecognizer {
+        var onDown: () -> Void = {}
+        var onOver: () -> Void = {}
+        private var start: CGPoint = .zero
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard numberOfTouches == 1 else {
+                state = .failed
+                return
+            }
+            start = location(in: nil)
+            onDown()
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+            let now = location(in: nil)
+            // As far as a scroll view lets a finger wander before it scrolls.
+            if hypot(now.x - start.x, now.y - start.y) > 10 { state = .failed }
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { state = .recognized }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
+
+        override func reset() {
+            super.reset()
+            onOver()
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(converter) }
+
+    func makeUIGestureRecognizer(context: Context) -> Recognizer {
+        let recognizer = Recognizer()
+        listen(recognizer, context)
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: Recognizer, context: Context) { listen(recognizer, context) }
+
+    private func listen(_ recognizer: Recognizer, _ context: Context) {
+        let converter = context.coordinator.converter
+        recognizer.onDown = { onDown(converter.localLocation) }
+        recognizer.onOver = onOver
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: Recognizer, context: Context) {
+        onTap(context.converter.localLocation)
     }
 }
 
@@ -659,6 +734,8 @@ private struct ToolMenu: View {
                 .foregroundStyle(TrayColors.textQuiet)
                 .lineLimit(1)
                 .padding(.horizontal, 2)
+        case .hand:
+            EmptyView()
         }
     }
 }
@@ -676,6 +753,7 @@ private struct SettingsButton: View {
             .background(open ? TrayColors.hover : .clear, in: RoundedRectangle(cornerRadius: 4))
             .contentShape(Rectangle())
             .onTapGesture { open.toggle() }
+            .accessibilityElement()
             .accessibilityLabel(S.trayToolSettings)
             .accessibilityAddTraits(.isButton)
             .toolSettingsCard(isPresented: $open, tool: tool, tools: $tools, onClearPage: onClearPage)

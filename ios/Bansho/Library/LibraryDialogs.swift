@@ -148,56 +148,65 @@ struct NewNotebookDialog: View {
 
     var body: some View {
         BanshoDialog(title: S.dialogNewNotebookTitle) {
-            ViewThatFits(in: .vertical) {
-                choices
-                ScrollView { choices }
-            }
+            DialogScroll { choices }
         } actions: {
             TextAction(S.actionCancel, action: onDismiss)
             BanshoButton(S.actionCreate, weight: .primary, action: create)
         }
     }
 
+    /// Each row lies across where there is room, as on a tablet. On a phone
+    /// the sheets share the width, and what stood side by side stands in two rows.
     private var choices: some View {
         VStack(alignment: .leading, spacing: 18) {
             BanshoField(text: $title, placeholder: S.untitled, onDone: create)
 
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(S.dialogPaper)
-                HStack(spacing: 12) {
-                    ForEach(PaperTemplate.allCases, id: \.self) { option in
-                        LibraryPaperChoice(template: option, tone: tone, selected: option == template) { template = option }
-                    }
-                }
+                PaperChoices(template: $template, tone: tone)
             }
 
-            HStack(alignment: .top, spacing: 32) {
-                VStack(alignment: .leading, spacing: 4) {
-                    SectionLabel(S.dialogPaperTone)
-                    HStack(spacing: 0) {
-                        ForEach(PaperTone.allCases, id: \.self) { option in
-                            Swatch(color: Color(argb: option.argb), selected: option == tone, label: option.label) { tone = option }
-                        }
-                    }
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    SectionLabel(S.dialogCover)
-                    HStack(spacing: 0) {
-                        ForEach(coverColors.indices, id: \.self) { index in
-                            Swatch(color: coverColors[index], selected: index == cover, label: S.coverColourLabel(index + 1)) { cover = index }
-                        }
-                    }
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 32) { colours }
+                VStack(alignment: .leading, spacing: 18) { colours }
             }
 
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(S.dialogSize)
-                WeightedRow(spacing: 12, weights: [1, 1.4]) {
-                    ChoiceRow(options: [S.sizeA4, S.sizeLetter], selected: letter ? 1 : 0) { letter = $0 == 1 }
-                    ChoiceRow(options: [S.orientationPortrait, S.orientationLandscape], selected: landscape ? 1 : 0) { landscape = $0 == 1 }
+                ViewThatFits(in: .horizontal) {
+                    WeightedRow(spacing: 12, weights: [1, 1.4]) { sizes }
+                        // Narrower than this, its words would be cut short.
+                        .frame(minWidth: 380)
+                    VStack(spacing: 8) { sizes }
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var colours: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SectionLabel(S.dialogPaperTone)
+            HStack(spacing: 0) {
+                ForEach(PaperTone.allCases, id: \.self) { option in
+                    Swatch(color: Color(argb: option.argb), selected: option == tone, label: option.label, narrowest: 34) { tone = option }
+                }
+            }
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            SectionLabel(S.dialogCover)
+            HStack(spacing: 0) {
+                ForEach(coverColors.indices, id: \.self) { index in
+                    Swatch(color: coverColors[index], selected: index == cover, label: S.coverColourLabel(index + 1), narrowest: 34) { cover = index }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sizes: some View {
+        ChoiceRow(options: [S.sizeA4, S.sizeLetter], selected: letter ? 1 : 0) { letter = $0 == 1 }
+        ChoiceRow(options: [S.orientationPortrait, S.orientationLandscape], selected: landscape ? 1 : 0) { landscape = $0 == 1 }
     }
 }
 
@@ -228,11 +237,34 @@ struct WeightedRow: Layout {
     }
 }
 
+/// The rulings a page can have, each a small sheet with its name, in one row:
+/// at their full size where there is room, and sharing the width on a phone.
+struct PaperChoices: View {
+    @Binding var template: PaperTemplate
+    let tone: PaperTone
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { sheets(width: 54) }
+            // Set out by the room about each sheet, so that the first and the last keep to the dialog's margins.
+            HStack(spacing: 0) { sheets(width: nil) }.padding(.horizontal, -4)
+        }
+    }
+
+    private func sheets(width: CGFloat?) -> some View {
+        ForEach(PaperTemplate.allCases, id: \.self) { option in
+            PaperChoice(template: option, tone: tone, selected: option == template, width: width) { template = option }
+        }
+    }
+}
+
 /// A small sheet showing a paper pattern, with its name under it.
-struct LibraryPaperChoice: View {
+private struct PaperChoice: View {
     let template: PaperTemplate
     let tone: PaperTone
     let selected: Bool
+    /// How wide the sheet is, or nil to share the width of its row with the others.
+    var width: CGFloat? = 54
     let action: () -> Void
 
     var body: some View {
@@ -240,14 +272,20 @@ struct LibraryPaperChoice: View {
             VStack(spacing: 6) {
                 PaperSheet(template: template, tone: tone)
                     .padding(selected ? 4 : 0)
-                    .frame(width: 54, height: 72)
+                    .aspectRatio(54 / 72, contentMode: .fit)
+                    .frame(width: width)
+                    .frame(maxWidth: 54)
                     .overlay {
-                        if selected { Rectangle().strokeBorder(Tone.accent, lineWidth: 2) }
+                        // Unchosen, a hairline: white paper on a white dialog has no edge of its own.
+                        Rectangle().strokeBorder(selected ? Tone.accent : Tone.line, lineWidth: selected ? 2 : 1)
                     }
                 Text(template.label)
                     .font(BanshoType.note)
                     .foregroundStyle(selected ? Tone.ink : Tone.quiet)
                     .lineLimit(1)
+                    // Never cut short: where the sheets share a narrow row, a long name may be a little wider than its sheet.
+                    .fixedSize()
+                    .frame(minWidth: 0, maxWidth: width == nil ? .infinity : nil)
             }
             .padding(4)
             .contentShape(Rectangle())
@@ -359,13 +397,12 @@ struct MoveDialog: View {
     let excluded: Set<String>
     let onMove: (String?) -> Void
     let onDismiss: () -> Void
-    @State private var listHeight: CGFloat = 0
 
     var body: some View {
         let tree = folderTree(folders)
         let here = current.flatMap { id in folders.contains { $0.id == id } ? id : nil }
         BanshoDialog(title: S.dialogMoveTitle) {
-            ScrollView {
+            DialogScroll(most: 360) {
                 VStack(spacing: 0) {
                     PlaceRow(name: S.folderTopLevel, depth: 0, chosen: here == nil, enabled: true) {
                         IconView(.home, size: 22, color: Tone.body)
@@ -380,10 +417,7 @@ struct MoveDialog: View {
                         }
                     }
                 }
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { listHeight = $0 }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(listHeight, 360))
         } actions: {
             TextAction(S.actionCancel, action: onDismiss)
         }
@@ -458,11 +492,10 @@ struct FolderMark: View {
 struct LicencesDialog: View {
     let onDismiss: () -> Void
     @State private var paragraphs: [(heading: Bool, text: String)] = []
-    @State private var listHeight: CGFloat = 0
 
     var body: some View {
         BanshoDialog(title: S.libraryLicences) {
-            ScrollView {
+            DialogScroll(most: 480) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(paragraphs.indices, id: \.self) { index in
                         let paragraph = paragraphs[index]
@@ -474,10 +507,7 @@ struct LicencesDialog: View {
                             .padding(.top, paragraph.heading ? 14 : 8)
                     }
                 }
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { listHeight = $0 }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(listHeight, 480))
         } actions: {
             TextAction(S.actionClose, color: Tone.ink, action: onDismiss)
         }

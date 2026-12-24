@@ -17,6 +17,10 @@ enum Tool: String, CaseIterable, Sendable {
     case text
     /// Lines and arrows that stretch and bend, picked from the arrows card.
     case arrow
+    /// Nothing held: a finger, a pen and a pointer all move the page. Every notebook
+    /// opens this way. It has no place in the tray; touching the tool in hand puts it
+    /// down and leaves this.
+    case hand
 
     var id: String { rawValue }
 
@@ -25,8 +29,6 @@ enum Tool: String, CaseIterable, Sendable {
 
     /// True for the tools that draw shapes and lines with a style rather than ink.
     var drawsVectors: Bool { self == .shape || self == .arrow }
-
-    static func from(id: String?) -> Tool { id.flatMap(Tool.init(rawValue:)) ?? .pen }
 
     var label: String {
         switch self {
@@ -38,6 +40,7 @@ enum Tool: String, CaseIterable, Sendable {
         case .shape: S.toolShape
         case .text: S.toolText
         case .arrow: S.toolArrow
+        case .hand: ""
         }
     }
 }
@@ -96,9 +99,10 @@ struct InkPreset: Equatable, Sendable {
     }
 }
 
-/// Everything about the tools that the user can change. Saved between sessions.
+/// Everything about the tools that the user can change. Saved between sessions, all but the tool in hand.
 struct ToolState: Equatable, Sendable {
-    var tool: Tool = .pen
+    /// A notebook opens with nothing in hand, to be read and moved about in before anything is written.
+    var tool: Tool = .hand
     var pen: InkPreset = Defaults.pen
     var ballpoint: InkPreset = Defaults.ballpoint
     var highlighter: InkPreset = Defaults.highlighter
@@ -125,7 +129,7 @@ struct ToolState: Equatable, Sendable {
     /// Eraser radii in page points: small, medium, large.
     static let eraserRadii: [Float] = [5, 10, 20]
 
-    /// Whether a finger touching the page draws with the current tool.
+    /// Whether a finger touching the page does what the tool in hand does, rather than moving the page.
     var fingerDraws: Bool { fingerMode == .draw || (fingerMode == .auto && !stylusSeen) }
 
     /// Eraser radius in page points.
@@ -139,7 +143,7 @@ struct ToolState: Equatable, Sendable {
         case .shape: shape
         case .text: text
         case .arrow: arrow
-        case .eraser, .lasso: nil
+        case .eraser, .lasso, .hand: nil
         }
     }
 
@@ -152,7 +156,7 @@ struct ToolState: Equatable, Sendable {
         case .shape: copy.shape = preset
         case .text: copy.text = preset
         case .arrow: copy.arrow = preset
-        case .eraser, .lasso: break
+        case .eraser, .lasso, .hand: break
         }
         return copy
     }

@@ -5,21 +5,23 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +48,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bansho.R
 import app.bansho.data.NotebookSummary
@@ -65,6 +68,7 @@ import app.bansho.ui.components.ChoiceRow
 import app.bansho.ui.components.SectionLabel
 import app.bansho.ui.components.Swatch
 import app.bansho.ui.components.TextAction
+import app.bansho.ui.components.dialogScroll
 import app.bansho.ui.icons.BanshoIcons
 import app.bansho.ui.theme.BanshoType
 import app.bansho.ui.theme.Corners
@@ -126,7 +130,7 @@ internal fun NewNotebookDialog(
         },
     ) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()),
+            Modifier.dialogScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             BanshoField(
@@ -138,14 +142,10 @@ internal fun NewNotebookDialog(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel(stringResource(R.string.dialog_paper))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (option in PaperTemplate.entries) {
-                        PaperChoice(option, tone, selected = option == template) { template = option }
-                    }
-                }
+                PaperChoices(template, tone) { template = it }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+            val tones = @Composable {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SectionLabel(stringResource(R.string.dialog_paper_tone))
                     Row {
@@ -155,10 +155,14 @@ internal fun NewNotebookDialog(
                                 selected = option == tone,
                                 label = option.label(),
                                 onClick = { tone = option },
+                                // Side by side at their full size, a little closer where a phone has less room.
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                         }
                     }
                 }
+            }
+            val covers = @Composable {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SectionLabel(stringResource(R.string.dialog_cover))
                     Row {
@@ -168,21 +172,37 @@ internal fun NewNotebookDialog(
                                 selected = index == cover,
                                 label = stringResource(R.string.cover_colour_label, index + 1),
                                 onClick = { cover = index },
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                         }
+                    }
+                }
+            }
+            BoxWithConstraints {
+                if (maxWidth >= ColoursWidth) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                        tones()
+                        covers()
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        tones()
+                        covers()
                     }
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel(stringResource(R.string.dialog_size))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val sizes = @Composable { modifier: Modifier ->
                     ChoiceRow(
                         options = listOf(stringResource(R.string.size_a4), stringResource(R.string.size_letter)),
                         selected = if (letter) 1 else 0,
                         onSelect = { letter = it == 1 },
-                        modifier = Modifier.weight(1f),
+                        modifier = modifier,
                     )
+                }
+                val turns = @Composable { modifier: Modifier ->
                     ChoiceRow(
                         options = listOf(
                             stringResource(R.string.orientation_portrait),
@@ -190,9 +210,49 @@ internal fun NewNotebookDialog(
                         ),
                         selected = if (landscape) 1 else 0,
                         onSelect = { landscape = it == 1 },
-                        modifier = Modifier.weight(1.4f),
+                        modifier = modifier,
                     )
                 }
+                BoxWithConstraints {
+                    if (maxWidth >= SizesWidth) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            sizes(Modifier.weight(1f))
+                            turns(Modifier.weight(1.4f))
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            sizes(Modifier.fillMaxWidth())
+                            turns(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What the rows of the new-notebook dialog take side by side at their full size; narrower, as on a phone, they fold. */
+private val PapersWidth = 358.dp
+private val ColoursWidth = 432.dp
+private val SizesWidth = 380.dp
+
+/**
+ * The rulings a page can have, each a small sheet with its name, in one row:
+ * at their full size where there is room, and sharing the width on a phone.
+ */
+@Composable
+internal fun PaperChoices(selected: PaperTemplate, tone: PaperTone, onSelect: (PaperTemplate) -> Unit) {
+    BoxWithConstraints {
+        val roomy = maxWidth >= PapersWidth
+        Row(horizontalArrangement = Arrangement.spacedBy(if (roomy) 12.dp else 8.dp)) {
+            for (option in PaperTemplate.entries) {
+                PaperChoice(
+                    option,
+                    tone,
+                    selected = option == selected,
+                    modifier = if (roomy) Modifier else Modifier.weight(1f),
+                    inset = if (roomy) 4.dp else 0.dp,
+                ) { onSelect(option) }
             }
         }
     }
@@ -200,28 +260,34 @@ internal fun NewNotebookDialog(
 
 /** A small sheet showing a paper pattern, with its name under it. */
 @Composable
-internal fun PaperChoice(
+private fun PaperChoice(
     template: PaperTemplate,
     tone: PaperTone,
     selected: Boolean,
+    modifier: Modifier = Modifier,
+    /** Room on either side of the sheet; without it the sheet is as wide as it is given, up to its usual size. */
+    inset: Dp = 4.dp,
     onClick: () -> Unit,
 ) {
     val name = template.label()
     Column(
-        modifier = Modifier
+        modifier = modifier
             .clickable(role = Role.RadioButton, onClick = onClick)
             .semantics {
                 contentDescription = name
                 this.selected = selected
             }
-            .padding(4.dp),
+            .padding(horizontal = inset, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
             Modifier
-                .size(54.dp, 72.dp)
-                .then(if (selected) Modifier.border(2.dp, Tone.Accent) else Modifier)
+                .widthIn(max = 54.dp)
+                .then(if (inset > 0.dp) Modifier.width(54.dp) else Modifier.fillMaxWidth())
+                .aspectRatio(54f / 72f)
+                // Unchosen, a hairline: white paper on a white dialog has no edge of its own.
+                .then(if (selected) Modifier.border(2.dp, Tone.Accent) else Modifier.border(1.dp, Tone.Line))
                 .padding(if (selected) 4.dp else 0.dp),
         ) {
             Canvas(Modifier.matchParentSize()) {
@@ -276,7 +342,14 @@ internal fun PaperChoice(
                 }
             }
         }
-        Text(name, style = BanshoType.Note, color = if (selected) Tone.Ink else Tone.Quiet, maxLines = 1)
+        Text(
+            name,
+            style = BanshoType.Note,
+            color = if (selected) Tone.Ink else Tone.Quiet,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Visible,
+        )
     }
 }
 

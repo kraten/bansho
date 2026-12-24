@@ -241,7 +241,11 @@ enum LibraryScenes {
     static var motionHeld: Bool { scene != nil }
 
     /// The hour the greeting is for: Android's pictures of sync were taken in the morning, the rest in the evening.
-    nonisolated static var greetingHour: Int { Snapshot.scene?.contains("sync") == true ? 9 : 20 }
+    nonisolated static var greetingHour: Int {
+        // The afternoon's greeting is the longest, so it is the one to try on a narrow phone.
+        if let hour = ProcessInfo.processInfo.environment["BANSHO_HOUR"].flatMap(Int.init) { return hour }
+        return Snapshot.scene?.contains("sync") == true ? 9 : 20
+    }
 
     /// Whether sync counts as set up in a scene, or nil to ask CloudSync. Android's renders show it
     /// set up; the iOS-only `library-sync-not-set-up` and `library-sync-offer-not-set-up` show it not.
@@ -259,7 +263,7 @@ enum LibraryScenes {
         #endif
         let offered = among(
             "library-first-run", "library-sync-offer", "library-sync-offer-failed-dark", "library-sync-offer-not-set-up",
-            "library-phone-sync-offer", "library-sync-suggestion", "library-phone-sync-suggestion"
+            "library-phone-sync-offer", "library-sync-suggestion", "library-phone-sync-suggestion", "library-sync-suggestion-moved"
         )
         return SyncOfferChoices(driveOfferDismissed: !offered, syncSuggestionDismissed: !offered)
     }
@@ -323,7 +327,7 @@ enum LibraryScenes {
             show(.stopSync)
         case "library-sync-clicks", "library-sync-offer-clicks":
             await SyncClicks.run(scene)
-        case "library-moved-notice":
+        case "library-moved-notice", "library-sync-suggestion-moved":
             if let item = notebook("Lab journal") { drop(.notebook(item), "f2") }
         case "library-importing":
             store.stage(importing: true)

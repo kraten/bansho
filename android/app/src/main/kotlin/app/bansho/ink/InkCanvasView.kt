@@ -863,7 +863,8 @@ internal class InkCanvasView(
             }
         }
 
-        if (!draws || pageIndex < 0) {
+        // Beside the pages, locked, or nothing in hand: whatever touches the page moves it.
+        if (!draws || pageIndex < 0 || tools.tool == Tool.HAND) {
             startPan(downX, downY)
             return
         }
@@ -1069,13 +1070,15 @@ internal class InkCanvasView(
                     // Two fingers tapped: undo. Three: redo.
                     if (maxPointers == 2) callbacks?.onUndoGesture() else callbacks?.onRedoGesture()
                 } else if (maxPointers == 1 && !gestureMoved && quick && !dismissedSelection) {
-                    // One finger, or a pen beside the pages, tapped and did nothing else. On something that
-                    // leads somewhere, the tap follows it: reading a locked notebook, links work like links.
+                    // One finger, or a pen beside the pages or with nothing in hand, tapped and did nothing
+                    // else. On something that leads somewhere, the tap follows it: reading a locked
+                    // notebook, links work like links.
                     val target = if (tapPage >= 0) targetAt(tapPage, tapPageX, tapPageY, wholeLinked = true) else null
                     if (target != null) activate(target) else callbacks?.onTap(tapOnPage)
                 } else if (horizontal) {
                     settleAcross()
-                } else {
+                } else if (event.getToolType(index) != MotionEvent.TOOL_TYPE_MOUSE) {
+                    // A finger and a pen send the page gliding on; a mouse leaves it where it was let go.
                     fling()
                 }
             }
@@ -2965,7 +2968,7 @@ internal class InkCanvasView(
     }
 
     override fun onHoverEvent(event: MotionEvent): Boolean {
-        if (locked) return super.onHoverEvent(event)
+        if (locked || tools.tool == Tool.HAND) return super.onHoverEvent(event)
         if (event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS ||
             event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
         ) {

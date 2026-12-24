@@ -37,6 +37,7 @@ struct LibraryScreen: View {
     @State private var picking = false
     @State private var greeting = Greeting.now()
     @State private var offerChoices = SyncOfferChoices.forApp()
+    @State private var offerHeight: CGFloat = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(CloudSync.self) private var cloud
 
@@ -45,6 +46,13 @@ struct LibraryScreen: View {
         GeometryReader { window in
             let compact = window.size.width < 640
             let gutter: CGFloat = compact ? 16 : 24
+            let offer = shelf.syncOffer(connected: cloud.status.connected, choices: offerChoices)
+            // On a phone the offer spans the width between the margins; on a tablet it keeps to its corner.
+            let offerWidth = compact ? window.size.width - gutter * 2 : 360
+            // As far from the foot of the screen as from its side, and never under the home indicator or
+            // against the keyboard, which is part of the safe area while it is up.
+            let safeFoot = window.safeAreaInsets.bottom
+            let offerFoot = safeFoot > 40 ? gutter : max(0, gutter - safeFoot)
             ZStack(alignment: .topLeading) {
                 shelfView(shelf, gutter: gutter, width: window.size.width)
                 // The buttons floating at the upper end. The greeting shares their line and stays clear of them.
@@ -70,7 +78,8 @@ struct LibraryScreen: View {
                 .padding(.top, headTop)
                 .padding(.trailing, gutter)
                 .frame(maxWidth: .infinity, alignment: .topTrailing)
-                if shelf.canCreate {
+                // The offer to sync takes the create button's place at the foot until it is put away.
+                if shelf.canCreate && offer == nil {
                     CreateButton(
                         startsOpen: LibraryScenes.createMenuOpen,
                         onNewNotebook: { dialog = .newNotebook },
@@ -81,9 +90,7 @@ struct LibraryScreen: View {
                     .padding(.bottom, 20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
-                // The offer to sync rises at the foot, standing clear above the create button. On a
-                // phone it spans the width between the margins; on a tablet it keeps to its corner.
-                if let offer = shelf.syncOffer(connected: cloud.status.connected, choices: offerChoices) {
+                if let offer {
                     SyncOfferCard(
                         kind: offer,
                         connecting: cloud.connecting,
@@ -92,16 +99,20 @@ struct LibraryScreen: View {
                         onConnect: { cloud.connect() },
                         onDismiss: { offerChoices.dismiss(offer) }
                     )
-                    .frame(width: compact ? window.size.width - gutter * 2 : 360)
+                    .frame(width: offerWidth)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { offerHeight = $0 }
                     .padding(.trailing, gutter)
-                    .padding(.bottom, 20 + 56 + 16)
+                    .padding(.bottom, offerFoot)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
                 if let notice {
+                    // It stands beside the create button or the offer, and above the offer where there is no room beside it.
+                    let beside = offer == nil ? 72 : offerWidth + 12
+                    let fits = offer == nil || window.size.width - gutter * 2 - beside >= 280
                     MoveNoticePill(notice: notice) { if self.notice?.id == notice.id { self.notice = nil } }
                         .padding(.leading, gutter)
-                        .padding(.trailing, gutter + 72)
-                        .padding(.bottom, 24)
+                        .padding(.trailing, fits ? gutter + beside : gutter)
+                        .padding(.bottom, fits ? 24 : offerFoot + offerHeight + 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .id(notice.id)
                 }

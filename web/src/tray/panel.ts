@@ -26,9 +26,11 @@ export const TOOL_NAMES: Record<Tool, string> = {
   shape: "Shapes",
   text: "Text",
   arrow: "Arrows and lines",
+  // Never on show: nothing in hand has no key in the tray and no card.
+  hand: "Nothing in hand",
 };
 
-/** The key that takes each tool up, as the editor listens for it. */
+/** The key that takes each tool up, as the editor listens for it, and the one that puts down whatever is held. */
 export const TOOL_KEYS: Record<Tool, string> = {
   pen: "P",
   ballpoint: "B",
@@ -38,6 +40,7 @@ export const TOOL_KEYS: Record<Tool, string> = {
   shape: "R",
   text: "T",
   arrow: "A",
+  hand: "V",
 };
 
 /** What the tools' cards can change, and how. */

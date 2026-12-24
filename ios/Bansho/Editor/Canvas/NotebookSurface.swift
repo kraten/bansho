@@ -106,6 +106,9 @@ final class NotebookSurface: PKCanvasView {
     private var positioned = false
     /// Called whenever the zoom or the scroll changes.
     var onViewport: (() -> Void)?
+    /// How many fingers scroll: two while one draws, or else one.
+    var fingersToScroll = 1 { didSet { keepFingersToScroll() } }
+    private var panWatch: NSKeyValueObservation?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -121,6 +124,15 @@ final class NotebookSurface: PKCanvasView {
         showsHorizontalScrollIndicator = false
         bouncesZoom = true
         contentInsetAdjustmentBehavior = .never
+        // PencilKit sets this too, in its own time: a moment after a notebook opens it can ask for two
+        // fingers though one has nothing to draw, and the page would not scroll until a tool was touched.
+        panWatch = panGestureRecognizer.observe(\.minimumNumberOfTouches) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.keepFingersToScroll() }
+        }
+    }
+
+    private func keepFingersToScroll() {
+        if panGestureRecognizer.minimumNumberOfTouches != fingersToScroll { panGestureRecognizer.minimumNumberOfTouches = fingersToScroll }
     }
 
     @available(*, unavailable)

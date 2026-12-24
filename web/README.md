@@ -21,8 +21,7 @@ The site at https://bansho.kraten.dev has three pages:
     a folder of steps over the page (`ways.ts`, the two `<dialog>`s in
     `index.html`). The files are assets of the releases on GitHub. The
     addresses and sizes are written in the page: change them with every
-    release, and take "no cloud sync yet" out of the iPad and iPhone steps
-    with their first file that has it.
+    release.
   - Donations: the stores cost money, and the page asks for help with that.
     `DONATE_AT` in `src/site/donate.ts` is the one address. While it is empty
     a build leaves out every part that asks, and development shows them all
@@ -159,7 +158,7 @@ What syncs: folders, notebooks, pages and everything on them, element by
 element, with deletions; the pictures and PDFs pages use; and the settings a
 person wants the same everywhere: the pens and tools, which way pages run,
 locked notebooks, what a new notebook is made with and how the library is
-sorted. Light or dark and the tool in hand stay with each device.
+sorted. Light or dark stays with each device.
 
 When it syncs: a few seconds after a change, when the tab comes back into
 view, every minute while it is in view, and when asked. Only one tab of a

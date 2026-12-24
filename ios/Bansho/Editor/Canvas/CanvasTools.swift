@@ -25,7 +25,6 @@ extension EditorCanvasView {
         guard let page = session.pages[safe: gesturePage],
               let model = shapeDraft(pageId: page.id, id: Ids.next(), z: session.nextZ()) else { return }
         session.add([.vector(model)], to: page.id)
-        syncUndo()
     }
 
     // MARK: Lasso

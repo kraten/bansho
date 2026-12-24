@@ -26,6 +26,10 @@
   cursor: text;
 }
 
+.stage[data-tool="hand"] {
+  cursor: grab;
+}
+
 .stage[data-over="move"] {
   cursor: move;
 }

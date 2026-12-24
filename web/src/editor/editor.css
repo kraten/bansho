@@ -1205,6 +1205,37 @@ svg.ed-icon {
   height: 100%;
 }
 
+/* On a phone the five share what width there is. */
+.ed-dialog-body:has(> .ed-paper-choices) {
+  container-type: inline-size;
+}
+
+@container (max-width: 357px) {
+  .ed-paper-choices {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .ed-paper-choice {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 0;
+  }
+
+  .ed-paper-choice-sheet {
+    width: 100%;
+    max-width: 54px;
+    height: auto;
+    aspect-ratio: 54 / 72;
+  }
+}
+
+/* White paper on a white dialog has no edge of its own. */
+.ed-paper-choice[aria-checked="false"] .ed-paper-choice-sheet canvas {
+  outline: 1px solid var(--tone-line);
+  outline-offset: -1px;
+}
+
 .ed-paper-choice-name {
   font: var(--type-note);
   line-height: 15px;

@@ -74,6 +74,9 @@ final class EditorSession {
     var onInkChanged: (String) -> Void = { _ in }
     /// The paper of one page changed.
     var onBackgroundChanged: (String) -> Void = { _ in }
+    /// What can be undone or redone may have changed. Told last, once the step is in the history: what an edit
+    /// changed on the pages is told before that, when `canUndo` still speaks of the step before it.
+    var onUndoChanged: () -> Void = {}
 
     init(storage: NotebookStorage) {
         self.storage = storage
@@ -274,6 +277,7 @@ final class EditorSession {
     private func refreshUndoState() {
         canUndo = history.canUndo
         canRedo = history.canRedo
+        onUndoChanged()
     }
 
     private func apply(_ edit: Edit) {

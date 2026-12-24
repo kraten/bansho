@@ -71,6 +71,9 @@ interface ShownOffer {
 const PILL_HEIGHT = 48;
 /** How long the notice of a move stays, unless it is undone. */
 const NOTICE_MILLIS = 5_000;
+/** How far the notice keeps from the offer to sync, and the least width it needs beside it. */
+const NOTICE_GAP = 12;
+const NOTICE_ROOM = 280;
 /** Notebooks in the trash are deleted for good after this long. */
 const TRASH_RETENTION_MILLIS = 30 * 24 * 60 * 60 * 1000;
 
@@ -341,7 +344,8 @@ export class LibraryScreen {
     this.renderHead(state);
     this.renderShelf(state);
     this.renderSync(state);
-    this.fab.hidden = !canCreate(state);
+    // The offer to sync takes the button's place at the foot until it is put away.
+    this.fab.hidden = !canCreate(state) || this.offer !== null;
     this.art.setColours(headColours(state), isDark());
     this.drag.setTargets(this.dropPlaces());
     this.layoutHead();
@@ -1098,10 +1102,27 @@ export class LibraryScreen {
     );
     this.root.append(slot);
     this.notice = slot;
+    this.placeNotice(slot);
     const rise = new Animated(1, (value) => (pill.style.transform = value === 0 ? "" : `translateY(${value * 36}px)`));
     rise.snapTo(1);
     void rise.animateTo(0, spring(0.7, 420)).then(() => {
       if (slot.isConnected) timer = window.setTimeout(done, NOTICE_MILLIS);
     });
+  }
+
+  /**
+   * The notice stands beside the create button. While the offer to sync is in
+   * that place it stands beside the offer, and above it where there is no room.
+   */
+  private placeNotice(slot: HTMLElement): void {
+    const card = this.offer?.card.element;
+    if (!card) return;
+    const right = this.root.clientWidth - card.offsetLeft + NOTICE_GAP;
+    if (this.root.clientWidth - right - slot.offsetLeft >= NOTICE_ROOM) {
+      slot.style.right = `${right}px`;
+    } else {
+      slot.style.right = "var(--gutter)";
+      slot.style.bottom = `${this.root.clientHeight - card.offsetTop + NOTICE_GAP}px`;
+    }
   }
 }

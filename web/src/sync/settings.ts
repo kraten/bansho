@@ -3,8 +3,8 @@
  * Android's `SettingsStore` writes their values, read from and written to
  * where this browser keeps them: the tools (`bansho.tools`), the library's
  * preferences (`bansho.library`), the page flow and the locked notebooks.
- * Appearance, the tool in hand and whether a pen has been seen stay on this
- * device.
+ * Appearance and whether a pen has been seen stay on this device; the tool in
+ * hand is not kept at all.
  *
  * Every change the person makes to one of them is handed to the recorder
  * (the library store, which stamps it for sync) by `changingSettings`; what

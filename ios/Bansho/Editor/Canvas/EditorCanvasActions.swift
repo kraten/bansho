@@ -23,42 +23,35 @@ extension EditorCanvasView: EditorCanvasActions {
     func undo() {
         commitText()
         session.undo()
-        syncUndo()
     }
 
     func redo() {
         commitText()
         session.redo()
-        syncUndo()
     }
 
     func goToPage(_ index: Int) { showPage(index, animated: true) }
 
     func addPage(after index: Int) {
         let added = session.addPage(after: index)
-        syncUndo()
         showPage(added, animated: true)
     }
 
     func duplicatePage(_ index: Int) {
         let added = session.duplicatePage(index)
-        syncUndo()
         if added >= 0 { showPage(added, animated: true) }
     }
 
     func deletePage(_ index: Int) {
         session.deletePage(index)
-        syncUndo()
     }
 
     func movePage(from: Int, to: Int) {
         session.movePage(from: from, to: to)
-        syncUndo()
     }
 
     func setPaper(_ index: Int, _ paper: Paper) {
         session.setPaper(index, paper)
-        syncUndo()
     }
 
     func fitWidth() {
@@ -74,7 +67,6 @@ extension EditorCanvasView: EditorCanvasActions {
 
     func clearPage(_ index: Int) {
         session.clearPage(index)
-        syncUndo()
     }
 
     func placeSticker(_ key: String, tint: UInt32) { placeStickerNow(key, tint: tint) }

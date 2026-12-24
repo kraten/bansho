@@ -198,11 +198,11 @@ private struct EditorBars: View {
 
 /// The lasso, undo and redo. The lasso is picked up like a pen, and shows it
 /// is in hand: a tap with it picks up the thing under it, a loop drawn with
-/// it picks up what it goes round. Touched again, it is put down and the tool
-/// held before comes back. The page is moved by fingers, whatever tool is in hand.
+/// it picks up what it goes round. Touched again, it is put down and what was
+/// held before comes back: a tool, or nothing.
 private struct EditActions: View {
     @Bindable var editor: EditorModel
-    @State private var before: Tool = .pen
+    @State private var before: Tool = .hand
 
     var body: some View {
         let holding = editor.tools.tool == .lasso

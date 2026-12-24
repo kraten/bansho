@@ -71,11 +71,6 @@ enum S {
     static var syncProblemUpdate: String { String(localized: "sync_problem_update", defaultValue: "Update Bansho to keep syncing") }
     static var syncProblemFailed: String { String(localized: "sync_problem_failed", defaultValue: "Last sync did not finish. Trying again soon") }
     static func syncMarkLabel(_ a1: String) -> String { String(format: String(localized: "sync_mark_label", defaultValue: "Sync: %1$@"), a1) }
-    static var syncMarkOffline: String { String(localized: "sync_mark_offline", defaultValue: "Offline") }
-    static var syncMarkSignIn: String { String(localized: "sync_mark_sign_in", defaultValue: "Sign in") }
-    static var syncMarkFull: String { String(localized: "sync_mark_full", defaultValue: "Storage full") }
-    static var syncMarkUpdate: String { String(localized: "sync_mark_update", defaultValue: "Update Bansho") }
-    static var syncMarkFailed: String { String(localized: "sync_mark_failed", defaultValue: "Not synced") }
     static var syncFailureNoPlay: String { String(localized: "sync_failure_no_play", defaultValue: "Connecting Google Drive needs Google Play services, which this device does not have.") }
     static var syncFailureNotRegistered: String { String(localized: "sync_failure_not_registered", defaultValue: "Google does not know this copy of Bansho yet, so it cannot connect.") }
     static var syncFailureOffline: String { String(localized: "sync_failure_offline", defaultValue: "Bansho could not reach Google. Check your connection and try again.") }

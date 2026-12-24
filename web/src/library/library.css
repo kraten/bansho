@@ -383,6 +383,12 @@
   display: flex;
 }
 
+/* Side by side at their full size, a little closer where a phone has less room. */
+.lib-swatch-row > .lib-swatch {
+  flex: 0 1 40px;
+  min-width: 34px;
+}
+
 .lib-section-label {
   margin: -0.88px 0;
   font: var(--type-note);
@@ -1030,29 +1036,47 @@
 }
 
 .lib-dialog {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-width: var(--dialog-max, 440px);
   max-height: 100%;
   padding: 26px 28px 18px;
-  overflow-y: auto;
   border-radius: var(--corner-sheet);
   background: var(--tone-surface);
   color: var(--tone-ink);
 }
 
 .lib-dialog-title {
+  flex: none;
   margin: 0 0 18px;
   font: var(--type-title);
   color: var(--tone-ink);
 }
 
+/*
+ * On a short screen what a dialog holds scrolls between its title and its
+ * buttons, which stay in view. Its box reaches past what it holds on every
+ * side, so that a ring drawn round a field is not cut.
+ */
 .lib-dialog-body {
   display: flex;
+  flex: 0 1 auto;
   flex-direction: column;
+  min-height: 0;
+  margin: -3px -28px;
+  padding: 3px 28px;
+  overflow-y: auto;
+}
+
+/* It fades towards an edge that has more past it. */
+.lib-dialog-body--more {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent);
 }
 
 .lib-dialog-actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
@@ -1067,6 +1091,7 @@
 }
 
 .lib-new-notebook {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1087,6 +1112,10 @@
   flex-wrap: wrap;
   column-gap: 32px;
   row-gap: 8px;
+}
+
+.lib-dialog-colours > * {
+  min-width: 0;
 }
 
 .lib-paper-choices {
@@ -1126,6 +1155,12 @@
   height: 100%;
 }
 
+/* White paper on a white dialog has no edge of its own. */
+.lib-paper-choice:not(.lib-paper-choice--selected) .lib-paper-sheet {
+  outline: 1px solid var(--tone-line);
+  outline-offset: -1px;
+}
+
 .lib-paper-name {
   font: var(--type-note);
   white-space: nowrap;
@@ -1149,11 +1184,52 @@
   flex: 1.4 1 0;
 }
 
+/* On a phone the rows fold: the papers share the width there is, and what stood side by side stacks. */
+@container (max-width: 431px) {
+  .lib-dialog-colours {
+    row-gap: 18px;
+  }
+}
+
+@container (max-width: 379px) {
+  .lib-size-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .lib-choice-row--size,
+  .lib-choice-row--turn {
+    flex: none;
+  }
+}
+
+@container (max-width: 357px) {
+  .lib-paper-choices {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .lib-paper-choice {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 0;
+  }
+
+  .lib-paper-frame {
+    width: 100%;
+    max-width: 54px;
+    height: auto;
+    aspect-ratio: 54 / 72;
+  }
+}
+
 .lib-move-list {
   display: flex;
   flex-direction: column;
-  max-height: 360px;
-  overflow-y: auto;
+}
+
+.lib-dialog-body:has(> .lib-move-list) {
+  max-height: 366px;
 }
 
 /* One place in the move dialog, set in by how deep it lies. */
@@ -1218,9 +1294,11 @@
 }
 
 .lib-licences {
-  max-height: 480px;
-  overflow-y: auto;
   overflow-wrap: anywhere;
+}
+
+.lib-dialog-body:has(> .lib-licences) {
+  max-height: 486px;
 }
 
 .lib-licence-heading {
@@ -1240,26 +1318,22 @@
 
 /* ---- Sync ---------------------------------------------------------------------------- */
 
-/* The mark beside search once an account is connected: the same floating pill as search. */
+/* The mark beside search once an account is connected: round, and as large as search, however sync stands. */
 .lib-sync-mark {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  width: 48px;
   height: 48px;
-  min-width: 48px;
   margin-right: 10px;
-  padding: 0 12px;
-  border-radius: var(--corner-pill);
+  padding: 0;
+  border-radius: 50%;
   background: var(--tone-surface);
   box-shadow:
     inset 0 0 0 1px var(--tone-line),
     0 4px 17px var(--tone-shadow);
   color: var(--tone-ink);
-}
-
-.lib-sync-mark--word {
-  padding-right: 18px;
 }
 
 .lib-sync-mark[data-look="trouble"] {
@@ -1282,11 +1356,6 @@
 
 .lib-top-buttons--searching > .lib-sync-mark {
   display: none;
-}
-
-.lib-sync-mark-word {
-  font: var(--type-action);
-  white-space: nowrap;
 }
 
 .lib-sync-glyph {
@@ -1386,11 +1455,11 @@
   gap: 8px;
 }
 
-/* The offer to sync: a card that rises at the foot, standing clear above the create button. */
+/* The offer to sync: a card that rises at the foot, in the create button's place, as far from the foot as from the side. */
 .lib-sync-offer {
   position: absolute;
   right: calc(var(--gutter) + env(safe-area-inset-right, 0px));
-  bottom: calc(20px + 56px + 16px + env(safe-area-inset-bottom, 0px));
+  bottom: max(var(--gutter), env(safe-area-inset-bottom, 0px));
   z-index: 10;
   display: flex;
   flex-direction: column;

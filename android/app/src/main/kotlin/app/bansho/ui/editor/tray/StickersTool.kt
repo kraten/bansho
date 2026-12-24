@@ -108,8 +108,9 @@ internal fun StickersTool(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val hovered by interaction.collectIsHoveredAsState()
+    var putDown by rememberPutDown(hovered)
     val lift by animateFloatAsState(
-        targetValue = if (open || holding || pressed || hovered) 1f else 0f,
+        targetValue = if (open || holding || pressed || (hovered && !putDown)) 1f else 0f,
         animationSpec = tween(300, easing = EaseInOut),
         label = "sticker lift",
     )
@@ -132,7 +133,10 @@ internal fun StickersTool(
                 .width(StickerStand.width(which))
                 .fillMaxHeight()
                 .slotShade { patch }
-                .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onOpen)
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+                    putDown = holding && hovered
+                    onOpen()
+                }
                 .semantics {
                     contentDescription = label
                     selected = open

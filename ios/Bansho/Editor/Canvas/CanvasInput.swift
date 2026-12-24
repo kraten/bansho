@@ -21,7 +21,8 @@ enum CanvasMode: Equatable {
     case activate
     /// A box of words' side is dragged to set its width.
     case textWidth
-    /// The canvas moves the page itself, for a touch it took for something else first.
+    /// The canvas moves the page itself: for a pen or a pointer with nothing to
+    /// draw with, and for a touch it took for something else first.
     case pan
     /// The scroll view moves the page; the canvas only watches for a tap.
     case watch
@@ -164,6 +165,7 @@ extension EditorCanvasView {
         let isMouse = touch.type == .indirectPointer
         noteInput(InputKindRecognizer.tool(for: touch.type))
         cancelSweepTimer()
+        stopGlide()
         gestureIsFinger = !isStylus && !isMouse
         gestureStart = touch.timestamp
         gestureMoved = false
@@ -220,10 +222,17 @@ extension EditorCanvasView {
             dismissedSelection = true
         }
 
-        guard draws, let pageIndex else {
-            // Beside the pages, or a finger that only moves the page: the scroll view's, watched for a tap.
-            mode = .watch
-            return .watch
+        guard draws, tools.tool != .hand, let pageIndex else {
+            // Beside the pages, locked, or nothing in hand: the touch moves the page. A finger's is the
+            // scroll view's, watched for a tap; the scroll view leaves pens and pointers be, so those
+            // the canvas moves the page by itself.
+            if gestureIsFinger {
+                mode = .watch
+                return .watch
+            }
+            startPan(touch)
+            owning = true
+            return .own
         }
         gesturePage = pageIndex
         let erasing = tools.tool == .eraser
@@ -340,25 +349,29 @@ extension EditorCanvasView {
             // A finger dragged from a card moves the page; a pen dragged from one does nothing.
             if gestureMoved, gestureIsFinger {
                 activateTarget = nil
-                mode = .pan
+                startPan(touch)
                 pan(by: CGPoint(x: point.x - down.x, y: point.y - down.y))
             }
         case .text:
             // The text tool opens a box on a tap. Dragged instead, it moves the page.
             if gestureMoved {
-                mode = .pan
+                startPan(touch)
                 pan(by: CGPoint(x: point.x - down.x, y: point.y - down.y))
             }
         case .pan:
-            pan(by: CGPoint(x: point.x - last.x, y: point.y - last.y))
+            // Held still enough to be a tap, the page keeps its place.
+            if gestureMoved {
+                pan(by: CGPoint(x: point.x - last.x, y: point.y - last.y))
+                notePan(touch)
+            }
         case .ink, .watch, .none:
             break
         }
         last = point
     }
 
-    /// Moves the page by a finger's travel, for a touch the canvas took first.
-    private func pan(by delta: CGPoint) {
+    /// Moves the page by a touch's travel, for one the canvas took itself.
+    func pan(by delta: CGPoint) {
         let inset = surface.adjustedContentInset
         let maxX = max(surface.contentSize.width + inset.right - surface.bounds.width, -inset.left)
         let maxY = max(surface.contentSize.height + inset.bottom - surface.bounds.height, -inset.top)
@@ -385,7 +398,6 @@ extension EditorCanvasView {
                 flushSweeps()
             }
             session.endLive(commit: !onlyDismissed)
-            syncUndo()
             cursor = nil
         case .lasso:
             finishLasso()
@@ -404,12 +416,9 @@ extension EditorCanvasView {
             if !gestureMoved, !onlyDismissed, let target = activateTarget { activate(target) }
             activateTarget = nil
         case .watch:
-            if count == 1, !gestureMoved, quick, !dismissedSelection {
-                // A tap that did nothing else. On something that leads somewhere, the tap follows it:
-                // reading a locked notebook, links work like links.
-                let target = tapPage >= 0 ? targetAt(tapPage, tapPageX, tapPageY, wholeLinked: true) : nil
-                if let target { activate(target) } else { canvasTapped(onPage: tapOnPage) }
-            }
+            if count == 1, !gestureMoved, quick { tapped() }
+        case .pan:
+            if gestureMoved { finishPan(touch) } else if quick { tapped() }
         case .ink:
             // A pen that wrote nothing (it picked something up, or was lifted at once) puts back what it took beneath the ink.
             let page = session.pages[safe: gesturePage]?.id
@@ -419,12 +428,20 @@ extension EditorCanvasView {
                 self.covers[page] = self.computeCovers(page)
                 self.redrawPage(page)
             }
-        case .pan, .none:
+        case .none:
             break
         }
         mode = .none
         owning = false
         chromeChanged()
+    }
+
+    /// A tap that did nothing else. On something that leads somewhere, the tap
+    /// follows it: reading a locked notebook, links work like links.
+    private func tapped() {
+        if dismissedSelection { return }
+        let target = tapPage >= 0 ? targetAt(tapPage, tapPageX, tapPageY, wholeLinked: true) : nil
+        if let target { activate(target) } else { canvasTapped(onPage: tapOnPage) }
     }
 
     func touchCancelled() {

@@ -88,8 +88,7 @@ describe("tools", () => {
   });
 
   test("are restored where they make sense and fall back where they do not", () => {
-    const tools = restoreTools({ tool: "eraser", pen: { colorIndex: 0, sizeIndex: 99 }, eraserIndex: 2 });
-    expect(tools.tool).toBe("eraser");
+    const tools = restoreTools({ pen: { colorIndex: 0, sizeIndex: 99 }, eraserIndex: 2 });
     expect(tools.pen.colorIndex).toBe(0);
     expect(tools.pen.sizeIndex).toBe(2);
     expect(tools.eraserIndex).toBe(2);
