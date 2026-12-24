@@ -33,9 +33,10 @@ final class ElementPainter {
         }
     }
 
-    /// A whole page, as it is printed or pictured: its paper, then everything
-    /// on it in stacking order, ink included. One unit is one page point.
-    func drawPage(_ page: SessionPage, elements: [PageElement], in context: CGContext, scale: CGFloat = 1, pixel: CGFloat = 0, pdf: CGImage? = nil) {
+    /// A whole page, as it is printed or pictured: its paper
+    /// and the page of the PDF under it, if it has one, then everything on it
+    /// in stacking order, ink included. One unit is one page point.
+    func drawPage(_ page: SessionPage, elements: [PageElement], in context: CGContext, scale: CGFloat = 1, pixel: CGFloat = 0, pdf: PdfGround? = nil) {
         context.saveGState()
         context.clip(to: CGRect(x: 0, y: 0, width: CGFloat(page.size.width), height: CGFloat(page.size.height)))
         PagePainter.drawBackground(context, size: page.size, paper: page.paper, scale: scale, pixel: pixel, pdf: pdf)

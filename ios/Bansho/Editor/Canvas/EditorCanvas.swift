@@ -53,10 +53,16 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
     let painter: ElementPainter
 
     var pageViews: [String: PageView] = [:]
+    /// The PDF pages lying under the pages that stand on one.
+    var pdfViews: [String: PdfPageView] = [:]
     var coverViews: [String: PageCoverView] = [:]
     var shadows: [String: PageShadow] = [:]
     /// Pictures of pages for the pages sheet, by page and version.
-    var thumbnails: [String: CGImage] = [:]
+    let thumbnails = NSCache<NSString, CGImage>()
+    /// The PDF pages those pictures stand on.
+    lazy var pdfThumbnails = PdfThumbnails(width: Self.thumbnailWidth) { [weak self] in self?.editor.picturesMade += 1 }
+    /// As wide as Android's.
+    static let thumbnailWidth = 240
 
     // MARK: Ink
 
@@ -184,6 +190,8 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
         session.onBackgroundChanged = { [weak self] page in self?.backgroundChanged(page) }
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(memoryWarned), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        thumbnails.totalCostLimit = 40 * 1024 * 1024
         editor.pagePicture = { [weak self] page in self?.thumbnail(page) }
         pagesChanged()
         toolsChanged()
@@ -209,7 +217,15 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { commitText() }
+        if window == nil {
+            commitText()
+            memoryWarned()
+        }
+    }
+
+    /// Lets go of the PDFs held open, which the next page drawn opens again.
+    @objc private func memoryWarned() {
+        Task { await PdfRenderer.shared.close() }
     }
 
     // MARK: Pages
@@ -222,6 +238,10 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
         for (id, view) in pageViews where !ids.contains(id) {
             view.removeFromSuperview()
             pageViews[id] = nil
+        }
+        for (id, view) in pdfViews where !ids.contains(id) {
+            view.removeFromSuperview()
+            pdfViews[id] = nil
         }
         for (id, view) in coverViews where !ids.contains(id) {
             view.removeFromSuperview()
@@ -266,6 +286,12 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
                     view.drawContent = { [weak self] context, scale in self?.drawUnder(page.id, context: context, scale: scale) }
                     pageViews[page.id] = view
                     surface.underlay.addSubview(view)
+                    if let pdf = page.pdf {
+                        view.overPdf = true
+                        let sheet = PdfPageView(pdf, url: session.storage.fileURL(pdf.blobHash), size: page.size)
+                        pdfViews[page.id] = sheet
+                        surface.underlay.insertSubview(sheet, belowSubview: view)
+                    }
                     let cover = PageCoverView()
                     cover.drawContent = { [weak self] context, scale in self?.drawOver(page.id, context: context, scale: scale) }
                     coverViews[page.id] = cover
@@ -273,9 +299,11 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
                 }
                 pageViews[page.id]?.size = page.size
                 pageViews[page.id]?.paper = page.paper
+                pdfViews[page.id]?.paper = page.paper
                 coverViews[page.id]?.size = page.size
             } else {
                 pageViews.removeValue(forKey: page.id)?.removeFromSuperview()
+                pdfViews.removeValue(forKey: page.id)?.removeFromSuperview()
                 coverViews.removeValue(forKey: page.id)?.removeFromSuperview()
                 shadows.removeValue(forKey: page.id)?.removeFromSuperview()
             }
@@ -303,6 +331,7 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
         let settled = force || (!surface.isZooming && !surface.isZoomBouncing)
         for (index, page) in session.pages.enumerated() where surface.layout.sizes.indices.contains(index) {
             let frame = surface.layout.frame(index)
+            pdfViews[page.id]?.place(origin: frame.origin, zoom: zoom, visible: visible, settled: settled)
             pageViews[page.id]?.place(origin: frame.origin, zoom: zoom, visible: visible, settled: settled)
             coverViews[page.id]?.place(origin: frame.origin, zoom: zoom, visible: visible, settled: settled)
             let whole = CGRect(x: frame.minX * zoom, y: frame.minY * zoom, width: frame.width * zoom, height: frame.height * zoom)
@@ -409,6 +438,7 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
     func backgroundChanged(_ pageId: String) {
         if let index = session.indexOf(pageId) {
             pageViews[pageId]?.paper = session.pages[index].paper
+            pdfViews[pageId]?.paper = session.pages[index].paper
         }
         redrawPage(pageId)
         publishPages()
@@ -565,23 +595,33 @@ final class EditorCanvasView: UIView, PKCanvasViewDelegate, UIGestureRecognizerD
 
     // MARK: Pictures of pages
 
-    /// A page as it looks, 240 pixels across as Android's thumbnails are, kept until the page changes.
+    /// A page as it looks, kept until the page changes; nil until the PDF it stands on is there.
     func thumbnail(_ info: PageInfo) -> CGImage? {
-        let key = "\(info.id)@\(info.version)"
-        if let known = thumbnails[key] { return known }
+        // Read so the sheet asks again when a picture it waits for has been made.
+        _ = editor.picturesMade
+        let key = "\(info.id)@\(info.version)" as NSString
+        if let known = thumbnails.object(forKey: key) { return known }
         guard let page = session.pages.first(where: { $0.id == info.id }), page.size.width > 0 else { return nil }
-        let width: CGFloat = 240
+        var ground: PdfGround?
+        if let pdf = page.pdf {
+            switch pdfThumbnails.picture(pdf, url: session.storage.fileURL(pdf.blobHash)) {
+            case let .made(picture): ground = .picture(picture)
+            case .waiting: return nil
+            case .none: break
+            }
+        }
+        let width = CGFloat(Self.thumbnailWidth)
         let scale = width / CGFloat(page.size.width)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
         let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: (CGFloat(page.size.height) * scale).rounded()), format: format).image { context in
             context.cgContext.scaleBy(x: scale, y: scale)
-            painter.drawPage(page, elements: session.elements(page.id), in: context.cgContext, scale: scale, pixel: 1)
-        }
-        if thumbnails.count > 120 { thumbnails.removeAll() }
-        thumbnails[key] = image.cgImage
-        return image.cgImage
+            painter.drawPage(page, elements: session.elements(page.id), in: context.cgContext, scale: scale, pixel: 1, pdf: ground)
+        }.cgImage
+        // One without its PDF is not kept, as the file may still come from another device.
+        if let image, page.pdf == nil || ground != nil { thumbnails.setObject(image, forKey: key, cost: image.bytesPerRow * image.height) }
+        return image
     }
 
     // MARK: A short note

@@ -82,7 +82,8 @@ The canvas's scenes are listed in `Bansho/Editor/Canvas/CanvasScenes.swift`;
 and the like) draws one of the canvas's pieces alone, at the size of Android's
 render of it, and `BANSHO_GALLERY=<png>` writes it at Android's pixel size.
 `BANSHO_DARK=1` puts the dark palette in force. Android's renders are 1280 by
-800 dp at twice the scale, the same as this window. See `Bansho/App/Snapshot.swift`
+800 dp at twice the scale, the same as this window. `BANSHO_IMPORT=<pdf>` brings
+a PDF into the library as if it had been picked. See `Bansho/App/Snapshot.swift`
 for the rest. The Mac window keeps a strip at its top for the title bar,
 which a tablet does not have.
 
@@ -103,6 +104,17 @@ in their order on the page among themselves. Android stacks ink among them
 too; here a thing lies beneath the ink unless it was put over ink already
 written, with none written over it since, and goes beneath the ink as soon as
 the pen writes on it.
+
+## PDFs
+
+A PDF is brought in as Android brings it in, with the same limits (512 MB,
+3000 pages) and a reason for each it refuses (`Bansho/Library/PdfImporter.swift`):
+a notebook with a page of plain white paper for each page of the PDF, and one
+copy of the PDF kept with it. In the editor the PDF lies in a view of its own
+under each page (`PdfPageView`), so writing never draws it again: a small
+picture of the whole page, and over it a part as sharp as the screen, never
+more than about 50 MB (`PdfPieces`). A notebook written out as a PDF keeps those
+pages as they were, words and all, where Android writes pictures of them.
 
 ## Matching Android
 

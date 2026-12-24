@@ -2,9 +2,10 @@ import BanshoModel
 import UIKit
 
 /// Draws a page's paper as Android's `PagePainter.drawBackground` does: the
-/// tone, then the ruling, its ordinary lines in the tone's ruling colour and
-/// 0.6 points wide (never under one screen pixel), its strong lines 1.6 times
-/// that in the accent ruling colour, and its dots of 1.25 times that radius.
+/// tone, then the page of the PDF that stands on it, if any, then the ruling,
+/// its ordinary lines in the tone's ruling colour and 0.6 points wide (never
+/// under one screen pixel), its strong lines 1.6 times that in the accent
+/// ruling colour, and its dots of 1.25 times that radius.
 ///
 /// Every function expects a context set up so that one unit is one page
 /// point with the origin at the page's top left. The same painter serves the
@@ -15,15 +16,24 @@ enum PagePainter {
     private static let dotRadiusFactor: CGFloat = 1.25
 
     /// The paper, at `scale` screen points per page point (the rule is kept at least a pixel wide).
-    /// `pdf` is the page of an imported PDF that stands on the paper, under the ruling.
-    static func drawBackground(_ context: CGContext, size: PageSize, paper: Paper, scale: CGFloat, pixel: CGFloat = 1, pdf: CGImage? = nil) {
+    /// `pdf` is the page of an imported PDF that stands on the paper, filling it, under the ruling.
+    static func drawBackground(_ context: CGContext, size: PageSize, paper: Paper, scale: CGFloat, pixel: CGFloat = 1, pdf: PdfGround? = nil) {
+        let page = CGRect(x: 0, y: 0, width: CGFloat(size.width), height: CGFloat(size.height))
+        context.setFillColor(UIColor(argb: paper.tone.argb).cgColor)
+        context.fill(page)
+        switch pdf {
+        case let .picture(image): CanvasPictures.draw(image, in: page, context: context)
+        case let .page(sheet): PdfPages.draw(sheet, in: context, size: page.size)
+        case nil: break
+        }
+        drawRuling(context, size: size, paper: paper, scale: scale, pixel: pixel)
+    }
+
+    /// The paper's lines or dots alone, over whatever is in the context.
+    static func drawRuling(_ context: CGContext, size: PageSize, paper: Paper, scale: CGFloat, pixel: CGFloat = 1) {
         let width = CGFloat(size.width)
         let height = CGFloat(size.height)
         let tone = paper.tone
-        context.setFillColor(UIColor(argb: tone.argb).cgColor)
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        if let pdf { CanvasPictures.draw(pdf, in: CGRect(x: 0, y: 0, width: width, height: height), context: context) }
-
         let ruling = Ruling.of(paper.template, size)
         if ruling.isBlank { return }
         let rule = max(ruleWidth, pixel / max(scale, 0.0001))
@@ -136,6 +146,13 @@ class PagePiece: UIView {
 /// One page under the ink: its paper, and what is on it that is not ink.
 final class PageView: PagePiece {
     var paper: Paper = .default { didSet { if paper != oldValue { setNeedsDisplay() } } }
+    /// The page stands on the page of a PDF, which lies beneath this view (`PdfPageView`) and shows through it.
+    var overPdf = false {
+        didSet {
+            isOpaque = !overPdf
+            backgroundColor = overPdf ? .clear : nil
+        }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -143,7 +160,12 @@ final class PageView: PagePiece {
     }
 
     override func drawPage(_ context: CGContext, scale: CGFloat) {
-        PagePainter.drawBackground(context, size: size, paper: paper, scale: scale, pixel: 1 / max(contentScaleFactor, 1))
+        let pixel = 1 / max(contentScaleFactor, 1)
+        if overPdf {
+            PagePainter.drawRuling(context, size: size, paper: paper, scale: scale, pixel: pixel)
+        } else {
+            PagePainter.drawBackground(context, size: size, paper: paper, scale: scale, pixel: pixel)
+        }
         drawContent?(context, scale)
     }
 }

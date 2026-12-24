@@ -89,7 +89,7 @@ final class FirstPages {
             context.translateBy(x: (size.width - CGFloat(page.size.width) * scale) / 2, y: 0)
             context.scaleBy(x: scale, y: scale)
             let sheet = SessionPage(id: page.id, orderKey: page.orderKey, size: page.size, paper: page.paper)
-            ElementPainter(pictures: pictures).drawPage(sheet, elements: elements, in: context, scale: scale, pixel: 1, pdf: pdf)
+            ElementPainter(pictures: pictures).drawPage(sheet, elements: elements, in: context, scale: scale, pixel: 1, pdf: pdf.map { .picture($0) })
         }.cgImage
     }
 
@@ -107,7 +107,7 @@ final class FirstPages {
             for (hash, url) in files {
                 read.pictures[hash] = (try? Data(contentsOf: url)).flatMap { CanvasPictures.decode($0, maxSide: min(width, CanvasPictures.maxSide)) }
             }
-            read.pdf = pdf.flatMap { PdfPages.image($0.url, page: $0.page, width: width) }
+            if let pdf { read.pdf = await PdfRenderer.shared.picture(pdf.url, page: pdf.page, width: width) }
             return read
         }.value
     }

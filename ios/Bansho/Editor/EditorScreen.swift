@@ -17,7 +17,7 @@ private let zoomNoteBesideTray: CGFloat = 960
 struct EditorScreen<Canvas: View>: View {
     @Bindable var editor: EditorModel
     @ViewBuilder var canvas: () -> Canvas
-    @State private var pagesOpen = Snapshot.scene("editor-pages") || Snapshot.scene("editor-page-menu") || Snapshot.scene("editor-paper-dialog")
+    @State private var pagesOpen = Snapshot.scene("editor-pages") || Snapshot.scene("editor-page-menu") || Snapshot.scene("editor-paper-dialog") || Snapshot.scene("notebook-pages")
     @State private var renaming = false
     @State private var paperDialog = false
 
@@ -120,6 +120,10 @@ struct EditorScreen<Canvas: View>: View {
         .pagePaperDialog(isPresented: $paperDialog, editor: editor)
         .banshoDialog(isPresented: Binding(get: { editor.pictureFailure != nil }, set: { if !$0 { editor.pictureFailure = nil } })) {
             NoticeDialog(title: S.pictureFailedTitle, text: editor.pictureFailure ?? "") { editor.pictureFailure = nil }
+        }
+        // Writing cannot be stopped half way, so there is nothing to put away.
+        .banshoDialog(isPresented: Binding(get: { editor.exporting != nil }, set: { _ in }), dismissOnOutside: false) {
+            ExportingDialog(editor: editor)
         }
         .banshoDialog(isPresented: Binding(get: { editor.exportNotice != nil }, set: { if !$0 { editor.exportNotice = nil } })) {
             NoticeDialog(title: S.exportTitle, text: editor.exportNotice ?? "") { editor.exportNotice = nil }
@@ -362,6 +366,20 @@ private struct MissingNotebook: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Says which page is being written while a notebook is written out as a PDF.
+private struct ExportingDialog: View {
+    let editor: EditorModel
+
+    var body: some View {
+        let now = editor.exporting ?? ExportProgress(done: 0, total: 0)
+        WorkingDialog(
+            title: S.exportTitle,
+            text: S.exportWorking(max(now.done, 1), now.total),
+            done: now.total == 0 ? 0 : Double(now.done) / Double(now.total)
+        )
     }
 }
 

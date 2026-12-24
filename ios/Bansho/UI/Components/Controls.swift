@@ -269,6 +269,74 @@ struct BanshoDialog<Content: View, Actions: View>: View {
     }
 }
 
+/// A sheet that says what is being done, with how far it has got, until it is
+/// done. It has no way out, as what it waits for cannot be stopped half way.
+struct WorkingDialog: View {
+    let title: String
+    /// A line under the title: which page is being written, say.
+    var text: String? = nil
+    /// How much is done, from 0 to 1, or nil when that cannot be told.
+    var done: Double? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(BanshoType.title).foregroundStyle(Tone.ink)
+            if let text {
+                Text(text)
+                    .font(BanshoType.body)
+                    .monospacedDigit()
+                    .foregroundStyle(Tone.body)
+                    .padding(.top, 18)
+            }
+            ProgressTrack(done: done).padding(.top, 16)
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 26)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tone.surface, in: RoundedRectangle(cornerRadius: Corners.sheet))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isModal)
+    }
+}
+
+/// Android's linear progress: a track 4 high with round ends, filled as far as
+/// the work has got; when that cannot be told, a length of it runs along the
+/// track, over and over.
+struct ProgressTrack: View {
+    let done: Double?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// How long the running length takes to cross, and how much of the track it is.
+    private static let crossing: Double = 1.6
+    private static let length: CGFloat = 0.4
+
+    var body: some View {
+        GeometryReader { track in
+            let width = track.size.width
+            if let done {
+                Capsule().fill(Tone.accent).frame(width: max(4, width * min(max(done, 0), 1)))
+            } else if reduceMotion {
+                // Nothing moves: the whole track is filled, softly.
+                Capsule().fill(Tone.accent.opacity(0.5))
+            } else {
+                TimelineView(.animation) { time in
+                    let along = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.crossing) / Self.crossing
+                    let eased = along * along * (3 - 2 * along)
+                    Capsule()
+                        .fill(Tone.accent)
+                        .frame(width: width * Self.length)
+                        .offset(x: -width * Self.length + eased * width * (1 + Self.length))
+                }
+            }
+        }
+        .frame(height: 4)
+        .background(Tone.field)
+        .clipShape(Capsule())
+        .accessibilityHidden(done == nil)
+        .accessibilityValue(done.map { Text($0, format: .percent.precision(.fractionLength(0))) } ?? Text(""))
+    }
+}
+
 /// One option in a menu. Every option has an icon before its words, so a menu
 /// can be read at a glance; the option in force is drawn in blue and ticked.
 /// Android's Material menu row: 48 high, 12 in from the sides, a 20 icon 12

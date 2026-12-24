@@ -38,20 +38,37 @@ struct EditorHost: View {
         editor.onPageFlowSaved = { SettingsStore.pageFlow = $0 }
         editor.onBack = onBack
         editor.onExport = { [weak editor, weak session] in
-            guard let editor, let session else { return }
-            let pages = session.pages
-            let painter = ElementPainter(pictures: CanvasPictures(read: { [weak session] hash in session?.storage.file(hash) }))
-            let result = PdfExporter.export(title: session.title, sizes: pages.map(\.size)) { context, index in
-                let page = pages[index]
-                painter.drawPage(page, elements: session.elements(page.id), in: context)
-            }
-            switch result {
-            case let .done(url, _): editor.shareFile = url
-            case .failed: editor.exportNotice = S.exportFailed
+            guard let editor, let session, editor.exporting == nil else { return }
+            editor.exporting = ExportProgress(done: 0, total: session.pages.count)
+            Task {
+                let result = await Self.export(session) { done, total in editor.exporting = ExportProgress(done: done, total: total) }
+                editor.exporting = nil
+                switch result {
+                case let .done(url, _): editor.shareFile = url
+                case .failed: editor.exportNotice = S.exportFailed
+                }
             }
         }
         _editor = State(initialValue: editor)
         _session = State(initialValue: session)
+    }
+
+    /// Writes the notebook's pages as they are now, with the PDF pages they stand on.
+    static func export(_ session: EditorSession, progress: (Int, Int) -> Void = { _, _ in }) async -> PdfExporter.Result {
+        let pages = session.pages
+        let painter = ElementPainter(pictures: CanvasPictures(read: { [weak session] hash in session?.storage.file(hash) }))
+        // Opened once each: what the pages of one PDF share, its letters above all, is then written once.
+        var documents: [String: CGPDFDocument] = [:]
+        func ground(_ pdf: PdfRef) -> PdfGround? {
+            if documents[pdf.blobHash] == nil {
+                documents[pdf.blobHash] = session.storage.fileURL(pdf.blobHash).flatMap { CGPDFDocument($0 as CFURL) }
+            }
+            return documents[pdf.blobHash]?.page(at: pdf.pageIndex + 1).map { .page($0) }
+        }
+        return await PdfExporter.export(title: session.title, sizes: pages.map(\.size), draw: { context, index in
+            let page = pages[index]
+            painter.drawPage(page, elements: session.elements(page.id), in: context, pdf: page.pdf.flatMap(ground))
+        }, progress: progress)
     }
 
     var body: some View {
@@ -80,8 +97,11 @@ struct EditorHost: View {
         .onAppear {
             #if DEBUG
             if Snapshot.scene == "notebook-export" {
-                editor.exportPdf()
-                print("exported \(editor.shareFile?.path ?? "nothing")")
+                Task {
+                    editor.exportPdf()
+                    while editor.exporting != nil { try? await Task.sleep(for: .milliseconds(20)) }
+                    print("exported \(editor.shareFile?.path ?? "nothing")")
+                }
             }
             #endif
         }

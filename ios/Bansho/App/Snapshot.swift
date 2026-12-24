@@ -11,7 +11,8 @@ import UIKit
 /// to the PNG and quits. `BANSHO_DARK=1` puts the dark palette in force;
 /// `BANSHO_WINDOW=1280x800` sizes the window (Android's renders are 1280 by
 /// 800 dp); `BANSHO_DELAY` is the wait in seconds; `BANSHO_HOME` keeps the
-/// library somewhere other than the app's own folder.
+/// library somewhere other than the app's own folder; `BANSHO_IMPORT=<pdf>`
+/// brings a PDF into it as if it had been picked.
 ///
 /// Every feature reads `Snapshot.scene` to open in the state a scene names.
 /// None of this is compiled into a release build.

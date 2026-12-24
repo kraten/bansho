@@ -229,12 +229,19 @@ enum CanvasScenes {
             canvas.editor.tools.tool = .text
             canvas.openText(index, 200, 300)
             canvas.typing?.field.insertText(" and plants")
-        case "editor-zoomed":
+        case "editor-zoomed", "notebook-zoomed":
             canvas.surface.setZoomScale(canvas.surface.fitScale * 2, animated: false)
             canvas.surface.fitContent()
             canvas.redrawPages()
         case "editor-focused":
             canvas.editor.focused = true
+        case "notebook-far-in":
+            // As far in as it goes, on the small print of the second page.
+            canvas.surface.setZoomScale(canvas.surface.maximumZoomScale, animated: false)
+            canvas.surface.fitContent()
+            let page = canvas.surface.layout.frame(min(1, canvas.session.pages.count - 1))
+            canvas.surface.contentOffset = CGPoint(x: (page.minX + 60) * canvas.surface.zoomScale, y: (page.minY + 500) * canvas.surface.zoomScale)
+            canvas.redrawPages()
         case "editor-horizontal":
             canvas.editor.setPageFlow(.horizontal)
             canvas.showPage(1, animated: false)

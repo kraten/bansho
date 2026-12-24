@@ -51,6 +51,14 @@ final class FolderLibraryPersistence: LibraryPersistence {
         if known?.openedAt != notebook.openedAt { library.markOpened(notebook.id, at: notebook.openedAt) }
     }
 
+    func importNotebook(_ summary: NotebookSummary, pages: [Page], pdf: PdfImporter.Taken) throws {
+        var notebook = summary.notebook
+        notebook.updatedAt = summary.contentAt
+        guard library.addNotebook(notebook, pages: pages, file: pdf.file, hash: pdf.hash, mime: PdfImporter.mime) else {
+            throw PdfImporter.Failure.unreadable
+        }
+    }
+
     func saveFolders(_ folders: [Folder]) throws {
         let stored = Dictionary(library.liveFolders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let kept = Set(folders.map(\.id))

@@ -1,4 +1,5 @@
 import BanshoModel
+import CoreGraphics
 @testable import EditorCore
 import Foundation
 import Testing
@@ -219,5 +220,113 @@ struct LogicTests {
     @Test func handwritingIsAStrokeNotDrawnAsAShape() {
         #expect(stroke("a", z: 1).isHandwriting)
         #expect(!box("b", z: 1).isHandwriting)
+    }
+}
+
+@MainActor
+struct PdfPageTests {
+    private let pdf = PdfRef(blobHash: String(repeating: "a", count: 64), pageIndex: 3)
+
+    private func onPdf() -> (EditorSession, MemoryNotebook) {
+        let size = PageSize(width: 960, height: 540)
+        let notebook = MemoryNotebook(title: "Slides", pages: [
+            SessionPage(id: "p1", orderKey: "a1", size: size, paper: Paper(template: .blank, tone: .white), pdf: pdf),
+            SessionPage(id: "p2", orderKey: "a2", size: .a4, paper: Paper(template: .grid, tone: .ivory)),
+        ])
+        let session = EditorSession(storage: notebook)
+        session.open()
+        return (session, notebook)
+    }
+
+    @Test func aCopyOfAPageKeepsItsPdf() {
+        let (session, notebook) = onPdf()
+        session.duplicatePage(0)
+        #expect(session.pages.map(\.pdf) == [pdf, pdf, nil])
+        #expect(notebook.pages.first { $0.id == session.pages[1].id }?.pdf == pdf)
+    }
+
+    @Test func aDeletedPageComesBackOnItsPdf() {
+        let (session, notebook) = onPdf()
+        session.deletePage(0)
+        #expect(session.pages.map(\.pdf) == [nil])
+        session.undo()
+        #expect(session.pages.map(\.pdf) == [pdf, nil])
+        #expect(notebook.pages.first { $0.id == "p1" }?.pdf == pdf)
+    }
+
+    @Test func aPageAddedInAPdfIsPlainAndTheSizeOfItsNeighbour() {
+        let (session, _) = onPdf()
+        session.addPage(after: 0)
+        // On the notebook's own paper, not the white the PDF stands on.
+        #expect(session.pages[1].pdf == nil && session.pages[1].size == PageSize(width: 960, height: 540) && session.pages[1].paper == .default)
+        // Beside an ordinary page, its paper too.
+        session.addPage(after: 2)
+        #expect(session.pages[3].paper == Paper(template: .grid, tone: .ivory) && session.pages[3].size == .a4)
+    }
+}
+
+/// Which pictures of a PDF page the screen asks for.
+struct PdfPiecesTests {
+    private let a4 = PageSize.a4
+    private let screen = CGSize(width: 1180, height: 820)
+
+    /// What an iPad shows at `zoom` with its top left corner at `x`, `y` of the notebook.
+    private func seen(_ x: CGFloat, _ y: CGFloat, zoom: CGFloat) -> CGRect {
+        CGRect(x: x, y: y, width: screen.width / zoom, height: screen.height / zoom)
+    }
+
+    @Test func theWholePageIsDrawnAtAFewWidths() {
+        #expect(PdfPieces.wholeWidth(a4, shown: 100) == 512)
+        #expect(PdfPieces.wholeWidth(a4, shown: 513) == 768)
+        #expect(PdfPieces.wholeWidth(a4, shown: 9000) == 1152)
+        // A till receipt of a page is not made as wide, or it would be as large as a poster.
+        let long = PageSize(width: 100, height: 14_400)
+        let width = PdfPieces.wholeWidth(long, shown: 9000)
+        #expect(width >= 1 && CGFloat(width) * CGFloat(width) * 144 <= PdfPieces.wholePixels)
+    }
+
+    @Test func aPageSmallOnScreenIsDrawnWhole() throws {
+        let part = try #require(PdfPieces.part(a4, origin: CGPoint(x: 16, y: 16), visible: seen(0, 0, zoom: 1), pixels: 2))
+        #expect(abs(part.area.width - CGFloat(a4.width)) <= 1 && abs(part.area.height - CGFloat(a4.height)) <= 1)
+        #expect(PdfPieces.serves(part, a4, origin: CGPoint(x: 16, y: 16), visible: seen(0, 400, zoom: 1), pixels: 2))
+    }
+
+    @Test(arguments: [0.5, 1, 1.7, 3, 5, 8, 10] as [CGFloat])
+    func whatIsInViewIsCoveredSharplyWithoutALargePicture(zoom: CGFloat) throws {
+        let origin = CGPoint(x: 16, y: 873), pixels = zoom * 2
+        let visible = seen(90, 1100, zoom: zoom)
+        let part = try #require(PdfPieces.part(a4, origin: origin, visible: visible, pixels: pixels))
+        let page = CGRect(origin: origin, size: CGSize(width: CGFloat(a4.width), height: CGFloat(a4.height)))
+        #expect(part.area.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -0.01, dy: -0.01).contains(visible.intersection(page)))
+        #expect(CGFloat(part.width * part.height) <= PdfPieces.partPixels * 1.01)
+        // A pixel of the picture is a pixel of the screen, and falls on one.
+        #expect(abs(CGFloat(part.width) / part.area.width - pixels) < 0.01)
+        let left = (part.area.minX + origin.x) * pixels
+        #expect(abs(left - left.rounded()) < 0.001)
+        #expect(PdfPieces.serves(part, a4, origin: origin, visible: visible, pixels: pixels))
+    }
+
+    @Test func aPartIsMadeAgainBeforeItsEdgeShows() throws {
+        let origin = CGPoint(x: 16, y: 16)
+        let part = try #require(PdfPieces.part(a4, origin: origin, visible: seen(100, 100, zoom: 5), pixels: 10))
+        #expect(PdfPieces.serves(part, a4, origin: origin, visible: seen(110, 105, zoom: 5), pixels: 10))
+        // A fifth of a screen on: what is in view is still all there, but not for much longer.
+        let moved = seen(100, 100 + 0.2 * 164, zoom: 5)
+        #expect(part.area.offsetBy(dx: 16, dy: 16).contains(moved))
+        #expect(!PdfPieces.serves(part, a4, origin: origin, visible: moved, pixels: 10))
+        // Zoomed, it is no longer as sharp as the screen.
+        #expect(!PdfPieces.serves(part, a4, origin: origin, visible: seen(100, 100, zoom: 6), pixels: 12))
+    }
+
+    @Test func aPageFarFromTheScreenHasNoPart() {
+        #expect(PdfPieces.part(a4, origin: CGPoint(x: 16, y: 9000), visible: seen(0, 0, zoom: 1), pixels: 2) == nil)
+        #expect(PdfPieces.part(a4, origin: .zero, visible: seen(0, 0, zoom: 1), pixels: 0) == nil)
+    }
+
+    @Test func aHugeScreenOfAPageIsDrawnLessSharpNotLarger() throws {
+        let poster = PageSize(width: 5000, height: 5000)
+        let part = try #require(PdfPieces.part(poster, origin: .zero, visible: CGRect(x: 0, y: 0, width: 5000, height: 5000), pixels: 2))
+        #expect(CGFloat(part.width * part.height) <= PdfPieces.mostPixels)
+        #expect(part.area.width == 5000)
     }
 }

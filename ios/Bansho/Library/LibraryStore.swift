@@ -40,6 +40,8 @@ protocol LibraryPersistence: AnyObject {
     /// notebook storage has not seen before starts with one blank page of its
     /// paper and size.
     func saveNotebook(_ notebook: NotebookSummary) throws
+    /// Writes a new notebook whose pages stand on the pages of a PDF, and keeps a copy of the PDF with it.
+    func importNotebook(_ notebook: NotebookSummary, pages: [Page], pdf: PdfImporter.Taken) throws
     /// Writes the whole list of folders; one missing from it is deleted.
     func saveFolders(_ folders: [Folder]) throws
     /// Removes a notebook for good, its pages and ink with it.
@@ -66,6 +68,10 @@ final class InMemoryLibraryPersistence: LibraryPersistence {
         } else {
             contents.notebooks.append(notebook)
         }
+    }
+
+    func importNotebook(_ notebook: NotebookSummary, pages: [Page], pdf: PdfImporter.Taken) throws {
+        try saveNotebook(notebook)
     }
 
     func saveFolders(_ folders: [Folder]) throws {
@@ -297,6 +303,11 @@ final class LibraryStore {
     private(set) var prefs: LibraryPrefs
     private(set) var appearance: Appearance
 
+    /// A PDF is being brought in.
+    private(set) var importing = false
+    /// Why the last PDF did not come in, until that has been read.
+    var importFailure: PdfImporter.Failure?
+
     @ObservationIgnored private let persistence: any LibraryPersistence
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let clock: () -> Int64
@@ -432,6 +443,55 @@ final class LibraryStore {
         writePrefs()
         return notebook.id
     }
+
+    /// Brings in a PDF as a notebook in the open folder, named after the file,
+    /// with a page of plain white paper for each page of the PDF. Returns the
+    /// notebook's id, or nil when it did not come in, and `importFailure` says why.
+    func importPdf(_ url: URL) async -> String? {
+        if importing { return nil }
+        importing = true
+        importFailure = nil
+        defer { importing = false }
+        let folderId = shelf.currentFolder?.id
+        let cover = prefs.cover
+        do {
+            let pdf = try await PdfImporter.take(url).get()
+            defer { try? FileManager.default.removeItem(at: pdf.file) }
+            let now = clock()
+            let paper = Paper(template: .blank, tone: .white)
+            let id = Ids.next(nowMillis: now)
+            var key = OrderKey.first
+            var pages: [Page] = []
+            for (index, size) in pdf.sizes.enumerated() {
+                if index > 0 { key = try OrderKey.after(key) }
+                pages.append(Page(id: Ids.next(nowMillis: now), notebookId: id, orderKey: key, size: size, paper: paper, pdf: PdfRef(blobHash: pdf.hash, pageIndex: index)))
+            }
+            let notebook = NotebookSummary(
+                notebook: Notebook(
+                    id: id, title: Self.cleanTitle(pdf.name ?? "", fallback: S.untitled), folderId: folderId, cover: cover, paper: paper,
+                    pageSize: pages[0].size, favorite: false, createdAt: now, updatedAt: now, openedAt: now, trashedAt: nil
+                ),
+                pageCount: pages.count,
+                firstPageId: pages[0].id,
+                contentAt: now
+            )
+            try persistence.importNotebook(notebook, pages: pages, pdf: pdf)
+            notebooks.append(notebook)
+            return id
+        } catch {
+            log.error("Could not bring in a PDF: \(error.localizedDescription)")
+            importFailure = error as? PdfImporter.Failure ?? .unreadable
+            return nil
+        }
+    }
+
+    #if DEBUG
+    /// Shows a PDF as being brought in, or as one that could not be, for a picture of it.
+    func stage(importing: Bool = false, failure: PdfImporter.Failure? = nil) {
+        self.importing = importing
+        importFailure = failure
+    }
+    #endif
 
     func rename(_ id: String, to title: String) {
         edit(id) { $0.title = Self.cleanTitle(title, fallback: S.untitled) }

@@ -46,4 +46,7 @@ final class MemoryNotebook: NotebookStorage {
     }
 
     func file(_ hash: String) -> Data? { files[hash] }
+
+    /// Nothing here is in a file.
+    func fileURL(_ hash: String) -> URL? { nil }
 }

@@ -112,6 +112,43 @@ struct DeviceLibraryTests {
         #expect(try Data(contentsOf: url) == bytes)
     }
 
+    @Test("a notebook comes in whole, with its pages and its file, or not at all")
+    func addedWhole() throws {
+        let root = scratch()
+        let library = DeviceLibrary(root: root)
+        let source = scratch().appendingPathComponent("lecture.pdf")
+        try Data("%PDF-1.4 as it was".utf8).write(to: source)
+        let hash = String(repeating: "ab", count: 32)
+        let book = notebook(Ids.next(), title: "Lecture 4")
+        var key = OrderKey.first
+        var pages: [Page] = []
+        for index in 0..<40 {
+            if index > 0 { key = try OrderKey.after(key) }
+            pages.append(Page(id: Ids.next(), notebookId: book.id, orderKey: key, size: PageSize(width: 612.5, height: 792), paper: .default, pdf: PdfRef(blobHash: hash, pageIndex: index)))
+        }
+        #expect(library.addNotebook(book, pages: pages, file: source, hash: hash, mime: "application/pdf"))
+        #expect(!library.addNotebook(book, pages: pages, file: source, hash: hash, mime: "application/pdf"))
+
+        for read in [library, DeviceLibrary(root: root)] {
+            #expect(read.notebook(book.id)?.title == "Lecture 4")
+            #expect(read.pages(book.id) == pages)
+            let url = try #require(read.fileURL(hash, in: book.id))
+            #expect(url.lastPathComponent == hash + ".pdf")
+            #expect(try Data(contentsOf: url) == Data("%PDF-1.4 as it was".utf8))
+        }
+        // A page of it can be written on and saved like any other.
+        let ink = try stroke(pages[7].id)
+        library.saveElements([ink], on: pages[7].id, in: book.id)
+        #expect(DeviceLibrary(root: root).elements(pages[7].id, in: book.id) == [ink])
+
+        // Its file cannot be copied: nothing of it is left.
+        let other = notebook(Ids.next(), title: "Gone")
+        #expect(!library.addNotebook(other, pages: [], file: source.appendingPathExtension("missing"), hash: hash, mime: "application/pdf"))
+        #expect(library.notebook(other.id) == nil)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("Gone.bansho").path))
+        #expect(DeviceLibrary(root: root).notebook(other.id) == nil)
+    }
+
     @Test("when a notebook was opened stays on the device, in a file readers skip")
     func opened() throws {
         let root = scratch()

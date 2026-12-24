@@ -325,6 +325,10 @@ enum LibraryScenes {
             await SyncClicks.run(scene)
         case "library-moved-notice":
             if let item = notebook("Lab journal") { drop(.notebook(item), "f2") }
+        case "library-importing":
+            store.stage(importing: true)
+        case "library-import-failed":
+            store.stage(failure: .protected)
         case "library-carrying":
             // As Android's picture was taken: Linear Algebra held and carried over Semester 2.
             try? await Task.sleep(for: .milliseconds(600))
