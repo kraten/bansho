@@ -35,8 +35,9 @@ cd android
    ./gradlew :core:model:test :core:data:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug
    ```
 
-3. **No new permissions and no network calls** without a discussion first. The
-   app asking the system for nothing is a feature.
+3. **No new permissions and no network calls** without a discussion first.
+   Going online only for what a person starts is a feature, and everything that
+   does is listed in [docs/privacy.md](docs/privacy.md).
 4. **No new dependency** without a reason in the pull request. Each one is
    code we ship to students and have to keep safe.
 

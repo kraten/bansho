@@ -4,6 +4,8 @@
  * reading only. Both sync (`notebooks.pageFlow`, `notebooks.locked.<id>`).
  */
 
+import { browserStorage } from "./storage";
+
 export type PageFlow = "vertical" | "horizontal";
 
 export const FLOW_KEY = "bansho.pageFlow";
@@ -11,17 +13,9 @@ export const LOCKED_KEY = "bansho.locked";
 /** The longest notebook id a lock is kept for, as Android's `MAX_ID_LENGTH`. */
 const MAX_ID_LENGTH = 64;
 
-function storage(): Storage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
 export function loadFlow(): PageFlow {
   try {
-    return storage()?.getItem(FLOW_KEY) === "horizontal" ? "horizontal" : "vertical";
+    return browserStorage()?.getItem(FLOW_KEY) === "horizontal" ? "horizontal" : "vertical";
   } catch {
     return "vertical";
   }
@@ -29,7 +23,7 @@ export function loadFlow(): PageFlow {
 
 export function saveFlow(flow: PageFlow): void {
   try {
-    storage()?.setItem(FLOW_KEY, flow);
+    browserStorage()?.setItem(FLOW_KEY, flow);
   } catch {
     // A preference not kept loses nothing written.
   }
@@ -38,7 +32,7 @@ export function saveFlow(flow: PageFlow): void {
 /** The notebooks locked for reading only. */
 export function loadLocked(): Set<string> {
   try {
-    const kept = JSON.parse(storage()?.getItem(LOCKED_KEY) ?? "[]") as unknown;
+    const kept = JSON.parse(browserStorage()?.getItem(LOCKED_KEY) ?? "[]") as unknown;
     if (!Array.isArray(kept)) return new Set();
     return new Set(kept.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= MAX_ID_LENGTH));
   } catch {
@@ -48,7 +42,7 @@ export function loadLocked(): Set<string> {
 
 export function saveLocked(locked: ReadonlySet<string>): void {
   try {
-    storage()?.setItem(LOCKED_KEY, JSON.stringify([...locked].sort()));
+    browserStorage()?.setItem(LOCKED_KEY, JSON.stringify([...locked].sort()));
   } catch {
     // Not kept: the lock still holds while the notebook is open.
   }

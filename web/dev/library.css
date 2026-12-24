@@ -1,0 +1,6 @@
+/* A notebook opened from the sample library lies over it. */
+.dev-notebook {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+}

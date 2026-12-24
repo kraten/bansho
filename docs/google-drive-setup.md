@@ -25,7 +25,10 @@ says that Google does not know this copy of Bansho.
 In **Google Auth Platform** (the OAuth consent screen):
 
 1. **Branding**: app name `Bansho`, a support email, the home page
-   (`https://github.com/kraten/bansho`) and a privacy policy page.
+   `https://bansho.kraten.dev/`, the privacy policy
+   `https://bansho.kraten.dev/privacy/`, and `kraten.dev` under
+   **Authorised domains** (Google checks that you own it, through Google
+   Search Console).
 2. **Audience**: **External**. While the app is in **Testing**, only the
    accounts listed as test users can connect: add your own.
 3. **Data access**: add the scope
@@ -68,8 +71,8 @@ In **Credentials**, **Create credentials**, **OAuth client ID**, type
 folder:
 
 - **Authorised JavaScript origins**: every address the site is served from
-  (the live site, `https://bansho.kratenhq.workers.dev`, and any custom
-  domain), and `http://localhost:5173` for working on it. No redirect address
+  (`https://bansho.kraten.dev`, and `https://bansho.kratenhq.workers.dev`
+  while that address still serves it), and `http://localhost:5173` for working on it. No redirect address
   is needed: the site signs in with Google Identity Services' token model.
 - The scope is the one already on the consent screen,
   `https://www.googleapis.com/auth/drive.appdata`.

@@ -1,20 +1,324 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f1f1f3" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)" />
-    <meta name="description" content="Bansho: handwritten notes, free, with no ads, no tracking and no paywall." />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="description" content="Bansho is a free, open source notebook for handwritten notes. No login, and cloud sync through your own Google Drive. It opens in your browser, with early versions for Android, iPad and iPhone." />
     <meta name="referrer" content="no-referrer" />
-    <title>Bansho</title>
+    <title>Bansho: handwritten notes, free for good</title>
+    <link rel="canonical" href="https://bansho.kraten.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Bansho: handwritten notes, free for good" />
+    <meta property="og:description" content="A free, open source notebook. No login, and cloud sync through your own Google Drive." />
+    <meta property="og:url" content="https://bansho.kraten.dev/" />
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/src/site/fonts/Cooper-Medium.woff2" as="font" type="font/woff2" crossorigin />
+    <script type="module" src="/src/site/home.ts"></script>
   </head>
-  <body>
-    <div id="app"></div>
-    <noscript>Bansho draws your page with JavaScript, so it needs it turned on.</noscript>
-    <script type="module" src="/src/main.ts"></script>
+  <body class="site">
+    <header class="nav">
+      <nav class="nav-pill" aria-label="Bansho">
+        <a class="nav-mark" href="/" aria-current="page">Bansho</a>
+        <a class="nav-link" href="https://github.com/kraten/bansho"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" /></svg><span>Source code</span></a>
+        <!--donate-->
+        <a class="nav-give" href="%DONATE%"><svg class="heart" viewBox="0 0 24 22" aria-hidden="true"><path pathLength="1" d="M11.6 7.2C10.4 3.4 7.4 1.9 4.9 2.9 2 4.1 1.5 7.7 3.2 10.7c1.9 3.4 5.3 6.2 8.7 8.9 3.6-2.9 7.3-6 9.1-9.7 1.5-3.1.6-6.1-2-7-2.7-.9-5.6.9-7 4.9" /></svg><span>Donate</span></a>
+        <!--/donate-->
+        <a class="nav-open" href="/app/">Open Bansho</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="scene">
+          <img class="cloud cloud--long" src="/src/site/pictures/cloud-long.webp" width="1219" height="237" alt="" />
+          <img class="cloud cloud--round" src="/src/site/pictures/cloud-round.webp" width="700" height="329" alt="" />
+          <img class="hills" src="/src/site/pictures/hills.webp" width="2172" height="724" alt="" fetchpriority="high" />
+          <div class="tablet hero-tablet">
+            <picture>
+              <source media="(max-width: 700px)" srcset="/src/site/pictures/app-home-phone.webp" width="824" height="1720" />
+              <img src="/src/site/pictures/app-home.webp" width="2240" height="1400" alt="Bansho's home screen: Good morning, three folders, and nine notebooks showing their first page" fetchpriority="high" />
+            </picture>
+          </div>
+        </div>
+        <div class="hero-words">
+          <h1 id="hero-title" class="hero-title">Handwritten notes, <span>free for good.</span></h1>
+          <p class="lead">Open source, no login, and cloud sync through your own Google Drive.</p>
+          <div class="hero-ways">
+            <a class="action" href="/app/">
+              <svg class="mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+                <g transform="rotate(-8 13 15)">
+                  <rect x="3" y="2" width="20.6" height="26" rx="3.4" fill="#fff" />
+                  <rect x="5.7" y="6.8" width="15.2" height="7" rx="1.3" fill="#ffd25e" />
+                  <path d="M7.5 10.8c1-2.3 2-2.3 2.9 0s1.9 2.2 2.9 0 2-2.3 2.9 0 1.8 1.7 2.7.1" />
+                  <path class="mark-line" pathLength="1" d="M7.5 20.6c1-2.3 2-2.3 2.9 0s1.7 2 2.7.3" />
+                </g>
+                <g class="mark-pencil">
+                  <g transform="translate(14.2 20.7) rotate(-58)">
+                    <path d="M0 0 3.3 6.2V16.1a1.7 1.7 0 0 1-1.7 1.7H-1.6a1.7 1.7 0 0 1-1.7-1.7V6.2Z" fill="#5f9ce6" />
+                    <path d="M0 0 3.3 6.2Q0 8-3.3 6.2Z" fill="#f6d9ae" />
+                    <path d="M0 0 1.33 2.5H-1.33Z" fill="#1b1c20" />
+                  </g>
+                </g>
+              </svg>
+              <span><small>Open in your</small> Browser</span>
+            </a>
+            <a class="fetch" href="https://github.com/kraten/bansho/releases" data-way="way-android"><svg viewBox="0 4.9 24 14.2" width="29" height="17.2" aria-hidden="true"><path d="M17.523 15.3414c-.5511 0-.9993-.4486-.9993-.9997s.4483-.9993.9993-.9993c.5511 0 .9993.4483.9993.9993.0001.5511-.4482.9997-.9993.9997m-11.046 0c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4483.9993.9993 0 .5511-.4483.9997-.9993.9997m11.4045-6.02l1.9973-3.4592a.416.416 0 00-.1521-.5676.416.416 0 00-.5676.1521l-2.0223 3.503C15.5902 8.2439 13.8533 7.8508 12 7.8508s-3.5902.3931-5.1367 1.0989L4.841 5.4467a.4161.4161 0 00-.5677-.1521.4157.4157 0 00-.1521.5676l1.9973 3.4592C2.6889 11.1867.3432 14.6589 0 18.761h24c-.3435-4.1021-2.6892-7.5743-6.1185-9.4396" /></svg><span><small>Download for</small> Android</span></a>
+            <a class="fetch" href="https://github.com/kraten/bansho/releases" data-way="way-apple"><svg viewBox="2 0 20 24" width="20" height="24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" /></svg><span><small>Download for</small> iPad, iPhone</span></a>
+          </div>
+        </div>
+        <img class="paper" src="/src/site/pictures/paper.webp" width="2172" height="724" alt="" fetchpriority="high" />
+      </section>
+
+      <section class="part try" aria-labelledby="try-title">
+        <div class="head">
+          <h2 id="try-title">Go on, write on it.</h2>
+          <p class="lead">This is Bansho itself, running right here. Nothing you write is kept.</p>
+        </div>
+        <div class="live">
+          <div class="tablet live-tablet">
+            <picture class="live-poster">
+              <source media="(max-width: 700px)" srcset="/src/site/pictures/app-page-phone.webp" width="824" height="1720" />
+              <img src="/src/site/pictures/app-page.webp" width="2240" height="1440" loading="lazy" alt="A page of study notes on photosynthesis in Bansho: a flow chart, two numbered steps and a painted sunflower with its parts named, over the tray of pens" />
+            </picture>
+            <div class="live-screen"></div>
+          </div>
+          <button type="button" class="action live-wake">Tap to write</button>
+        </div>
+      </section>
+
+      <section class="part" id="more" aria-labelledby="more-title">
+        <div class="head">
+          <h2 id="more-title">Paper that can do a little more.</h2>
+        </div>
+        <div class="cards">
+          <article class="card" data-papers>
+            <h3>Five papers</h3>
+            <p>Each one in white, ivory, mist or night.</p>
+            <div class="segments"></div>
+            <div class="sheet"><canvas aria-hidden="true"></canvas></div>
+          </article>
+          <article class="card" data-shapes>
+            <h3>Shapes and arrows</h3>
+            <p>As neat or as wobbly as you like.</p>
+            <div class="segments"></div>
+            <div class="sheet"><canvas role="img" aria-label="A drawing: rain? Yes, a film. No, the lake."></canvas></div>
+          </article>
+          <article class="card" data-move>
+            <h3>Circle it, move it</h3>
+            <p>Draw around anything to pick it up.</p>
+            <div class="sheet"><canvas role="img" aria-label="Film night, written on Tuesday, is circled and moved to Wednesday"></canvas></div>
+          </article>
+          <article class="card" data-stickers>
+            <h3>Stickers</h3>
+            <p>Four packs of them. Drag these about.</p>
+            <div class="sheet"><canvas role="img" aria-label="Learning piano: a crying pig on day 1, one in sunglasses and a gold chain on day 30"></canvas></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="part aloft" aria-labelledby="sync-title">
+        <img class="cloud aloft-cloud" src="/src/site/pictures/cloud-round.webp" width="700" height="329" loading="lazy" alt="" />
+        <div class="head">
+          <h2 id="sync-title">Cloud sync, through your own Drive.</h2>
+          <p class="lead">Tick something off on your phone, find it ticked on your tablet. Your notes never pass through us.</p>
+        </div>
+        <div class="screens">
+          <div class="tablet"><img src="/src/site/pictures/app-list.webp" width="2240" height="1600" loading="lazy" alt="A recipe for ramen in Bansho on a tablet: a shopping list with three things ticked off, beside a painted bowl" /></div>
+          <div class="tablet tablet--phone"><img src="/src/site/pictures/app-list-phone.webp" width="824" height="1720" loading="lazy" alt="The same shopping list on a phone, with the same three things ticked off" /></div>
+        </div>
+        <img class="bank" src="/src/site/pictures/bank.webp" width="2172" height="640" loading="lazy" alt="" />
+      </section>
+
+      <section class="part" id="free" aria-labelledby="free-title">
+        <div class="head">
+          <h2 id="free-title">Free and open, all of it.</h2>
+        </div>
+        <ul class="gifts">
+          <li>
+            <img class="gift-tag" src="/src/site/pictures/tag.webp" width="551" height="900" loading="lazy" alt="" />
+            <h3>Free</h3>
+            <p>No paid plan, no ads, nothing locked away.</p>
+          </li>
+          <li>
+            <img src="/src/site/pictures/gate.webp" width="900" height="611" loading="lazy" alt="" />
+            <h3>No login</h3>
+            <p>Open it and write. There is no account to make.</p>
+          </li>
+          <li>
+            <img src="/src/site/pictures/works.webp" width="900" height="704" loading="lazy" alt="" />
+            <h3>Open source</h3>
+            <p>Look inside, change it, run your own. <a href="https://github.com/kraten/bansho">See the code</a></p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="part" id="get" aria-labelledby="get-title">
+        <div class="head">
+          <h2 id="get-title">Get Bansho.</h2>
+        </div>
+        <div class="folder">
+          <div class="folder-back" aria-hidden="true"><svg viewBox="0 0 280 56"><path d="M0 56V28Q0 0 28 0H196C222 0 222 28 248 28H280V56Z" /></svg></div>
+          <div class="folder-holds" aria-hidden="true">
+            <div class="held held--browser">
+              <p><span>bansho.kraten.dev/app</span></p>
+              <img src="/src/site/pictures/app-home.webp" width="2240" height="1400" loading="lazy" alt="" />
+            </div>
+            <div class="held held--android tablet"><img src="/src/site/pictures/android.webp" width="760" height="1100" loading="lazy" alt="" /></div>
+            <div class="held held--ipad tablet"><img src="/src/site/pictures/ipad.webp" width="640" height="921" loading="lazy" alt="" /></div>
+            <div class="held held--iphone tablet"><img src="/src/site/pictures/iphone.webp" width="420" height="910" loading="lazy" alt="" /></div>
+          </div>
+          <ul class="folder-front">
+            <li class="place place--browser">
+              <h3>Browser</h3>
+              <p>Ready now, nothing to install.</p>
+              <a class="action" href="/app/">Open Bansho</a>
+            </li>
+            <li class="place place--android">
+              <h3>Android</h3>
+              <p>An early version, for Android&nbsp;10 and later.</p>
+              <a class="action" href="https://github.com/kraten/bansho/releases" data-way="way-android" aria-label="Download for Android">Download</a>
+            </li>
+            <li class="place place--apple">
+              <h3>iPad and iPhone</h3>
+              <p>A test version. It takes a computer to install.</p>
+              <a class="action" href="https://github.com/kraten/bansho/releases" data-way="way-apple" aria-label="Download for iPad and iPhone">Download</a>
+            </li>
+          </ul>
+        </div>
+        <!--donate-->
+        <div class="stores">
+          <div class="jar">
+            <img src="/src/site/pictures/jar.webp" width="900" height="986" loading="lazy" alt="A jam jar with a few coins in it, labelled: for the app stores" />
+            <img class="coin" src="/src/site/pictures/coin.webp" width="142" height="148" loading="lazy" alt="" />
+          </div>
+          <div>
+            <h3>Help it into the stores.</h3>
+            <p>Then installing it takes one tap. Bansho is free and earns nothing, but a place in the stores costs money.</p>
+            <dl>
+              <div><dt>Google Play</dt><dd><b>$25</b> once</dd></div>
+              <div><dt>App Store</dt><dd><b>$99</b> a year</dd></div>
+            </dl>
+            <a class="action" href="%DONATE%">Donate on Ko-fi</a>
+          </div>
+        </div>
+        <!--/donate-->
+      </section>
+    </main>
+
+    <dialog class="way" id="way-android" aria-label="Bansho on Android">
+      <div class="way-folder">
+        <svg class="way-tab" viewBox="0 0 280 56" aria-hidden="true"><path d="M0 56V28Q0 0 28 0H196C222 0 222 28 248 28H280V56Z" /></svg>
+        <div class="way-top">
+          <button type="button" class="way-close">Close</button>
+          <h2>Android</h2>
+        </div>
+        <div class="way-body">
+          <div class="way-look" aria-hidden="true">
+            <div class="tablet">
+              <div class="set set--android">
+                <b>Install unknown apps</b>
+                <p><span>Allow from this source</span><i></i></p>
+                <small>Your phone and personal data are more vulnerable to attack by unknown apps.</small>
+                <svg viewBox="0 0 100 60"><path pathLength="1" d="M71 8C44 3 12 10 6 27c-6 19 22 29 49 27 27-2 43-15 38-30C89 11 66 5 42 9" /></svg>
+              </div>
+            </div>
+          </div>
+          <div class="way-sheet">
+            <p class="way-about">An early version, for Android&nbsp;10 and later.</p>
+            <ol>
+              <li>
+                <p>On your phone or tablet, download the app.</p>
+                <a class="action" href="https://github.com/kraten/bansho/releases/download/v0.2.0/bansho-0.2.0.apk">Download, 44&nbsp;MB</a>
+              </li>
+              <li><p>Open the file. If Android stops you, tap <b>Settings</b> and turn on <b>Allow from this source</b>.</p></li>
+              <li><p>Go back and tap <b>Install</b>. Then turn that setting off again.</p></li>
+            </ol>
+            <details>
+              <summary>Android says the developer is not verified</summary>
+              <p>Google has begun to check who makes the apps from outside its store, and Bansho is not on its list yet. In Settings, open System, then Developer options, and turn on <b>Allow apps from unverified developers</b>. Android makes you wait a day before you can install it. <a href="https://support.google.com/android/answer/17588095">Google explains how</a></p>
+            </details>
+          </div>
+          <!--donate-->
+          <div class="way-front">
+            <p>From Google Play this would take one tap. A place there costs $25, once.</p>
+            <a class="action" href="%DONATE%">Donate</a>
+          </div>
+          <!--/donate-->
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="way" id="way-apple" aria-label="Bansho on iPad and iPhone">
+      <div class="way-folder">
+        <svg class="way-tab" viewBox="0 0 280 56" aria-hidden="true"><path d="M0 56V28Q0 0 28 0H196C222 0 222 28 248 28H280V56Z" /></svg>
+        <div class="way-top">
+          <button type="button" class="way-close">Close</button>
+          <h2>iPad and iPhone</h2>
+        </div>
+        <div class="way-body">
+          <div class="way-look" aria-hidden="true">
+            <div class="tablet">
+              <div class="set set--apple">
+                <b>VPN &amp; Device Management</b>
+                <p class="set-trust">Trust &ldquo;you@example.com&rdquo;</p>
+                <svg viewBox="0 0 200 60"><path pathLength="1" d="M142 8C88 3 24 10 12 27c-12 19 44 29 98 27 54-2 86-15 76-30C178 11 132 5 84 9" /></svg>
+              </div>
+            </div>
+            <div class="tablet">
+              <div class="set set--apple">
+                <b>Developer Mode</b>
+                <p><span>Developer Mode</span><i></i></p>
+                <svg viewBox="0 0 100 60"><path pathLength="1" d="M71 8C44 3 12 10 6 27c-6 19 22 29 49 27 27-2 43-15 38-30C89 11 66 5 42 9" /></svg>
+              </div>
+            </div>
+          </div>
+          <div class="way-sheet">
+            <p class="way-about">A test version, for iOS&nbsp;18 and later. It has no cloud sync yet. You need a Mac or a Windows computer, and a cable.</p>
+            <ol>
+              <li>
+                <p>On the computer, download the app.</p>
+                <a class="action" href="https://github.com/kraten/bansho/releases/download/ios-v0.1.0/bansho-0.1.0.ipa">Download, 6&nbsp;MB</a>
+              </li>
+              <li><p>Get <a href="https://sideloadly.io">Sideloadly</a>, plug your iPad or iPhone in, and drop the file on it. It asks for an Apple Account to sign the app with. A spare one will do.</p></li>
+              <li><p>On the iPad or iPhone, open Settings, General, <b>VPN &amp; Device Management</b>. Tap that account, then <b>Trust</b>.</p></li>
+              <li><p>In Settings, Privacy &amp; Security, turn on <b>Developer Mode</b>. It restarts, and asks once more: tap <b>Turn On</b>. Now open Bansho.</p></li>
+            </ol>
+            <p class="way-note">Apple lets an app installed like this run for 7 days. Then do step 2 again, with the same account. Do not delete Bansho first, or your notes go with it.</p>
+            <p class="way-note">Sideloadly is free, and made by others, not by us.</p>
+          </div>
+          <!--donate-->
+          <div class="way-front">
+            <p>From the App Store this would take one tap, for good. A place there costs $99 a year.</p>
+            <a class="action" href="%DONATE%">Donate</a>
+          </div>
+          <!--/donate-->
+        </div>
+      </div>
+    </dialog>
+
+    <footer class="foot">
+      <div class="foot-top">
+        <div class="foot-brand">
+          <canvas class="foot-name" role="img" aria-label="板書, Bansho, written by hand"></canvas>
+          <p>Bansho is Japanese for writing on the blackboard.</p>
+        </div>
+        <nav class="foot-links" aria-label="More">
+          <a href="/#more">What it does</a>
+          <a href="/#free">Free and open</a>
+          <a href="/#get">Download</a>
+          <a href="https://github.com/kraten/bansho">Source code</a>
+          <a href="https://github.com/kraten/bansho/blob/main/LICENSE">Licence</a>
+          <a href="/privacy/">Privacy</a>
+          <!--donate-->
+          <a href="%DONATE%">Donate</a>
+          <!--/donate-->
+        </nav>
+        <p class="foot-credits">Bansho is AGPL&#8209;3.0. Stickers from AFFiNE (MIT). Android robot by Google (CC BY 3.0). Headlines in Cooper* by indestructible type* (OFL).</p>
+      </div>
+      <img class="foot-hills" src="/src/site/pictures/foot.webp" width="2172" height="724" loading="lazy" alt="" />
+    </footer>
   </body>
 </html>

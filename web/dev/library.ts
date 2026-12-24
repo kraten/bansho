@@ -1,16 +1,23 @@
 /*
  * The library on its own, with sample notebooks, for checking it in a
  * browser at /dev/library.html. It keeps its own database, apart from the
- * app's. Add `?reset` to put the samples back, `?empty` for a first visit.
+ * app's. Add `?reset` to put the samples back, `?empty` for a first visit,
+ * and `?reset&notes` for the notebooks in the homepage's pictures of the app.
  */
 
+import "./library.css";
+import { EditorScreen } from "../src/app/editorScreen";
+import { setBlobSource } from "../src/ink/pictures";
 import { mountLibrary } from "../src/library";
 import { brushSpec } from "../src/model/brush";
 import { nextId } from "../src/model/ids";
 import type { PageElement, PageFile } from "../src/model/pageFile";
 import { strokePoints } from "../src/model/strokePoints";
+import { DAY, NIGHT, NOTES, type NoteName } from "../src/site/notes";
+import { PLANT_PAGE, type SamplePage } from "../src/site/pages";
 import { createLibraryStore } from "../src/store/libraryStore";
-import { A4, type LibraryStore, type PaperTemplate, type PaperTone } from "../src/store/types";
+import { A4, type LibraryStore, type Paper, type PaperTemplate, type PaperTone } from "../src/store/types";
+import { LAKE_PAGE, MOON_PAGE, RAMEN_PAGE } from "./pages";
 
 const params = new URLSearchParams(location.search);
 const name = params.has("empty") ? "bansho-dev-library-empty" : "bansho-dev-library";
@@ -25,14 +32,22 @@ if (params.has("reset") || params.has("empty")) {
 /** The clock the samples are written by, so they carry the times the screenshots show. */
 let clock: number | null = null;
 const store = await createLibraryStore({ name, now: () => clock ?? Date.now() });
+setBlobSource((hash) => store.blob(hash));
 if (!params.has("empty") && (await store.snapshot()).notebooks.length === 0) {
-  await seed(store);
+  await (params.has("notes") ? seedNotes(store) : seed(store));
   clock = null;
 }
 
 mountLibrary(document.getElementById("library")!, store, {
   openNotebook(id) {
-    console.info(`The editor would open notebook ${id} here.`);
+    const over = document.createElement("div");
+    over.className = "dev-notebook";
+    document.body.append(over);
+    const back = (): void => {
+      editor.destroy();
+      over.remove();
+    };
+    const editor = new EditorScreen(over, store, id, { back, pageShown: () => undefined }, 0);
   },
 });
 
@@ -117,4 +132,45 @@ async function seed(library: LibraryStore): Promise<void> {
   await library.trashNotebook(drafts.id);
   clock = at(15, 13, 56);
   await library.trashNotebook(scratch.id);
+}
+
+/** A shelf of everyday notebooks, with the homepage's own pages and notes in them, for its pictures of the app. */
+async function seedNotes(library: LibraryStore): Promise<void> {
+  const { width, height } = A4;
+  const make = async (when: number, title: string, folder: string | null, cover: number, paper: Paper, elements: readonly PageElement[]) => {
+    clock = when;
+    const notebook = await library.createNotebook({ title, folder, cover, paper, width, height });
+    const [page] = await library.pages(notebook.id);
+    await library.savePage(page!.id, { width, height, elements, unread: [] });
+    return notebook;
+  };
+  const note = (name: NoteName): [Paper, PageElement[]] => {
+    const { paper, tone, write } = NOTES[name];
+    return [{ template: paper, tone }, write(tone === "night" ? NIGHT : DAY)];
+  };
+
+  const painted = async ({ paper, painting, drawn, last }: SamplePage): Promise<[Paper, PageElement[]]> => {
+    const file = await library.putBlob(new Uint8Array(await (await fetch(painting.url)).arrayBuffer()), "image/webp");
+    return [paper, [...drawn(), ...last()].map((element) => (element.type === "image" ? { ...element, file } : element))];
+  };
+
+  clock = at(9, 10, 20);
+  const kitchen = await library.createFolder("Kitchen", null, 3);
+  const school = await library.createFolder("School", null, 1);
+  const travel = await library.createFolder("Travel", null, 0);
+  await make(at(8, 9, 5), "Pancakes", kitchen.id, 1, ...note("pancakes"));
+  await make(at(8, 10, 5), "Dinners", kitchen.id, 1, ...note("dinners"));
+  await make(at(8, 11, 5), "Counting", school.id, 2, ...note("count"));
+  await make(at(8, 12, 5), "Sleep", school.id, 3, ...note("sleep"));
+  await make(at(8, 13, 5), "Camping", travel.id, 4, ...note("camping"));
+  await make(at(8, 14, 5), "Geography", null, 2, ...note("water"));
+  await make(at(8, 16, 5), "New room", null, 0, ...note("room"));
+  await make(at(7, 18, 12), "Sketchbook", null, 4, ...note("cat"));
+  await make(at(5, 16, 5), "Japanese", null, 0, ...note("trees"));
+  await make(at(4, 20, 45), "Ramen", null, 1, ...(await painted(RAMEN_PAGE)));
+  await make(at(3, 21, 18), "Night sky", null, 3, ...(await painted(MOON_PAGE)));
+  await make(at(2, 9, 40), "Diary", null, 2, ...note("saturday"));
+  await make(at(1, 19, 22), "Cabin trip", null, 2, ...(await painted(LAKE_PAGE)));
+  const biology = await make(at(1, 9, 15), "Biology", null, 1, ...(await painted(PLANT_PAGE)));
+  await library.updateNotebook(biology.id, { favorite: true });
 }

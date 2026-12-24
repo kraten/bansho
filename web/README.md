@@ -1,5 +1,59 @@
 # Bansho on the web
 
+The site at https://bansho.kraten.dev has three pages:
+
+- `/`, the homepage (`index.html`, `src/site/`): white paper, with a painted
+  landscape ruled like a notebook at its head, in the clouds and at its foot.
+  No painting ends in an edge: each thins out into the page. The app stands in
+  the first of them. Further down the app's own editor runs in a tablet's
+  frame, on a notebook kept in memory only (`library.ts`, `book.ts`): it is
+  fetched as the visitor comes near, a mouse or a pen writes at once, and on a
+  touch screen it sleeps until "Tap to write" is pressed, so that it never
+  holds the page still. The papers, shapes and stickers on the cards are drawn
+  by the app's own painters, and the cards move one after the other, never two
+  at once (`turns.ts`); one the visitor has used stays as they left it. What
+  moves once, the ticks on the shopping list (`sync.ts`) and the name in the
+  foot (`kanji.ts`), is whole until the visitor is known to be on the way to
+  it (`arrive.ts`), and so is what rises out of the folder at the foot of the
+  page: one of the app's own, in one of its colours, with a screen in it for
+  each place to get Bansho.
+  - Installing: Bansho is in neither app store, so its download buttons open
+    a folder of steps over the page (`ways.ts`, the two `<dialog>`s in
+    `index.html`). The files are assets of the releases on GitHub. The
+    addresses and sizes are written in the page: change them with every
+    release, and take "no cloud sync yet" out of the iPad and iPhone steps
+    with their first file that has it.
+  - Donations: the stores cost money, and the page asks for help with that.
+    `DONATE_AT` in `src/site/donate.ts` is the one address. While it is empty
+    a build leaves out every part that asks, and development shows them all
+    the same.
+  - Handwriting: `src/site/hand.json` is Kalam traced into pen strokes by
+    `dev/handwriting.html`.
+  - The README's cover: `docs/pictures/cover.webp` is `dev/cover.html`, set from
+    this page's paintings, headline face and screenshots. `?social` is the wider
+    cut GitHub shows when the repository is shared (`social.jpg`).
+  - Pictures: the paintings in `src/site/pictures/` were made with an image
+    generator. `app-*.webp` there are screenshots of
+    `dev/library.html?reset&notes`, twice as sharp: the shelf at 1280 by 800
+    and the page at 1120 by 720, the phone's at 412 by 860. The shopping list
+    (`app-list*.webp`, the notebook "Ramen") is taken at 1120 by 800, and on the
+    phone zoomed in to 212%, without the note that says so; `sync.ts` holds
+    where the page stands in both, for the ticks. `android.webp` is the
+    notebook "Cabin trip" on an upright tablet, 760 by 1100. `ipad.webp` and
+    `iphone.webp` are the iOS app itself, run on a Mac on the same notebooks
+    written out as a linked folder: "Sketchbook" at 820 by 1180, and the shelf
+    at 393 by 852. The coin over the jar (`coin.webp`) is a picture of its own,
+    so that it can drop. The shelf and the
+    upright tablet are taken
+    with a safe area above it (16 pixels, 8 on the phone), so that its head
+    stands as far from the top as from the sides. Take them again when the
+    app's look changes.
+  - Headlines: Cooper* (`src/site/fonts/`, SIL Open Font License).
+- `/app/`, the app (`app/index.html`, `src/main.ts`), described below. An old
+  link to the app's former address, `/#/notebook/...`, opens there.
+- `/privacy/`, the privacy page (`privacy/index.html`), which Google's
+  consent screen links to.
+
 Bansho's web client: the same app as on Android, in the browser. A library of
 notebooks, and notebooks of pages to write and draw on with a pen, a mouse or
 a finger, saved in Bansho's own formats. It looks and works as the Android
@@ -152,8 +206,9 @@ that sync is not set up on that copy, and never reaches Google.
    **APIs and services**, **Credentials**, **Create credentials**,
    **OAuth client ID**, type **Web application**.
 2. Under **Authorised JavaScript origins**, add every address the site is
-   served from: the live site, `https://bansho.kratenhq.workers.dev`,
-   any custom domain, and `http://localhost:5173` for working on it
+   served from: `https://bansho.kraten.dev`,
+   `https://bansho.kratenhq.workers.dev` while that address still serves it,
+   and `http://localhost:5173` for working on it
    (`npm run dev`); add `http://localhost:4173` too to try a build with
    `npm run preview`. No redirect address is needed.
 3. In **Google Auth Platform**, **Data access**, make sure the scope
@@ -252,8 +307,10 @@ npm test
 npm run build
 ```
 
-This checks the types, then writes the site to `web/dist`: plain files with
-relative paths, which work from any folder of any static host. To look at the
+This checks the types, then writes the site to `web/dist`: plain files whose
+addresses start from the site's root, so the homepage and the app share one
+copy of the fonts and stickers. Serve it from the root of a domain or
+subdomain of its own. To look at the
 build under the same headers Cloudflare sends, content security policy
 included:
 
@@ -263,10 +320,13 @@ npm run preview
 
 ## Deploy it
 
-The site is live at **https://bansho.kratenhq.workers.dev**. Cloudflare Pages
-is now part of Cloudflare Workers, so it is served as a Worker named `bansho`
-with static assets and no code of its own: `wrangler.jsonc` points it at the
-build in `dist/`, and Cloudflare sends the headers in `public/_headers`
+The site is served at **https://bansho.kraten.dev**, and still at
+https://bansho.kratenhq.workers.dev. Cloudflare Pages is now part of
+Cloudflare Workers, so it is served as a Worker named `bansho` with static
+assets and no code of its own: `wrangler.jsonc` points it at the build in
+`dist/` and gives it `bansho.kraten.dev` as a custom domain, which needs the
+`kraten.dev` zone in the same Cloudflare account (deploying then makes its DNS
+record and certificate), and Cloudflare sends the headers in `public/_headers`
 (copied into `dist/` by the build) with every file, content security policy
 included. Nothing is deployed on its own: to put a new build up, from this
 folder, with Cloudflare's command line tool signed in to the account:

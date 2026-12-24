@@ -7,19 +7,18 @@ Ordered by what a student misses most. Nothing here is a promise of a date.
 1. **Device pass on Samsung tablets.** Latency, palm rejection and S Pen
    behaviour measured and tuned on real hardware. Until this is done the
    canvas is verified by build and by reading, not by hand.
-2. **Text boxes and images** on the page.
-3. **Lossless PDF export.** Today pages that sit on an imported PDF are
+2. **Lossless PDF export.** Today pages that sit on an imported PDF are
    exported with the original page as an image. The goal is to copy the
    original PDF pages across untouched and draw the ink over them as vectors.
-4. **Sharper zoom on imported PDFs.** Render the visible region in tiles
+3. **Sharper zoom on imported PDFs.** Render the visible region in tiles
    instead of the whole page at a capped size.
-5. **Backup file.** Export and import a notebook as a single file, so moving
+4. **Backup file.** Export and import a notebook as a single file, so moving
    devices does not depend on anything else.
-6. **Drag to reorder pages**, straight-line snapping, hold-to-shape.
+5. **Drag to reorder pages**, straight-line snapping, hold-to-shape.
 
 ## Sync
 
-Built on Android and the web: each person's own Google Drive, in its hidden
+Built on Android, iPad, iPhone and the web: each person's own Google Drive, in its hidden
 app data folder, free and without conflicts ([sync-format.md](spec/sync-format.md),
 [google-drive-setup.md](google-drive-setup.md)). Next:
 
@@ -32,11 +31,11 @@ Realtime collaboration comes after plain sync is solid.
 
 ## Other platforms
 
-- **iPad and iPhone**, one native app on the same document format, started
-  in `ios`: the project builds for both, strokes read and write exactly as
-  on Android, checked against the shared vectors in `docs/spec/fixtures`, and
-  a scratch page saves PencilKit ink as Bansho strokes. Next
-  are the other formats, then the library, the editor and sync. Ink is drawn
+- **iPad and iPhone**, one native app in `ios` on the same document format,
+  with the library, the editor and sync as on Android, checked against the
+  shared vectors in `docs/spec/fixtures`. Next are trying it on real devices,
+  a file people can install, writing to type, and taking a picture's
+  background out. Ink is drawn
   with PencilKit, by the owner's choice: notes are shared with Android through
   the same saved samples, and a line may look a little different from how
   Android draws it.
@@ -51,7 +50,8 @@ Realtime collaboration comes after plain sync is solid.
   other web pages and cannot take a picture's background out. Next are trying
   sync against a real Google account, a quieter way to renew Google's access
   than a tap after each hour (the browser has no Play services to do it), and
-  snapping while sizing. It is live at https://bansho.kratenhq.workers.dev.
+  snapping while sizing. Its homepage is https://bansho.kraten.dev, and the app is
+  at https://bansho.kraten.dev/app/.
 
 ## Later
 
