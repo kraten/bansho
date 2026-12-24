@@ -73,7 +73,7 @@ mkdir -p /tmp/bansho-ipa/pack/Payload && ditto --norsrc --noextattr /tmp/bansho-
 ```
 
 ```bash
-cd /tmp/bansho-ipa/pack && zip -qryX ../bansho-0.1.0.ipa Payload
+cd /tmp/bansho-ipa/pack && zip -qryX ../bansho-0.1.1.ipa Payload
 ```
 
 Its release is tagged `ios-v` and the version. The homepage links to the file by
