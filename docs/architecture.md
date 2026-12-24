@@ -216,7 +216,10 @@ SHA-256, so any device may write them.
   unless the person asks.
 - Settings that sync are stamped rows too (`settings`); `SettingsStore`
   records what the person changes and takes in what other devices changed.
-- What arrives reaches an open notebook and the linked folder as it comes.
+- What arrives reaches an open notebook and the linked folder as it comes: the
+  rows first, then each picture or PDF as its file lands, also from a sync that
+  then fails. A page, thumbnail or cover drawn without a file is drawn again
+  when that file is here.
 
 The app signs in through Google Play services and asks for one scope, the
 app data folder (`docs/google-drive-setup.md`). `SyncEngineTest` runs several

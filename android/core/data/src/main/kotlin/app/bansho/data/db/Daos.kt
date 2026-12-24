@@ -1,9 +1,16 @@
 package app.bansho.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+
+/** What an element that shows a stored file stores, and the notebook it is in, when its page is here. */
+class PlacedPayload(
+    val payload: ByteArray,
+    @ColumnInfo(name = "notebook_id") val notebookId: String?,
+)
 
 @Dao
 interface FolderDao {
@@ -131,12 +138,25 @@ interface ElementDao {
     suspend fun purgeTombstones(): Int
 
     /** What every picture on a page stores: each names the file its pixels are in. */
-    @Query("SELECT payload FROM elements WHERE kind = 4 AND deleted = 0")
-    suspend fun picturePayloads(): List<ByteArray>
+    @Query(
+        "SELECT e.payload, p.notebook_id FROM elements e LEFT JOIN pages p ON p.id = e.page_id " +
+            "WHERE e.kind = 4 AND e.deleted = 0",
+    )
+    suspend fun picturePayloads(): List<PlacedPayload>
 
     /** What every web card stores: each may name the file its preview's picture is in. */
-    @Query("SELECT payload FROM elements WHERE kind = 6 AND deleted = 0")
-    suspend fun webPayloads(): List<ByteArray>
+    @Query(
+        "SELECT e.payload, p.notebook_id FROM elements e LEFT JOIN pages p ON p.id = e.page_id " +
+            "WHERE e.kind = 6 AND e.deleted = 0",
+    )
+    suspend fun webPayloads(): List<PlacedPayload>
+
+    /** The pictures and web cards on a notebook's pages: everything that may show a stored file. */
+    @Query(
+        "SELECT * FROM elements WHERE kind IN (4, 6) AND deleted = 0 " +
+            "AND page_id IN (SELECT id FROM pages WHERE notebook_id = :notebookId AND deleted = 0)",
+    )
+    suspend fun picturesIn(notebookId: String): List<ElementRow>
 
     /** Elements whose page row is gone: left behind by a purge of that page. */
     @Query("DELETE FROM elements WHERE synced = 0 AND page_id NOT IN (SELECT id FROM pages)")

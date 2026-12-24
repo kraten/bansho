@@ -145,6 +145,27 @@ class FolderSyncTest {
     }
 
     @Test
+    fun aPictureThatComesAfterItsPageIsCopiedToo() = runTest {
+        val (book, page) = notebookWithInk()
+        val bytes = byteArrayOf(1, 2, 3)
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        documents.applyEdit(book, emptyList(), listOf(ImageElement(Ids.next(), page, 9L, hash, 40f, 30f)))
+        // Something written long after, so nothing about the page itself says it is to be copied again.
+        now += 60_000
+        library.createNotebook("Later", null, Paper.DEFAULT, PageSize.A4, cover = 1)
+        val state = sync.push(tree, SyncState())
+        val files = listOf(state.dirs.getValue(book), FolderLayout.FILES)
+        assertThat(tree.list(files)).isEmpty()
+
+        blobs.put(ByteArrayInputStream(bytes))
+        tree.written.clear()
+        sync.push(tree, state, Incoming(files = mapOf(book to setOf(hash))))
+
+        assertThat(tree.list(files).map { FolderLayout.hashOfFileName(it.name) }).containsExactly(hash)
+        assertThat(tree.written).doesNotContain(FolderLayout.pagePath(state.dirs.getValue(book), page).joinToString("/"))
+    }
+
+    @Test
     fun laterPassesWriteOnlyWhatChanged() = runTest {
         val (book, page) = notebookWithInk("Biology")
         val (_, otherPage) = notebookWithInk("Physics")

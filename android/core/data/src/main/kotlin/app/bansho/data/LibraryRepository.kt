@@ -266,7 +266,7 @@ class LibraryRepository(
         }
         // A file stays while a page uses it: as its PDF background, as a picture placed on it,
         // or as the picture of a web card's preview.
-        val referenced = db.pages().referencedBlobs().toSet() + db.filesOnPages()
+        val referenced = db.pages().referencedBlobs().toSet() + db.filesOnPages().keys
         for (hash in db.blobs().allHashes()) {
             if (hash !in referenced) {
                 blobs.delete(hash)

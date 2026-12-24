@@ -136,6 +136,8 @@ internal class EditorViewModel(
         // shows on the open page.
         viewModelScope.launch {
             merge(container.linkedFolder.incoming, container.cloudSync.incoming).collect { incoming ->
+                // Whichever notebook they came for: a file is stored once, and this one may use it too.
+                if (incoming.files.isNotEmpty()) session.filesArrived(incoming.allFiles)
                 if (incoming.settings.isNotEmpty()) takeInSettings()
                 if (notebookId !in incoming.notebooks) return@collect
                 session.bringIn(incoming.pages, pageListChanged = notebookId in incoming.pageLists) {

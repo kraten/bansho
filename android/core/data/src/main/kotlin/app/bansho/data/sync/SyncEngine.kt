@@ -30,6 +30,7 @@ import java.io.FileInputStream
 import java.security.MessageDigest
 import java.util.TreeSet
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
@@ -110,6 +111,9 @@ class SyncEngine(
      *
      * @param files whether to move pictures and PDFs this time; records go either way.
      * @param save called with the state as it moves, so a sync cut short keeps what it did.
+     * @param arrived called with what came from other devices once it is written: the rows before any file is
+     *   fetched, then each file as it lands, so nothing waits behind a large PDF. A sync that fails or is
+     *   stopped has still told all it brought in, which the next one will not bring in again.
      */
     suspend fun sync(
         store: RemoteStore,
@@ -117,7 +121,43 @@ class SyncEngine(
         files: Boolean = true,
         progress: (Progress) -> Unit = {},
         save: (CloudState) -> Unit = {},
+        arrived: suspend (Incoming) -> Unit = {},
     ): SyncOutcome = withContext(Dispatchers.IO) {
+        val arrivals = Arrivals(arrived)
+        try {
+            bringInAndSend(store, start, files, progress, save, arrivals)
+        } finally {
+            withContext(NonCancellable) { arrivals.tell() }
+        }
+    }
+
+    /** What a sync has brought in, and how much of it has not been told yet. */
+    private class Arrivals(private val arrived: suspend (Incoming) -> Unit) {
+        var all = Incoming()
+            private set
+        private var untold = Incoming()
+
+        operator fun plusAssign(more: Incoming) {
+            all += more
+            untold += more
+        }
+
+        suspend fun tell() {
+            if (untold.isEmpty) return
+            val news = untold
+            untold = Incoming()
+            arrived(news)
+        }
+    }
+
+    private suspend fun bringInAndSend(
+        store: RemoteStore,
+        start: CloudState,
+        files: Boolean,
+        progress: (Progress) -> Unit,
+        save: (CloudState) -> Unit,
+        arrivals: Arrivals,
+    ): SyncOutcome {
         val self = start.device
         progress(Progress(Progress.Phase.LOOKING))
         val view = StoreView(store.list())
@@ -133,7 +173,6 @@ class SyncEngine(
         // ---- Bring in ------------------------------------------------------------------
         var state = start
         val read = HashMap(start.read)
-        var incoming = Incoming()
         var received = 0
         val newest = view.newestSnapshot
         val manifest = newest?.let { manifest(store, it) }
@@ -156,7 +195,7 @@ class SyncEngine(
                     break
                 }
                 val changes = decode(bytes) ?: continue
-                incoming += apply(changes, self, fallback = manifest.device)
+                arrivals += apply(changes, self, fallback = manifest.device)
                 received += changes.size
             }
             if (whole) {
@@ -185,7 +224,7 @@ class SyncEngine(
                 }
                 val changes = decode(bytes)
                 if (changes != null) {
-                    incoming += apply(changes, self, fallback = device)
+                    arrivals += apply(changes, self, fallback = device)
                     received += changes.size
                 }
                 at += 1
@@ -196,15 +235,23 @@ class SyncEngine(
             }
         }
 
+        arrivals.tell()
+
         // ---- Pictures and PDFs -----------------------------------------------------------
         val live = db.liveFiles()
-        val lacking = live.filter { !blobs.exists(it) && it in view.blobs }
-        val unsent = live.filter { it !in view.blobs && blobs.exists(it) }
+        val lacking = live.keys.filter { !blobs.exists(it) && it in view.blobs }
+        val unsent = live.keys.filter { it !in view.blobs && blobs.exists(it) }
         var waiting = 0
         if (files) {
             for ((index, hash) in lacking.withIndex()) {
                 progress(Progress(Progress.Phase.FETCHING_FILES, index, lacking.size))
-                fetch(store, hash)
+                try {
+                    fetch(store, hash)
+                } finally {
+                    // Looked for even after a failure: a file once kept is not fetched, or told of, again.
+                    if (blobs.exists(hash)) arrivals += Incoming(files = live.getValue(hash).associateWith { setOf(hash) })
+                }
+                arrivals.tell()
             }
             for ((index, hash) in unsent.withIndex()) {
                 progress(Progress(Progress.Phase.SENDING_FILES, index, unsent.size))
@@ -295,7 +342,7 @@ class SyncEngine(
         }
         tidy(store, view, self, now)
 
-        SyncOutcome(state, incoming, received, sent, waiting)
+        return SyncOutcome(state, arrivals.all, received, sent, waiting)
     }
 
     // ---- Reading -------------------------------------------------------------------------------

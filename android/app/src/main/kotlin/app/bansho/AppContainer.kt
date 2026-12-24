@@ -8,6 +8,7 @@ import app.bansho.data.BanshoData
 import app.bansho.data.linked.LinkedFolder
 import app.bansho.data.sync.CloudSync
 import app.bansho.cutout.Cutouts
+import app.bansho.data.sync.RemoteStore
 import app.bansho.data.sync.drive.DriveStore
 import app.bansho.export.CoverStore
 import app.bansho.export.PageRasterizer
@@ -33,8 +34,10 @@ import kotlinx.coroutines.launch
  *
  * Bansho wires its dependencies by hand. There are few enough of them that a
  * plain class is easier to read, debug and audit than a generated graph.
+ *
+ * @param reach the store of a connected account, Google Drive's unless given: tests hand in one in memory.
  */
-class AppContainer(context: Context) {
+class AppContainer(context: Context, reach: ((account: String) -> RemoteStore)? = null) {
     private val appContext = context.applicationContext
 
     /** Outlives every screen. Saves that are in flight finish even after the editor closes. */
@@ -51,7 +54,7 @@ class AppContainer(context: Context) {
 
     internal val pdfPages = PdfPageCache(data.blobs)
     internal val rasterizer = PageRasterizer(pdfPages)
-    internal val covers = CoverStore(appContext, data.documents, rasterizer, items)
+    internal val covers = CoverStore(appContext, data.documents, rasterizer, items, data.blobs)
     internal val exporter = PdfExporter(appContext, data.documents, pdfPages, items)
 
     /** The folder the library is copied to, for Claude and other tools to read and add to. */
@@ -69,7 +72,7 @@ class AppContainer(context: Context) {
     /** Sync with the connected account. Started before housekeeping, which asks it what it may remove. */
     val cloudSync: CloudSync = data.cloudSync(
         scope = scope,
-        open = { account -> DriveStore(drive.tokens(account)) },
+        open = reach ?: { account -> DriveStore(drive.tokens(account)) },
         seed = { settings.seedValues() },
         metered = {
             val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
@@ -78,12 +81,14 @@ class AppContainer(context: Context) {
     ).also { it.start() }
 
     init {
-        // What another device sent: its settings are taken in, and the linked folder copies it.
+        // What another device sent: its settings are taken in, covers made without its files are made
+        // again, and the linked folder copies it.
         scope.launch {
             cloudSync.incoming.collect { incoming ->
                 if (incoming.settings.isNotEmpty()) {
                     settings.applySynced(data.syncedSettings.values(incoming.settings))
                 }
+                if (incoming.files.isNotEmpty()) covers.filesArrived(incoming.allFiles)
                 linkedFolder.include(incoming)
             }
         }

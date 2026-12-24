@@ -190,6 +190,8 @@ dependencies {
     implementation(libs.androidx.motionprediction)
 
     testImplementation(platform(libs.androidx.compose.bom))
+    // A test that plays another device writes to a database of its own.
+    testImplementation(libs.androidx.room.runtime)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)

@@ -171,7 +171,11 @@ class LinkedFolder(
     fun include(incoming: Incoming) {
         if (incoming.isEmpty) return
         synchronized(this) { pending += incoming }
-        scope.launch(Dispatchers.IO) { if (link != null) cycle() }
+        scope.launch(Dispatchers.IO) {
+            // Files come one after another: a pass that has just run may have copied this one with the rest.
+            val waiting = synchronized(this@LinkedFolder) { !pending.isEmpty }
+            if (link != null && waiting) cycle()
+        }
     }
 
     private suspend fun inboxHasChanges(): Boolean = withContext(Dispatchers.IO) {
